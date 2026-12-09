@@ -7,7 +7,8 @@ A Windows-first desktop app (C# / .NET 10 / Avalonia 12) that scans a The Sims 4
 - `docs/DEVELOPMENT_PLAN.md`: the phase you are working on and its "done when" criteria.
 - `docs/RESEARCH_AND_PLAN.md`: domain background (how Sims 4 mods work) and product scope.
 - `design/ui-mockup.html` and the Figma file: the UI the app must match.
-- Project skills in `.claude/skills/`: `avalonia-ui`, `sims4-packages`, `safe-file-operations`. Load the relevant one before touching that area.
+- Project skills in `.claude/skills/`: `avalonia-ui`, `sims4-packages`, `safe-file-operations`. Load the relevant one before touching that area. `project-review` is the review checklist.
+- Subagent `.claude/agents/code-reviewer.md`: read-only reviewer that applies `project-review`.
 
 The owner is an experienced developer who is **new to .NET and Avalonia**. See "Learning mode" below.
 
@@ -54,6 +55,7 @@ The owner is an experienced developer who is **new to .NET and Avalonia**. See "
 14. Long operations (scan, organize, merge, hashing) take a `CancellationToken`, report through `IProgress<T>`, and run off the UI thread.
 15. Only ViewModels touch UI-bound state. Results from background work are marshalled with `Dispatcher.UIThread.Post` or `InvokeAsync`, or by awaiting from the UI context.
 16. Dispose what you open: `FileStream`, `DataBasePackedFile`, `Bitmap`, `SqliteConnection`. Use `using` / `await using`.
+16a. In **Core**, every `await` uses `.ConfigureAwait(false)`: library code shouldn't hop back onto the caller's (UI) thread. In **App** code, don't use it, because ViewModels must resume on the UI thread.
 
 ### Code quality
 17. `Nullable` is enabled and **warnings are errors** (set in `Directory.Build.props`). Don't add `!` or `#pragma warning disable` to silence the compiler; fix the cause. If a suppression is truly needed, add a one-line comment explaining why.
@@ -77,6 +79,7 @@ The owner is an experienced developer who is **new to .NET and Avalonia**. See "
 25. Work in the order of `docs/DEVELOPMENT_PLAN.md`. Don't start features from later phases, and don't add features that aren't in the docs without asking.
 26. Small, reviewable changes. Each change keeps the solution building.
 27. Don't run `git commit` / `push` unless the user asks.
+27a. Before committing a finished phase or any change that touches file operations, run the `code-reviewer` subagent on it and fix its blockers first.
 28. When behavior, architecture or the schema changes, update `docs/TECHNICAL.md` in the same change.
 29. The DB schema changes only through a new numbered migration (`Core/Data/Migrations/NNNN_Name.sql`). Never edit an applied migration.
 
@@ -106,6 +109,7 @@ src/SimsModManager.Core/     domain, scanning, classification, operations, data 
 src/SimsModManager.App/      Avalonia app: Views, ViewModels, Services, Styles
 tools/SimsModManager.ScanCli console front-end for Core (debugging/scans)
 tools/SimsModManager.SandboxGen creates/resets a fake Sims 4 folder for manual testing
+tests/SimsModManager.TestKit synthetic packages/scripts/temp dirs, shared by tests and SandboxGen
 tests/SimsModManager.Core.Tests/   xUnit
 tests/SimsModManager.App.Tests/    xUnit + Avalonia.Headless
 docs/  design/  .claude/skills/

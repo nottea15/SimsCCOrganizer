@@ -12,5 +12,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SimsModManager.Core\SimsModManager.Core.csproj" />
+    <ProjectReference Include="..\SimsModManager.TestKit\SimsModManager.TestKit.csproj" />
   </ItemGroup>
 </Project>

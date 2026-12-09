@@ -1,0 +1,7 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Builds synthetic Sims 4 files (packages, scripts, folder trees) for tests and SandboxGen.
+       Never ships in the app. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SimsModManager.Core\SimsModManager.Core.csproj" />
+  </ItemGroup>
+</Project>

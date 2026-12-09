@@ -36,7 +36,7 @@ description: Use before writing or changing code that reads, classifies, hashes,
 | CLIP (animation) | `0x6B20C4F3` | Poses/animations (verify) |
 | Tuning (XML) | many IDs | Gameplay tuning, so the file is a tuning mod |
 
-Entries marked **(verify)** must be confirmed against real files (Sims 4 Studio's or s4pe's type lists) before they are relied on. When you confirm one, write the source in a code comment.
+**Status:** all IDs above are now confirmed against LlamaLogic.Packages 5.3.0's `ResourceType` enum and used through it in `ResourceTypes.cs`. Tuning detection = every library type whose name ends in `Tuning`, plus SimData. The **CASP body-type layout** (`CasPartReader`) and the **BodyType → subcategory map** (`BodyTypes`) are still unverified on real CC: check them on files in `tests/fixtures/private/` before trusting rare subcategories.
 
 ## Classification rules (Classifier is pure; keep it that way)
 1. Has CASP → `CreateASim`, with the subcategory from the body type. Map body type values → {Hair, Top, Bottom, FullBody, Shoes, Hat, Earrings, Necklace, …, Makeup, SkinDetail, Tattoo…}. Use the most common body type if there are several.

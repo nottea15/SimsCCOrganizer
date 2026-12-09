@@ -47,8 +47,10 @@ src/
     ViewLocator.cs
 tools/
   SimsModManager.ScanCli/            ← console app: scan a folder, print a report
+  SimsModManager.SandboxGen/         ← creates/resets a fake, messy "The Sims 4" folder (marker file guards deletes)
 tests/
-  SimsModManager.Core.Tests/         ← + TestPackageBuilder (synthetic .package files)
+  SimsModManager.TestKit/            ← PackageBuilder, CasPartWriter, ScriptBuilder, TempDirectory (shared by tests + SandboxGen)
+  SimsModManager.Core.Tests/
   SimsModManager.App.Tests/
 ```
 
@@ -57,25 +59,30 @@ tests/
 ## 3. Core components
 
 ### 3.1 Scanning pipeline
+**Implemented (Phase 2):** `Scanning/ModScanner.ScanAsync(GamePaths, ScanOptions, IProgress<ScanProgress>, ct)` → `ScanResult` (files, duplicate groups, TGI conflicts). Per file: `ContentHasher` (XxHash128), `PackageInspector` / `ScriptInspector`, `Classifier`, plus placement checks into `FileProblems`. The DB writer arrives in Phase 3; until then results are in memory.
 ```
-FileScanner ──► [Channel<FileInfo>] ──► N inspectors in parallel ──► [Channel<ScanResult>] ──► DB writer (batched txn)
-  (enumerate)                         (hash, PackageInspector,                                 (single writer)
-                                       ScriptInspector, Classifier)
+producer task ──► [bounded Channel<FileInfo>] ──► Parallel.ForEachAsync (N inspectors) ──► results ──► (Phase 3: DB writer, batched txn)
+ (enumerate)                                       (hash, PackageInspector,
+                                                    ScriptInspector, Classifier)
 ```
 - **Incremental:** a file is re-inspected only if `(size, mtime)` changed since the last scan. Files that disappeared are marked removed.
 - **Parallelism:** `System.Threading.Channels` with bounded capacity, so a slow disk doesn't fill memory. Inspectors run at `Environment.ProcessorCount` parallelism. There is a single DB writer, because SQLite has one writer at a time.
-- **Errors:** a per-file try/catch sets `Status = Corrupt | Unreadable` and logs the error. The scan never aborts on a bad file.
+- **Errors:** a per-file try/catch records the innermost exception message in `ModFile.Error` and sets `FileProblems.Corrupt` (truncated or not a real Sims 4 file) or `FileProblems.Unreadable` (locked by another program or access denied: the file may be fine, so it is never offered for clean-up). Cancellation is never turned into either. A locked `Resource.cfg` falls back to depth 5. The scan never aborts on a bad file. (Logging arrives with DI in Phase 3.)
+- **Untrusted sizes:** resource sizes come from the package's own index, so `PackageInspector` skips CASP bodies larger than `MaxCasPartBytes` (1 MiB) instead of letting a corrupt index trigger a multi-GB allocation.
+- **Duplicates / conflicts:** duplicates group by `(XxHash128, size)`. A TGI conflict is the same resource key in two or more loaded packages whose contents differ: string tables and too-deep packages are excluded, and with `ComputeHashes = false` every shared key counts.
 - **Progress:** `IProgress<ScanProgress>` (files found, inspected, current path). **Cancellation:** a `CancellationToken` checked between files.
 
 ### 3.2 Package inspection
 - `PackageInspector.InspectAsync(path)` opens the DBPF with LlamaLogic and reads **only the index** into a `PackageSummary`. The summary holds counts per resource type and a list of TGI keys for conflict detection.
 - Resource bodies (CASP body type, STBL names, thumbnails) are read **on demand** by `CasPartReader`, `StringTableReader` and `ThumbnailExtractor`, either while classifying (CASP and a little STBL) or lazily when the UI needs them (thumbnails).
-- All type IDs come from `ResourceTypes.cs` (verified against Sims 4 Studio / s4pe on real files).
+- All type IDs come from `ResourceTypes.cs`, which takes them from LlamaLogic's `ResourceType` enum (so they match the library that reads the files). Still to verify on real CC: the CASP body-type layout in `CasPartReader` and the `BodyTypes` → subcategory map.
 
 ### 3.3 Classification
-`Classifier` is a pure function: `(FileKind, PackageSummary?, CasPartInfo?) → Classification(Category, Subcategory, Flags)`.
+`Classifier` is a pure function: `Classify(FileKind, PackageSummary?) → FileClassification(Category, CasSubcategory?, ClassificationHints)`. The CAS subcategory comes from the most common body type in `PackageSummary.BodyTypeCounts` (filled by `CasPartReader`).
 
-- **Categories:** `CreateASim{Hair, Top, Bottom, FullBody, Shoes, Accessory, Makeup, SkinDetail, …}`, `BuildBuy{…}`, `ScriptMod`, `Tuning`, `DefaultReplacement`, `PoseAnimation`, `TrayItemMisplaced`, `Archive`, `Junk`, `Unknown`.
+- **Categories (Phase 2):** `CreateASim` (subcategories Hair, Hat, Top, Bottom, FullBody, Shoes, Accessory, FacialHair, Makeup, Eyebrows, Eyes, SkinDetail, Tattoo, Other), `BuildBuy`, `ScriptMod`, `Tuning`, `PoseAnimation`, `TrayItem`, `Archive`, `Config`, `Junk`, `Corrupt`, `Unknown`. Build/Buy subcategories and `DefaultReplacement` come later.
+- **Hints:** `Mixed` (e.g. CAS + gameplay tuning in one package) and `Empty` (a package with no resources).
+- **Rules, in order:** CAS parts at least as many as objects → CreateASim; else objects → BuildBuy; else animation clips → PoseAnimation; else tuning/SimData → Tuning; else Unknown.
 - Being pure, it is easy to unit-test with synthetic summaries.
 
 ### 3.4 Creator detection
@@ -160,7 +167,7 @@ App.OnFrameworkInitializationCompleted → build the DI container → MainWindow
 - **Core.Tests:**
   - Pure logic (Classifier, CreatorDetector, PlanValidator, FolderTemplate).
   - IO tests in a temp directory (`Path.GetTempPath()/smm-tests/<guid>`) created per test and deleted afterwards.
-  - Synthetic `.package` files via a `TestPackageBuilder` that writes DBPFs with chosen TGIs through LlamaLogic.
+  - Synthetic `.package` files via TestKit's `PackageBuilder`, which writes DBPFs with chosen TGIs through LlamaLogic (`CasPartWriter` builds CASP bodies, `ScriptBuilder` fake `.ts4script` zips, `TempDirectory` the scratch folder).
 - **App.Tests:** ViewModel tests (plain xUnit, services mocked with NSubstitute), plus a few `[AvaloniaFact]` headless tests that a view renders and binds.
 - Real-world smoke test (manual): run `ScanCli` against a **copy** of a real Mods folder.
 
