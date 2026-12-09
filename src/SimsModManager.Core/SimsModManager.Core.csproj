@@ -3,6 +3,13 @@
   <ItemGroup>
     <PackageReference Include="LlamaLogic.Packages" />
     <PackageReference Include="System.IO.Hashing" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Dapper" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Migrations ship inside the DLL; an explicit LogicalName keeps the resource name predictable. -->
+    <EmbeddedResource Include="Data\Migrations\*.sql" LogicalName="Migrations/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

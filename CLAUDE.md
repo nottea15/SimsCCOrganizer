@@ -98,6 +98,8 @@ dotnet build                                   # build everything (must be 0 war
 dotnet test                                    # run all tests
 dotnet run --project src/SimsModManager.App    # run the desktop app
 dotnet run --project tools/SimsModManager.ScanCli -- scan "D:\path\to\Mods-copy"   # headless scan report
+dotnet run --project tools/SimsModManager.ScanCli -- scan "D:\SimsSandbox\The Sims 4" --db "D:\SimsSandbox\index.db"   # incremental, into a SQLite index
+dotnet run --project tools/SimsModManager.SandboxGen -- reset D:\SimsSandbox   # (re)create the fake Sims 4 folder
 dotnet format                                  # apply .editorconfig style
 ```
 

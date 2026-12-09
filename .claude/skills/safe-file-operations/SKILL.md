@@ -29,14 +29,14 @@ There is no "Delete" step. Permanent deletion is a separate, explicit **Purge Tr
 ## Rules
 1. **Persist before acting.** Write the batch and all its steps in one DB transaction, then start executing.
 2. **Mark each step Done right after it succeeds** (its own small transaction). On an exception, mark the step Failed and stop. Offer **Roll back** (inverse of the Done steps, in reverse order) or **Retry**.
-3. **Crash recovery:** at startup, any batch in `Running` → show the recovery dialog (Resume / Roll back). Before executing a step, check whether it is already effectively done (the target exists and the source doesn't). This makes steps idempotent.
+3. **Crash recovery:** at startup, any batch in `Running` or `RollingBack` → show the recovery dialog (Resume / Roll back; a crashed rollback can only be continued). Steps found already effectively done on resume are marked `Skipped`. Before executing a step, check whether it is already effectively done (the target exists and the source doesn't). This makes steps idempotent.
 4. **Pre-flight checks** (fail the whole batch before touching anything):
    - the game is not running
    - every source exists, and no target exists unless a collision rule covers it
    - free disk space (merge and backup)
    - all paths are under the configured Sims 4 root (no path traversal: normalize with `Path.GetFullPath` and check the prefix)
 5. **Same volume:** moves within one volume are renames (atomic). If the trash or disabled folder is on another volume, copy, verify the size and hash, then delete the source. Do this only inside the step executor.
-6. **Collisions:** never overwrite. Append ` (2)`, ` (3)`, … before the extension, and record the final name in the step.
+6. **Collisions:** never overwrite. Append ` (2)`, ` (3)`, … before the extension **while planning**, so the final name is already in the persisted step. Never pick a name at execution time: a crash before recording it would make recovery mistake the pre-existing colliding file for the moved one.
 7. **Paths:**
    - Store paths relative to the Sims 4 root in the DB, and resolve them at execution time.
    - Support long paths (> 260 characters; .NET handles this on Windows 10+ when the system policy allows it, so test it).

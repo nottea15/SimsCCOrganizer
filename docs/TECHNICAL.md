@@ -1,6 +1,6 @@
 # Technical Description
 
-*Status: target architecture, nothing implemented yet. Keep this file in sync with the code (CLAUDE.md rule 28).*
+*Status: Phases 0–3 implemented (skeleton, scanner/classifier, SQLite index); later sections describe the target architecture. Keep this file in sync with the code (CLAUDE.md rule 28).*
 
 ## 1. Stack
 
@@ -11,7 +11,7 @@
 | MVVM | **CommunityToolkit.Mvvm** | Source generators remove `INotifyPropertyChanged` boilerplate; Microsoft-maintained, MIT |
 | DI / config / logging | **Microsoft.Extensions.*** (Hosting, DependencyInjection, Logging) + Serilog file sink | The standard .NET plumbing |
 | Sims 4 packages | **LlamaLogic.Packages** | Reads and writes DBPF with Maxis compression; lazy resource loading |
-| Database | **SQLite** via Microsoft.Data.Sqlite + **Dapper** | A local index of 10k–100k files; explicit SQL is easier to reason about and faster for bulk inserts than an ORM |
+| Database | **SQLite** via Microsoft.Data.Sqlite 10.0.x + **Dapper** 2.1.x | A local index of 10k–100k files; explicit SQL is easier to reason about and faster for bulk inserts than an ORM |
 | Hashing | **System.IO.Hashing** (XxHash3/XxHash128) | Very fast non-crypto hash for duplicate detection |
 | Tests | **xUnit**, **Avalonia.Headless.XUnit**, NSubstitute | Unit and headless UI tests |
 | Packaging | `dotnet publish` (self-contained, win-x64) + **Velopack** | Installer and auto-update from GitHub Releases |
@@ -35,8 +35,8 @@ src/
     Organizing/      FolderTemplate, OrganizePlanner, PlanValidator (invariants), MovePlan
     Operations/      OperationJournal, OperationBatch, OperationStep, Disabler, TrashService
     Merging/         Merger, MergeManifest, Unmerger
-    Data/            Database, Migrations/*.sql, repositories (FileRepository, CreatorRepository, …)
-    Scanning/        ScanService (orchestrates the pipeline), ScanProgress
+    Data/            Database, Migrations (+ Migrations/*.sql embedded), LibraryRepository, FileRepository, query records
+    Scanning/        ModScanner (pipeline), LibraryIndexer (incremental scan into the DB), ModFile, ScanResult
   SimsModManager.App/
     Program.cs, App.axaml(.cs)       ← entry point, DI container, theme
     Views/           MainWindow, LibraryView, DetailsPanel, OrganizeWizard/…, Dialogs/…
@@ -59,15 +59,15 @@ tests/
 ## 3. Core components
 
 ### 3.1 Scanning pipeline
-**Implemented (Phase 2):** `Scanning/ModScanner.ScanAsync(GamePaths, ScanOptions, IProgress<ScanProgress>, ct)` → `ScanResult` (files, duplicate groups, TGI conflicts). Per file: `ContentHasher` (XxHash128), `PackageInspector` / `ScriptInspector`, `Classifier`, plus placement checks into `FileProblems`. The DB writer arrives in Phase 3; until then results are in memory.
+`Scanning/ModScanner.ScanAsync(GamePaths, ScanOptions, IProgress<ScanProgress>, ct)` → `ScanResult` (files, duplicate groups, TGI conflicts, skipped paths). Per file: `ContentHasher` (XxHash128), `PackageInspector` / `ScriptInspector`, `Classifier`, plus placement checks into `FileProblems`. `Scanning/LibraryIndexer.IndexAsync` wraps it for incremental scans into the DB (§3.8).
 ```
-producer task ──► [bounded Channel<FileInfo>] ──► Parallel.ForEachAsync (N inspectors) ──► results ──► (Phase 3: DB writer, batched txn)
- (enumerate)                                       (hash, PackageInspector,
-                                                    ScriptInspector, Classifier)
+producer task ──► [bounded Channel<FileInfo>] ──► Parallel.ForEachAsync (N inspectors) ──► results ──► LibraryIndexer: batched writes
+ (enumerate)                                       (ShouldInspect filter, hash,                         (single writer, after the scan)
+                                                    PackageInspector, ScriptInspector, Classifier)
 ```
-- **Incremental:** a file is re-inspected only if `(size, mtime)` changed since the last scan. Files that disappeared are marked removed.
-- **Parallelism:** `System.Threading.Channels` with bounded capacity, so a slow disk doesn't fill memory. Inspectors run at `Environment.ProcessorCount` parallelism. There is a single DB writer, because SQLite has one writer at a time.
-- **Errors:** a per-file try/catch records the innermost exception message in `ModFile.Error` and sets `FileProblems.Corrupt` (truncated or not a real Sims 4 file) or `FileProblems.Unreadable` (locked by another program or access denied: the file may be fine, so it is never offered for clean-up). Cancellation is never turned into either. A locked `Resource.cfg` falls back to depth 5. The scan never aborts on a bad file. (Logging arrives with DI in Phase 3.)
+- **Incremental:** `ScanOptions.ShouldInspect` lets `LibraryIndexer` skip files whose `(size, last-write ticks)` match the index. A file is re-inspected anyway if it was Unreadable last time, or has no hash yet. Files that disappeared are soft-removed (`removed_utc`). A changed Resource.cfg depth or a bumped `LibraryIndexer.IndexVersion` forces a full re-inspection. Measured on SandboxGen libraries: 3,029 files: first scan 1.5 s, unchanged rescan 0.2 s; 100,029 files: first scan 68 s, unchanged rescan 5.4 s, all report queries ~2.5 s, DB 61 MB. (Synthetic packages hold ~6 resources each; real CC holds more, so expect a slower first scan and a bigger `resources` table.)
+- **Parallelism:** `System.Threading.Channels` with bounded capacity, so a slow disk doesn't fill memory. Inspectors run at `Environment.ProcessorCount` parallelism. There is a single DB writer, because SQLite has one writer at a time. Nothing is written until the scan completes, so a cancelled scan can't mark unvisited files as removed.
+- **Errors:** a per-file try/catch records the innermost exception message in `ModFile.Error` and sets `FileProblems.Corrupt` (truncated or not a real Sims 4 file) or `FileProblems.Unreadable` (locked by another program or access denied: the file may be fine, so it is never offered for clean-up). Cancellation is never turned into either. A locked `Resource.cfg` falls back to depth 5. The scan never aborts on a bad file. (Logging arrives with DI in Phase 4.)
 - **Untrusted sizes:** resource sizes come from the package's own index, so `PackageInspector` skips CASP bodies larger than `MaxCasPartBytes` (1 MiB) instead of letting a corrupt index trigger a multi-GB allocation.
 - **Duplicates / conflicts:** duplicates group by `(XxHash128, size)`. A TGI conflict is the same resource key in two or more loaded packages whose contents differ: string tables and too-deep packages are excluded, and with `ComputeHashes = false` every shared key counts.
 - **Progress:** `IProgress<ScanProgress>` (files found, inspected, current path). **Cancellation:** a `CancellationToken` checked between files.
@@ -104,14 +104,17 @@ A result below the threshold (default 0.5) goes to `Unknown`. Every result keeps
 
 ### 3.6 Operation journal (safety core)
 ```
-operations(id, created_at, kind, status[Planned|Running|Done|RolledBack|Failed], description)
-operation_steps(op_id, seq, action[Move|Trash|WriteFile|...], from_path, to_path, status)
+operations(id, library_id, kind, description, status, undo_of, created_utc, started_utc, finished_utc)
+operation_steps(id, operation_id, seq, action, source_path, target_path, status, error, done_utc)
 ```
-1. The whole batch is persisted as `Planned` **before** touching any file.
+Schema in `0001_Init.sql`. Status/action values are C# enums stored by name (validated in C#, not CHECK lists, so new values never need a table rebuild): `OperationStatus` Planned → Running → Done | Failed, and Failed/Running → RollingBack → RolledBack; `StepStatus` Planned → Done | Skipped (already effectively done on resume) | Failed, and Done → RolledBack.
+
+1. The whole batch is persisted as `Planned` **before** touching any file. Every `target_path` is final at this point: collision suffixes (` (2)`) are resolved while planning, never during execution, so recovery can trust "target exists and source doesn't".
 2. Steps run in order, and each step is marked done as it completes.
-3. On startup, a `Running` batch means a crash: the user is offered **Resume** or **Roll back**.
-4. **Undo** = execute the inverse steps in reverse order.
-5. Disabled files go to `<Sims4>\Mods_Disabled\<same relative path>`. Trash goes to `%LocalAppData%\SimsModManager\trash\<opId>\`.
+3. On startup, a `Running` **or `RollingBack`** batch means a crash: the user is offered **Resume** or **Roll back** (a crashed rollback can only be continued).
+4. Paths are relative to the Sims 4 root, except locations the app owns (trash, temp merge output), which are absolute.
+5. **Undo** = execute the inverse steps in reverse order.
+6. Disabled files go to `<Sims4>\Mods_Disabled\<same relative path>`. Trash goes to `%LocalAppData%\SimsModManager\trash\<opId>\`.
 
 ### 3.7 Merge / unmerge
 - **Merge.**
@@ -124,17 +127,19 @@ operation_steps(op_id, seq, action[Move|Trash|WriteFile|...], from_path, to_path
 - Never merge `.ts4script` or `Tuning` (by default).
 
 ### 3.8 Data
-- The DB lives at `%LocalAppData%\SimsModManager\index.db`. It uses WAL mode and runs migrations at startup (`Migrations/0001_Init.sql`, …, with a `schema_version` table).
-- Main tables:
-  - `files`
-  - `resources(file_id, type, group, instance)`, for conflicts and duplicates
-  - `creators`
-  - `creator_rules`
-  - `tags`
-  - `operations`, `operation_steps`
-  - `merges`
-  - `profiles`
-- Repositories return immutable records. SQL lives next to each repository.
+- **`Data/Database`**: the DB lives at `Database.DefaultPath()` = `%LocalAppData%\SimsModManager\index.db` (tests and ScanCli `--db` pass their own path). `InitializeAsync` switches to WAL mode and applies the embedded migrations (`Data/Migrations/NNNN_Name.sql`, resource names `Migrations/NNNN_Name.sql`) in order, each in its own transaction with its `schema_version` row. A DB from a newer app version (higher schema version) is refused. Foreign keys are on for every connection, **except while migrating**: the runner turns them off before the transaction (so a table rebuild's `DROP TABLE` can't cascade-delete child rows such as tags or the undo history), runs `PRAGMA foreign_key_check` before committing, and turns them back on. Each connection also sets `synchronous = NORMAL` (crash-safe in WAL).
+- **Case-insensitive identity:** paths, creator names and tags have a `*_key` column holding `ToUpperInvariant()` of the value (`Data/IdentityKey`), with the UNIQUE constraint on the key. SQLite's `NOCASE` only folds A-Z, but Windows paths are case-insensitive for all of Unicode, so a Cyrillic or accented folder renamed only in case must map to the same rows. The original column keeps the display casing, which an unchanged file's rescan also updates.
+- **Threading:** Microsoft.Data.Sqlite's `*Async` methods run synchronously. `Database.RunAsync` therefore runs every repository call on the thread pool with its own pooled connection, so ViewModels can just `await` repositories without blocking the UI.
+- **Tables (`0001_Init.sql`, all `STRICT`):**
+  - `libraries`: one row per Sims 4 folder; stores the Resource.cfg depth and `index_version` of the last scan (depth -1 = unknown, e.g. Resource.cfg changed mid-scan, which forces the next scan to be full).
+  - `files`: one row per file under Mods (path relative to Mods, unique per library by `path_key`). Enums are stored by name, flags (`hints`, `problems`) as integers, times as UTC ticks. Rows are soft-removed (`removed_utc`) so tags and creator assignments survive a file disappearing temporarily.
+  - `resources(file_id, type, grp, instance)`: the TGI index for conflict detection (`instance` is the unsigned 64-bit id stored in a signed INTEGER).
+  - `creators`, `creator_rules`, `tags`: created now, filled from Phase 5 on.
+  - `operations`, `operation_steps`: the journal schema (§3.6).
+  - `merges`, `profiles`: later migrations.
+- **Repositories** (`LibraryRepository`, `FileRepository`) return immutable records (`LibraryInfo`, `IndexedFile`, `CategoryCount`, `LibraryDuplicateGroup`, `LibraryConflict`). SQL lives as constants in each repository. Dapper maps rows onto private row records whose types mirror SQLite's (INTEGER → `long`, TEXT → `string`); the repository converts those to domain records.
+- **Writes** go in transactions of `FileRepository.BatchSize` (500) files. Resource rows use one prepared ADO.NET command per batch.
+- **Queries:** `QueryAsync(FileQuery)` (category, CAS subcategory, creator, path search with literal `%`/`_`, problem flags; paged), `GetCategoryCountsAsync`, `GetDuplicatesAsync`, `GetConflictsAsync` (same rules as the in-memory scan; a test checks they agree).
 
 ## 4. App (UI) architecture
 
@@ -161,6 +166,7 @@ App.OnFrameworkInitializationCompleted → build the DI container → MainWindow
 ## 5. Threading model
 - UI thread: Avalonia's `Dispatcher.UIThread`. Everything bound to the UI is mutated there.
 - Background: `Task.Run` / channel workers inside Core services. Core never knows about the dispatcher. It reports through `IProgress<T>`, and `Progress<T>` automatically posts back to the thread that created it (the UI thread).
+- Database calls always run on the thread pool (`Database.RunAsync`), because SQLite's async API is synchronous underneath.
 - The cancel button calls `CancellationTokenSource.Cancel()`. Every long loop calls `ct.ThrowIfCancellationRequested()`.
 
 ## 6. Testing strategy

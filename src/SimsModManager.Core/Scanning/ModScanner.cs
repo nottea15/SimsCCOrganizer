@@ -81,13 +81,23 @@ public static class ModScanner
         }, producerToken);
 
         var results = new ConcurrentBag<ModFile>();
+        var skipped = new ConcurrentBag<string>();
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = options.MaxDegreeOfParallelism, CancellationToken = ct };
 
         try
         {
             await Parallel.ForEachAsync(channel.Reader.ReadAllAsync(ct), parallel, async (file, token) =>
             {
-                results.Add(await InspectFileAsync(file, paths.Mods, maxPackageDepth, options.ComputeHashes, token).ConfigureAwait(false));
+                if (options.ShouldInspect is { } shouldInspect
+                    && Path.GetRelativePath(paths.Mods, file.FullName) is var relative
+                    && !shouldInspect(file, relative))
+                {
+                    skipped.Add(relative);
+                }
+                else
+                {
+                    results.Add(await InspectFileAsync(file, paths.Mods, maxPackageDepth, options.ComputeHashes, token).ConfigureAwait(false));
+                }
 
                 var done = Interlocked.Increment(ref inspected);
                 if (done % options.ProgressInterval == 0)
@@ -116,7 +126,7 @@ public static class ModScanner
         var files = results.OrderBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
         progress?.Report(new ScanProgress(found, inspected, null, true));
 
-        return new ScanResult(paths, maxPackageDepth, files, FindDuplicates(files), FindConflicts(files), stopwatch.Elapsed);
+        return new ScanResult(paths, maxPackageDepth, files, FindDuplicates(files), FindConflicts(files), stopwatch.Elapsed, [.. skipped]);
     }
 
     /// <summary>Inspects one file. Never throws except for cancellation: failures become a Corrupt result.</summary>

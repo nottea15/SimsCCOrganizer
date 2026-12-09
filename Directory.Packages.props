@@ -22,6 +22,10 @@
     <PackageVersion Include="LlamaLogic.Packages" Version="5.3.0" />
     <!-- Fast non-cryptographic hashing (XxHash128) for duplicate detection. -->
     <PackageVersion Include="System.IO.Hashing" Version="10.0.16" />
+    <!-- Local SQLite index (MIT). Kept on the 10.0.x line to match the .NET 10 LTS runtime. -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <!-- Thin SQL → record mapper (Apache-2.0). -->
+    <PackageVersion Include="Dapper" Version="2.1.100" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">

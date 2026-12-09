@@ -21,12 +21,23 @@ public sealed record ScanOptions
 
     /// <summary>How often (in inspected files) progress is reported.</summary>
     public int ProgressInterval { get; init; } = 25;
+
+    /// <summary>
+    /// Optional filter for incremental scans: called with each file and its path relative to Mods; return false
+    /// to skip inspecting it (it's listed in <see cref="ScanResult.SkippedPaths"/> instead). Called concurrently.
+    /// </summary>
+    public Func<FileInfo, string, bool>? ShouldInspect { get; init; }
 }
 
+/// <summary>
+/// The outcome of a scan. <see cref="Duplicates"/> and <see cref="Conflicts"/> only consider inspected
+/// <see cref="Files"/>; after an incremental scan, query the index for library-wide results.
+/// </summary>
 public sealed record ScanResult(
     GamePaths Paths,
     int MaxPackageDepth,
     IReadOnlyList<ModFile> Files,
     IReadOnlyList<DuplicateGroup> Duplicates,
     IReadOnlyList<TgiConflict> Conflicts,
-    TimeSpan Elapsed);
+    TimeSpan Elapsed,
+    IReadOnlyList<string> SkippedPaths);
