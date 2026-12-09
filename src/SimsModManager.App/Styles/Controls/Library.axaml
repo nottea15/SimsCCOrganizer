@@ -1,0 +1,242 @@
+<!--
+  The library pane from the mockup: segmented "Group by" control (.seg), group headers, cards (.card, .thumb,
+  .badge, .check), avatars, and the tinted thumbnail backgrounds per category (the mockup's .g-* gradients).
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Design.PreviewWith>
+        <StackPanel Spacing="12" Margin="16" Width="420">
+            <Border Classes="segment">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Button Classes="seg on" Content="Creator" />
+                    <Button Classes="seg" Content="Category" />
+                </StackPanel>
+            </Border>
+            <Border Classes="avatar md" Background="#F06BA8"><TextBlock Text="ST" /></Border>
+            <Border Classes="libraryCard selected" Width="160">
+                <DockPanel>
+                    <Border Classes="thumb cas" DockPanel.Dock="Top"><TextBlock Classes="placeholder" Text="Hair" /></Border>
+                    <StackPanel Classes="cardBody"><TextBlock Classes="cardName" Text="Wavy Bob Hair" /></StackPanel>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+    </Design.PreviewWith>
+
+    <!-- Segmented control: a grey track with the chosen segment raised in white -->
+    <Style Selector="Border.segment">
+        <Setter Property="Background" Value="{StaticResource SegmentBgBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+        <Setter Property="Padding" Value="3" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.seg">
+        <Setter Property="Height" Value="26" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.seg /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
+    </Style>
+    <Style Selector="Button.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#80FFFFFF" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.seg.on /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="BoxShadow" Value="{StaticResource Shadow1}" />
+    </Style>
+    <Style Selector="Button.seg.on">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.segLabel">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Avatars: initials on a colored circle -->
+    <Style Selector="Border.avatar">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.avatar TextBlock">
+        <Setter Property="FontSize" Value="9" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.avatar.md">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="CornerRadius" Value="14" />
+    </Style>
+    <Style Selector="Border.avatar.md TextBlock">
+        <Setter Property="FontSize" Value="11" />
+    </Style>
+
+    <!-- Group headers: avatar, name, count, a hairline to the right edge -->
+    <Style Selector="DockPanel.groupHead">
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Margin" Value="0,18,0,4" />
+    </Style>
+    <Style Selector="DockPanel.groupHead.first">
+        <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="TextBlock.groupName">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.groupCount">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.hairline">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Background" Value="{StaticResource LineBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="12,0" />
+    </Style>
+
+    <!-- Cards -->
+    <Style Selector="Border.libraryCard">
+        <Setter Property="Height" Value="166" />
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+        <Setter Property="BoxShadow" Value="{StaticResource Shadow1}" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.libraryCard:pointerover">
+        <Setter Property="BorderBrush" Value="{StaticResource FaintBrush}" />
+        <Setter Property="BoxShadow" Value="{StaticResource Shadow2}" />
+    </Style>
+    <Style Selector="Border.libraryCard.selected">
+        <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+        <!-- The mockup's 3px green focus ring (rgba(22,180,126,.22)) plus the raised shadow -->
+        <Setter Property="BoxShadow" Value="0 0 0 3 #3816B47E, 0 4 12 0 #0F141C2D" />
+    </Style>
+
+    <Style Selector="Border.thumb">
+        <Setter Property="Height" Value="104" />
+        <Setter Property="Background">
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#EEF1F5" />
+                <GradientStop Offset="1" Color="#DDE2EA" />
+            </LinearGradientBrush>
+        </Setter>
+    </Style>
+    <Style Selector="Border.thumb.cas">
+        <Setter Property="Background">
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#FFE0EE" />
+                <GradientStop Offset="1" Color="#FBC7DF" />
+            </LinearGradientBrush>
+        </Setter>
+    </Style>
+    <Style Selector="Border.thumb.bb">
+        <Setter Property="Background">
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#DDEBFF" />
+                <GradientStop Offset="1" Color="#C5DBFD" />
+            </LinearGradientBrush>
+        </Setter>
+    </Style>
+    <Style Selector="Border.thumb.script">
+        <Setter Property="Background">
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#ECE4FF" />
+                <GradientStop Offset="1" Color="#D9CBFE" />
+            </LinearGradientBrush>
+        </Setter>
+    </Style>
+    <Style Selector="Border.thumb.tuning">
+        <Setter Property="Background">
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#FFF3D6" />
+                <GradientStop Offset="1" Color="#FDE2A6" />
+            </LinearGradientBrush>
+        </Setter>
+    </Style>
+    <Style Selector="Border.thumb.pose">
+        <Setter Property="Background">
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#D9F6F7" />
+                <GradientStop Offset="1" Color="#B5EBEE" />
+            </LinearGradientBrush>
+        </Setter>
+    </Style>
+    <Style Selector="Border.thumb.danger">
+        <Setter Property="Background">
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#FDECEC" />
+                <GradientStop Offset="1" Color="#F9D2D2" />
+            </LinearGradientBrush>
+        </Setter>
+    </Style>
+    <Style Selector="TextBlock.placeholder">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="#73000000" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="StackPanel.cardBody">
+        <Setter Property="Margin" Value="10,8,10,10" />
+        <Setter Property="Spacing" Value="6" />
+    </Style>
+    <Style Selector="TextBlock.cardName">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.cardSize">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Badges on the thumbnail (top-left) and the selection check (top-right) -->
+    <Style Selector="Border.badge">
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Background" Value="#6B7280" />
+    </Style>
+    <Style Selector="Border.badge TextBlock">
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LetterSpacing" Value="0.2" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge.dup"><Setter Property="Background" Value="{StaticResource ConflictBrush}" /></Style>
+    <Style Selector="Border.badge.problem"><Setter Property="Background" Value="{StaticResource DangerBrush}" /></Style>
+    <Style Selector="Border.badge.script"><Setter Property="Background" Value="{StaticResource ScriptBrush}" /></Style>
+    <Style Selector="Border.check">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="8" />
+    </Style>
+</Styles>

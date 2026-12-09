@@ -22,6 +22,9 @@ public sealed partial class MainWindowViewModel(
     GameProcessWatcher game,
     IDialogService dialogs,
     Func<GamePaths?> findDefaultGameFolder,
+    SidebarViewModel sidebar,
+    LibraryViewModel library,
+    DetailsViewModel details,
     TimeProvider time,
     ILogger<MainWindowViewModel> logger) : ViewModelBase, IDisposable
 {
@@ -36,6 +39,14 @@ public sealed partial class MainWindowViewModel(
 
     public string Title { get; } = ProductInfo.Name;
 
+    public SidebarViewModel Sidebar { get; } = sidebar;
+    public LibraryViewModel Library { get; } = library;
+    public DetailsViewModel Details { get; } = details;
+
+    /// <summary>"3 selected" in the status bar; empty when nothing is.</summary>
+    [ObservableProperty]
+    public partial string SelectionText { get; private set; } = "";
+
     /// <summary>A screen shown over the dimmed shell (<see cref="FirstRunViewModel"/> or
     /// <see cref="ScanProgressViewModel"/>), or null. The view picks its look through the ViewLocator.</summary>
     [ObservableProperty]
@@ -48,9 +59,9 @@ public sealed partial class MainWindowViewModel(
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLibrary))]
     [NotifyCanExecuteChangedFor(nameof(RescanCommand))]
-    public partial LibraryInfo? Library { get; private set; }
+    public partial LibraryInfo? CurrentLibrary { get; private set; }
 
-    public bool HasLibrary => Library is not null;
+    public bool HasLibrary => CurrentLibrary is not null;
 
     /// <summary>
     /// What the top-bar pill shows. Display only: file operations check the game themselves right before they
@@ -99,6 +110,11 @@ public sealed partial class MainWindowViewModel(
     /// </summary>
     public async Task StartAsync()
     {
+        // The panes talk through the shell: the sidebar picks what the library shows, the library's selection
+        // fills the details pane.
+        Sidebar.ScopeSelected += (_, scope) => Library.ShowScope(scope);
+        Library.SelectionChanged += (_, _) => OnSelectionChanged();
+
         _gameWatch = WatchGameAsync(_lifetime.Token);
         try
         {
@@ -129,13 +145,13 @@ public sealed partial class MainWindowViewModel(
     [RelayCommand(CanExecute = nameof(CanRescan))]
     private async Task RescanAsync()
     {
-        if (Library is { } library)
+        if (CurrentLibrary is { } current)
         {
-            await ScanAsync(new GamePaths(library.RootPath));
+            await ScanAsync(new GamePaths(current.RootPath));
         }
     }
 
-    private bool CanRescan() => Library is not null && Overlay is null;
+    private bool CanRescan() => CurrentLibrary is not null && Overlay is null;
 
     private void ShowFirstRun(string? folder, string? notice, string? error) =>
         Overlay = new FirstRunViewModel(dialogs, ScanAsync)
@@ -168,7 +184,7 @@ public sealed partial class MainWindowViewModel(
         catch (OperationCanceledException) when (scan.Token.IsCancellationRequested)
         {
             LogScanCancelled(logger, paths.Root);
-            if (Library is null)
+            if (CurrentLibrary is null)
             {
                 ShowFirstRun(paths.Root, notice: "The scan was cancelled and nothing was saved. Start it again whenever you're ready.", error: null);
             }
@@ -180,7 +196,7 @@ public sealed partial class MainWindowViewModel(
         catch (Exception e)
         {
             LogScanFailed(logger, paths.Root, e);
-            if (Library is null)
+            if (CurrentLibrary is null)
             {
                 ShowFirstRun(paths.Root, notice: null, error: $"The scan failed: {e.Message}");
             }
@@ -194,15 +210,32 @@ public sealed partial class MainWindowViewModel(
 
     private async Task ShowLibraryAsync(LibraryInfo library)
     {
-        var counts = await files.GetCategoryCountsAsync(library.Id, _lifetime.Token);
+        var listed = await files.ListAsync(library.Id, _lifetime.Token);
+        var duplicates = await files.GetDuplicatesAsync(library.Id, _lifetime.Token);
+        var duplicateIds = duplicates.SelectMany(g => g.Files).Select(f => f.Id).ToHashSet();
+        var mods = new GamePaths(library.RootPath).Mods;
 
-        Library = library;
-        FileCount = counts.Sum(c => c.Files);
-        TotalSizeBytes = counts.Sum(c => c.SizeBytes);
+        // Creator guesses and readable names for every file: a few milliseconds per thousand, but off the UI thread.
+        var items = await Task.Run(
+            () => (IReadOnlyList<LibraryItem>)[.. listed.Select(f => new LibraryItem(f, mods, duplicateIds.Contains(f.Id)))],
+            _lifetime.Token);
+
+        CurrentLibrary = library;
+        Sidebar.Load(items, LibraryQuery.RecentSince(items, time.GetUtcNow()));
+        Library.Load(items, Sidebar.ActiveScope);
+        FileCount = items.Count;
+        TotalSizeBytes = items.Sum(i => i.File.SizeBytes);
         LastScanText = library.LastScanUtc is { } scanned
             ? "Last scan " + Formatting.When(scanned, time.GetUtcNow(), time.LocalTimeZone, CultureInfo.CurrentCulture)
             : "";
         Overlay = null;
+    }
+
+    private void OnSelectionChanged()
+    {
+        var selected = Library.SelectedItems;
+        SelectionText = selected.Count == 0 ? "" : $"{selected.Count:N0} selected";
+        Details.Show(selected);
     }
 
     private async Task WatchGameAsync(CancellationToken ct)
@@ -235,7 +268,11 @@ public sealed partial class MainWindowViewModel(
     }
 
     /// <summary>Stops the game check and any running scan. Safe to call more than once.</summary>
-    public void Dispose() => _lifetime.Cancel();
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        Details.Dispose();
+    }
 
     /// <summary>For tests: the game-watch loop, which ends once the ViewModel is disposed.</summary>
     internal Task GameWatch => _gameWatch;

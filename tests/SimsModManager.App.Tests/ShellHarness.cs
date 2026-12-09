@@ -38,17 +38,32 @@ internal sealed class ShellHarness : IDisposable
 
     public string Combine(params string[] parts) => _temp.Combine(parts);
 
-    /// <summary>Mods with a hair, a top and a sofa.</summary>
+    /// <summary>
+    /// Mods with a hair and a top by simsTrouble (the top twice: a duplicate), and a named sofa by an unknown creator.
+    /// Thumbnails are real images, so view tests can show them.
+    /// </summary>
     public async Task CreateSandboxAsync()
     {
         Directory.CreateDirectory(Game.Mods);
-        await new PackageBuilder().AddCasPart(bodyType: 2).SaveAsync(Path.Combine(Game.Mods, @"CAS\hair.package"));
-        await new PackageBuilder().AddCasPart(bodyType: 6).SaveAsync(Path.Combine(Game.Mods, @"CAS\top.package"));
-        await new PackageBuilder().AddObject().SaveAsync(Path.Combine(Game.Mods, @"BB\sofa.package"));
+        await new PackageBuilder().AddCasPart(bodyType: 2, thumbnail: TestImages.TranslucentJpeg(64, 64, 240, 107, 168))
+            .SaveAsync(Path.Combine(Game.Mods, @"CAS\simsTrouble_WavyBob_Hair.package"));
+        await new PackageBuilder().AddCasPart(bodyType: 6, thumbnail: TestImages.Png(64, 64, 76, 141, 246))
+            .SaveAsync(Path.Combine(Game.Mods, @"CAS\simsTrouble_Top.package"));
+        File.Copy(Path.Combine(Game.Mods, @"CAS\simsTrouble_Top.package"), Path.Combine(Game.Mods, "top copy.package"));
+        await new PackageBuilder().AddObject(nameKey: 0x50FA, thumbnail: TestImages.Png(64, 64, 22, 180, 126))
+            .AddStringTable(new Dictionary<uint, string> { [0x50FA] = "Velvet Sofa" })
+            .SaveAsync(Path.Combine(Game.Mods, @"BB\sofa.package"));
     }
+
+    /// <summary>No thumbnails unless a test sets one up (real decoding needs the Avalonia platform).</summary>
+    public IThumbnailCache Thumbnails { get; set; } = Substitute.For<IThumbnailCache>();
+
+    public ISystemShell SystemShell { get; } = Substitute.For<ISystemShell>();
 
     public MainWindowViewModel CreateShell()
     {
+        var library = new LibraryViewModel(Thumbnails, SystemShell, TimeProvider.System) { SearchDelay = TimeSpan.FromMilliseconds(1) };
+        var details = new DetailsViewModel(Files, Thumbnails, SystemShell, TimeProvider.System, NullLogger<DetailsViewModel>.Instance);
         var shell = new MainWindowViewModel(
             Database,
             Libraries,
@@ -57,6 +72,9 @@ internal sealed class ShellHarness : IDisposable
             new GameProcessWatcher(() => GameCheck()),
             Dialogs,
             () => DefaultGameFolder,
+            new SidebarViewModel(),
+            library,
+            details,
             TimeProvider.System,
             NullLogger<MainWindowViewModel>.Instance)
         {

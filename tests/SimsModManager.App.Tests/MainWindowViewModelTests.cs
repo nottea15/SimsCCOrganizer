@@ -33,9 +33,9 @@ public sealed class MainWindowViewModelTests
         await firstRun.ScanCommand.ExecuteAsync(null);
 
         Assert.Null(shell.Overlay);
-        Assert.Equal(harness.Game.Root, shell.Library?.RootPath);
-        Assert.Equal(3, shell.FileCount);
-        Assert.Equal("3 files", shell.FilesText);
+        Assert.Equal(harness.Game.Root, shell.CurrentLibrary?.RootPath);
+        Assert.Equal(4, shell.FileCount);
+        Assert.Equal("4 files", shell.FilesText);
         Assert.StartsWith("Last scan today", shell.LastScanText, StringComparison.Ordinal);
         Assert.True(shell.RescanCommand.CanExecute(null));
 
@@ -43,7 +43,7 @@ public sealed class MainWindowViewModelTests
         await restarted.StartAsync();
 
         Assert.Null(restarted.Overlay);
-        Assert.Equal(3, restarted.FileCount);
+        Assert.Equal(4, restarted.FileCount);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class MainWindowViewModelTests
         await new PackageBuilder().AddCasPart(bodyType: 8).SaveAsync(Path.Combine(harness.Game.Mods, "shoes.package"));
         await shell.RescanCommand.ExecuteAsync(null);
 
-        Assert.Equal(4, shell.FileCount);
+        Assert.Equal(5, shell.FileCount);
         Assert.Null(shell.Overlay);
     }
 
@@ -79,7 +79,7 @@ public sealed class MainWindowViewModelTests
         var again = Assert.IsType<FirstRunViewModel>(shell.Overlay);
         Assert.Equal(harness.Game.Root, again.FolderPath);
         Assert.Contains("cancelled", again.Notice, StringComparison.Ordinal);
-        Assert.Null(shell.Library);
+        Assert.Null(shell.CurrentLibrary);
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public sealed class MainWindowViewModelTests
         await shell.RescanCommand.ExecuteAsync(null);
 
         Assert.Null(shell.Overlay);
-        Assert.Equal(3, shell.FileCount);
+        Assert.Equal(4, shell.FileCount);
         Assert.True(shell.HasProblem);
         Assert.Contains("scan failed", shell.Problem, StringComparison.Ordinal);
     }
@@ -192,7 +192,7 @@ public sealed class MainWindowViewModelTests
         await rescanning;
 
         Assert.Null(shell.Overlay);
-        Assert.Equal(3, shell.FileCount);
+        Assert.Equal(4, shell.FileCount);
         Assert.False(shell.HasProblem);
     }
 
@@ -213,7 +213,7 @@ public sealed class MainWindowViewModelTests
 
         Assert.IsType<ScanProgressViewModel>(shell.Overlay);
         Assert.False(shell.HasProblem);
-        Assert.Null(shell.Library);
+        Assert.Null(shell.CurrentLibrary);
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public sealed class MainWindowViewModelTests
         var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
         firstRun.FolderPath = harness.Game.Root;
         await firstRun.ScanCommand.ExecuteAsync(null);
-        Assert.Equal(3, shell.FileCount);
+        Assert.Equal(4, shell.FileCount);
         return shell;
     }
 

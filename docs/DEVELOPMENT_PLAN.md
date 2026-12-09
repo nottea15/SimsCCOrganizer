@@ -23,7 +23,7 @@ Agents: work strictly in this order (CLAUDE.md rule 25), and add a "Concept:" no
 | Babel/TS compiler plugins, codegen | **Source generators** | Generate C# at compile time (used by the MVVM Toolkit) |
 | Promises / async-await | **`Task` / `async`-`await`** | Very similar syntax. The difference is threads: see A4. |
 | AbortController | **`CancellationToken`** | Passed down explicitly into every async call |
-| RxJS / async iterators | `IAsyncEnumerable<T>` + `await foreach`, **Channels** | Channels â‰ˆ Go channels / bounded queues |
+| RxJS / async iterators | `IAsyncEnumerable<T>` + `await foreach`, **Channels** | Channels ≈ Go channels / bounded queues |
 | Spring / NestJS DI | **Microsoft.Extensions.DependencyInjection** | Constructor injection; Singleton / Scoped / Transient |
 | JSX / HTML templates | **XAML (`.axaml`)** | Declarative UI, compiled to code at build |
 | CSS | **Avalonia Styles** | Real selectors: `Button.primary:pointerover` |
@@ -35,15 +35,15 @@ Agents: work strictly in this order (CLAUDE.md rule 25), and add a "Concept:" no
 | Electron | Avalonia | No browser inside: native rendering with Skia, small and fast |
 
 ## A2. How a .NET build works (10-second version)
-`dotnet build` â†’ MSBuild reads the `.slnx` â†’ for each `.csproj` it restores NuGet packages (into `~/.nuget/packages`, a global cache rather than per-project `node_modules`), runs **source generators** and the **XAML compiler**, and compiles C# with Roslyn into an **assembly** (`.dll` of IL bytecode) in `bin/Debug/net10.0/`. `dotnet run` builds and starts the app. `dotnet publish -r win-x64 --self-contained` bundles the runtime, so the user doesn't need .NET installed.
+`dotnet build` → MSBuild reads the `.slnx` → for each `.csproj` it restores NuGet packages (into `~/.nuget/packages`, a global cache rather than per-project `node_modules`), runs **source generators** and the **XAML compiler**, and compiles C# with Roslyn into an **assembly** (`.dll` of IL bytecode) in `bin/Debug/net10.0/`. `dotnet run` builds and starts the app. `dotnet publish -r win-x64 --self-contained` bundles the runtime, so the user doesn't need .NET installed.
 
 **TFM** (Target Framework Moniker), e.g. `net10.0`, is "which .NET API surface I compile against", like `target` in tsconfig plus the Node version.
 
 ## A3. C# features you'll see constantly
 - **Nullable reference types:** `string` vs `string?`. The compiler tracks nulls, and we treat its warnings as errors. It works like TypeScript's `strictNullChecks`.
 - **Records:** `public sealed record ModFile(string Path, long Size);` gives immutable data with value equality and `with { Size = 5 }` copies. Like a TS `readonly` type plus structural equality.
-- **Pattern matching:** `kind switch { FileKind.Script => â€¦, _ => â€¦ }`, and property patterns like `if (summary is { CaspCount: > 0 })`.
-- **Primary constructors:** `public sealed class Scanner(ILogger<Scanner> log) { â€¦ }`. Constructor parameters are usable in the whole class, which makes DI concise.
+- **Pattern matching:** `kind switch { FileKind.Script => …, _ => … }`, and property patterns like `if (summary is { CaspCount: > 0 })`.
+- **Primary constructors:** `public sealed class Scanner(ILogger<Scanner> log) { … }`. Constructor parameters are usable in the whole class, which makes DI concise.
 - **LINQ:** `files.Where(f => f.Size > 0).GroupBy(f => f.Creator)`, i.e. lodash/streams built into the language.
 - **`Span<T>`:** a no-copy view over memory, used for fast binary parsing.
 - **`partial`:** one class split across files. Source generators fill in the other half.
@@ -56,7 +56,7 @@ JS has one thread plus an event loop. .NET has a **thread pool** and true parall
 - `CancellationToken` is cooperative: you check it in loops and pass it everywhere.
 
 ## A5. How an Avalonia app starts and renders
-1. `Program.Main` â†’ `AppBuilder.Configure<App>().UsePlatformDetect()...StartWithClassicDesktopLifetime(args)`. This starts the platform backend (Win32 + Skia renderer) and the **UI thread's dispatcher loop** (the event loop).
+1. `Program.Main` → `AppBuilder.Configure<App>().UsePlatformDetect()...StartWithClassicDesktopLifetime(args)`. This starts the platform backend (Win32 + Skia renderer) and the **UI thread's dispatcher loop** (the event loop).
 2. `App.axaml` loads the theme and styles. `OnFrameworkInitializationCompleted` builds our DI container and creates `MainWindow` with `DataContext = mainViewModel`.
 3. **DataContext inheritance:** every child control inherits its parent's `DataContext`. `{Binding SearchText}` means "the `SearchText` property of my DataContext". It's like React context, applied automatically.
 4. **Bindings** subscribe to `PropertyChanged` events. When the ViewModel raises `PropertyChanged("SearchText")`, the bound control updates; two-way bindings write back. With **compiled bindings** (`x:DataType`) the XAML compiler checks property names at build time, so a typo is a build error instead of a silent runtime failure.
@@ -67,15 +67,15 @@ JS has one thread plus an event loop. .NET has a **thread pool** and true parall
 
 ## A6. MVVM in one picture
 ```
-View (.axaml)  â”€â”€binds toâ”€â”€â–º  ViewModel (C#, observable props + commands)  â”€â”€callsâ”€â”€â–º  Services (Core: scan, DB, organize)
-     â–²                                     â”‚
-     â””â”€â”€â”€â”€â”€â”€â”€â”€ PropertyChanged â—„â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+View (.axaml)  ──binds to──►  ViewModel (C#, observable props + commands)  ──calls──►  Services (Core: scan, DB, organize)
+     ▲                                     │
+     └──────── PropertyChanged ◄───────────┘
 ```
 The View is dumb, the ViewModel is testable without UI, and Core knows nothing about either. CommunityToolkit.Mvvm's `[ObservableProperty]` and `[RelayCommand]` source generators write the boilerplate.
 
 ---
 
-# Part AÂ½: Testing without The Sims 4 installed
+# Part A½: Testing without The Sims 4 installed
 
 The app only **reads and moves files**, so nearly all of it can be built and tested on a PC without the game. Four layers of test data:
 
@@ -83,8 +83,8 @@ The app only **reads and moves files**, so nearly all of it can be built and tes
 |---|---|---|---|
 | 1. Synthetic | TestKit's `PackageBuilder` writes tiny `.package` files with chosen TGIs from test code; a `.ts4script` is just a ZIP | No | Unit tests (committed, run in CI) |
 | 2. Fake Sims 4 folder | `tools/SimsModManager.SandboxGen` creates `D:\SimsSandbox\The Sims 4\` with a messy `Mods` tree (nested "new stuff" folders, scripts too deep, tray files in Mods, duplicates, zips, junk), plus `Resource.cfg` and `GameVersion.txt` | No | Manual testing of the whole app; resettable in one command |
-| 3. Real CC samples | ~100â€“300 free CC files downloaded by you through a browser from TSR, CurseForge, Tumblr and free Patreon posts, dropped into the sandbox's Mods. A browser download also adds the `Zone.Identifier` stream, so **creator/source detection gets tested with real data**. Or ask her for a zip of her `Mods` folder, the best dataset there is. | No | Verifying resource type IDs, thumbnails, classification and creator detection on real files. Kept in `tests/fixtures/private/` (git-ignored) |
-| 4. In-game check | Whether the game still loads everything after organize or merge | **Yes** | Phases 7â€“8 acceptance. The Sims 4 **base game is free** (EA app or Steam), so you can install it yourself, or test on her PC after a backup. |
+| 3. Real CC samples | ~100–300 free CC files downloaded by you through a browser from TSR, CurseForge, Tumblr and free Patreon posts, dropped into the sandbox's Mods. A browser download also adds the `Zone.Identifier` stream, so **creator/source detection gets tested with real data**. Or ask her for a zip of her `Mods` folder, the best dataset there is. | No | Verifying resource type IDs, thumbnails, classification and creator detection on real files. Kept in `tests/fixtures/private/` (git-ignored) |
+| 4. In-game check | Whether the game still loads everything after organize or merge | **Yes** | Phases 7–8 acceptance. The Sims 4 **base game is free** (EA app or Steam), so you can install it yourself, or test on her PC after a backup. |
 
 Notes:
 - The app's Sims 4 folder is a **setting**. In development it points at the sandbox, never at a real install.
@@ -95,7 +95,7 @@ Notes:
 
 Each phase ends in something you can run. Estimated effort assumes evenings and an experienced dev new to .NET.
 
-## Phase 0: Tooling (Â½ evening)
+## Phase 0: Tooling (½ evening)
 **Build**
 1. Install the **.NET 10 SDK** (`winget install Microsoft.DotNet.SDK.10`) and **Git** (`winget install Git.Git`). Neither is installed on this machine yet.
 2. Pick an IDE:
@@ -116,7 +116,7 @@ Each phase ends in something you can run. Estimated effort assumes evenings and 
 3. `dotnet new avalonia.mvvm -o src/SimsModManager.App` (Avalonia template; then strip the sample code)
 4. `dotnet new console -o tools/SimsModManager.ScanCli`
 5. `dotnet new xunit -o tests/SimsModManager.Core.Tests`, plus `tests/SimsModManager.App.Tests`.
-6. `dotnet sln add â€¦` for all projects, and `dotnet add <proj> reference <proj>` following the dependency rule (Appâ†’Core, ScanCliâ†’Core, Testsâ†’targets).
+6. `dotnet sln add …` for all projects, and `dotnet add <proj> reference <proj>` following the dependency rule (App→Core, ScanCli→Core, Tests→targets).
 7. `Directory.Build.props`: `TargetFramework=net10.0`, `Nullable=enable`, `ImplicitUsings=enable`, `TreatWarningsAsErrors=true`, `LangVersion=latest`, `AnalysisLevel=latest-recommended`.
 8. `Directory.Packages.props` with `ManagePackageVersionsCentrally=true`. Move all package versions there.
 9. `.editorconfig` (file-scoped namespaces, `var` preferences, naming rules).
@@ -129,19 +129,19 @@ Each phase ends in something you can run. Estimated effort assumes evenings and 
 
 **Done when:** `dotnet build` passes with 0 warnings, `dotnet test` runs (one dummy test), and `dotnet run --project src/SimsModManager.App` opens an empty window.
 
-## Phase 2: Core domain + scanner, console only (4â€“6 evenings)
+## Phase 2: Core domain + scanner, console only (4–6 evenings)
 **Build**
 1. Domain types as `record`s and `enum`s: `FileKind`, `ModFile`, `PackageSummary`, `Category`, `Classification`.
 2. `GamePaths` (find the Sims 4 folder, with an override) and `ResourceCfg` (parse the depth limit).
 3. `FileScanner`: enumerate `Mods` recursively with `Directory.EnumerateFiles` and `EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }` as an `IAsyncEnumerable<FileInfo>`.
 4. `Hashing`: stream the file through `XxHash128` with a pooled buffer.
 5. `PackageInspector`: open with LlamaLogic `DataBasePackedFile`, collect the keys, count them per type, and return a `PackageSummary`. **Verify `ResourceTypes.cs` against real files** in `tests/fixtures/private/`.
-6. `ScriptInspector`: `ZipArchive` â†’ list the top-level modules.
+6. `ScriptInspector`: `ZipArchive` → list the top-level modules.
 7. `Classifier` (pure) with `[Theory]` tests for each category.
-8. `ScanService`: pipeline with `Channel<T>` (producer â†’ N inspectors â†’ collector), `IProgress<ScanProgress>`, `CancellationToken`.
+8. `ScanService`: pipeline with `Channel<T>` (producer → N inspectors → collector), `IProgress<ScanProgress>`, `CancellationToken`.
 9. `ScanCli`: `scan <path>` prints counts per category, scripts too deep, tray files in Mods, corrupt files and duplicate groups.
 10. Tests: `tests/SimsModManager.TestKit` `PackageBuilder` (writes synthetic DBPFs with chosen TGIs), plus classifier and scanner tests in temp directories.
-11. `tools/SimsModManager.SandboxGen`: `sandboxgen create|reset <path>` builds the fake Sims 4 folder (Part AÂ½, layer 2) from synthetic packages, plus anything in `tests/fixtures/private/`.
+11. `tools/SimsModManager.SandboxGen`: `sandboxgen create|reset <path>` builds the fake Sims 4 folder (Part A½, layer 2) from synthetic packages, plus anything in `tests/fixtures/private/`.
 
 **Learn:**
 - records and pattern matching
@@ -151,11 +151,11 @@ Each phase ends in something you can run. Estimated effort assumes evenings and 
 - `using` / `IDisposable` (deterministic cleanup, like try-with-resources)
 - `ArrayPool<byte>` for buffer reuse
 - xUnit `[Fact]` vs `[Theory]`/`[InlineData]`
-- adding a NuGet package (`dotnet add package` â†’ the central version file)
+- adding a NuGet package (`dotnet add package` → the central version file)
 
 **Done when:** the CLI scans a **copy** of her Mods folder, every file is classified or flagged, and the report looks right. **Show it to her.** It's already useful.
 
-## Phase 3: Persistence (2â€“3 evenings)
+## Phase 3: Persistence (2–3 evenings)
 **Build**
 1. `Database`: opens SQLite at `%LocalAppData%\SimsModManager\index.db`, enables WAL, and runs the embedded `Migrations/*.sql` in order.
 2. `0001_Init.sql`: `files`, `resources`, `creators`, `creator_rules`, `operations`, `operation_steps`, `tags`, `schema_version`.
@@ -172,7 +172,7 @@ Each phase ends in something you can run. Estimated effort assumes evenings and 
 
 **Done when:** a second scan of an unchanged folder takes seconds, and the queries are covered by tests.
 
-## Phase 4: App shell, DI, theme (2â€“3 evenings)
+## Phase 4: App shell, DI, theme (2–3 evenings)
 **Build**
 1. `App.axaml.cs`: build a `ServiceCollection` and register Core services (Singletons), ViewModels (Transient) and app services (DialogService, ThumbnailCache).
 2. `ViewLocator`, `ViewModelBase : ObservableObject`.
@@ -194,12 +194,12 @@ Each phase ends in something you can run. Estimated effort assumes evenings and 
 
 **Done when:** the app opens, the first-run scan works with progress and cancel, and the shell visually matches the Figma frame 01 layout (empty panes).
 
-## Phase 5: Library view, the main UI (4â€“6 evenings)
+## Phase 5: Library view, the main UI (4–6 evenings)
 **Build**
-1. Sidebar ViewModel: the categories tree (Create-a-Sim â†’ Hairâ€¦), the creators list, and Problems / Duplicates / Disabled with counts. Selecting one sets the library filter.
+1. Sidebar ViewModel: the categories tree (Create-a-Sim → Hair…), the creators list, and Problems / Duplicates / Disabled with counts. Selecting one sets the library filter.
 2. LibraryViewModel: filter state (search, category, creator, source, status), "Group by: Creator | Category | Folder", and sorting. A debounced search (300 ms).
 3. **Virtualized grouped grid:** flatten into `GroupHeaderRow` / `CardRow` and recompute cards per row on resize (see the `avalonia-ui` skill).
-4. `ThumbnailCache`: extract the thumbnail resource â†’ PNG disk cache â†’ `Bitmap.DecodeToWidth`, an LRU in memory, cancellation for off-screen rows.
+4. `ThumbnailCache`: extract the thumbnail resource → PNG disk cache → `Bitmap.DecodeToWidth`, an LRU in memory, cancellation for off-screen rows.
 5. Details panel: name (STBL), creator + evidence, category path, a "package contents" table (resource type counts), path, size, date, and actions (Reveal in Explorer, etc.; Disable comes in Phase 6).
 6. Multi-select (Ctrl/Shift) and a context menu.
 
@@ -214,7 +214,7 @@ Each phase ends in something you can run. Estimated effort assumes evenings and 
 
 **Done when:** her real (copied) library of 10k+ files scrolls smoothly; grouping by creator or category works; the details panel is correct. It matches Figma frame 01.
 
-## Phase 6: Safe operations: journal, disable, undo (3â€“4 evenings)
+## Phase 6: Safe operations: journal, disable, undo (3–4 evenings)
 **Build** (follow the `safe-file-operations` skill exactly)
 1. `OperationJournal` with step executors and inverses; crash recovery at startup.
 2. Disable/Enable (mirror into `Mods_Disabled`), Trash, the History screen with Undo.
@@ -230,10 +230,10 @@ Each phase ends in something you can run. Estimated effort assumes evenings and 
 
 **Done when:** tests cover execute, undo, and a crash in the middle with recovery, and the UI can disable, enable and undo a multi-file selection.
 
-## Phase 7: Creator detection + Organize Wizard, the headline feature (5â€“7 evenings)
+## Phase 7: Creator detection + Organize Wizard, the headline feature (5–7 evenings)
 **Build**
 1. `ZoneIdentifierReader` (the NTFS ADS), filename patterns, folder hints, zip-sibling grouping, user rules; `CreatorDetector` with scoring and an evidence list. Many `[Theory]` tests with real-world-looking filenames.
-2. Creator review screen (Figma frame 03): table, confidence bars, Confirm / Rename / Merge intoâ€¦, the Unknown panel with suggestions, "Create rule from prefix".
+2. Creator review screen (Figma frame 03): table, confidence bars, Confirm / Rename / Merge into…, the Unknown panel with suggestions, "Create rule from prefix".
 3. `FolderTemplate` engine (`{Category}/{Subcategory}/{Creator}`) with name sanitizing.
 4. `OrganizePlanner` + `PlanValidator` (all invariants), with property-style tests that every valid plan respects the invariants.
 5. Preview screen (Figma frame 02): template cards, rules checklist, a before/after tree diff with color states, summary counts, conflicts. Apply = one journaled batch (+ optional backup zip first).
@@ -248,7 +248,7 @@ Each phase ends in something you can run. Estimated effort assumes evenings and 
 
 **Done when:** she can organize a copy of her real folder by Category/Creator, the game loads everything correctly afterwards (**test in-game**), and one click of Undo restores the original layout exactly.
 
-## Phase 8: Duplicates, problems, merge / unmerge (4â€“6 evenings)
+## Phase 8: Duplicates, problems, merge / unmerge (4–6 evenings)
 **Build**
 1. Duplicates screen: hash groups, side-by-side cards, "keep newest / keep organized".
 2. Problems screen: grouped cards with "Fix all" actions (all journaled).
@@ -261,17 +261,17 @@ Each phase ends in something you can run. Estimated effort assumes evenings and 
 - `ZipArchive` write mode
 - progress for multi-stage operations
 
-**Done when:** merge â†’ the game loads the items â†’ unmerge â†’ the restored files are hash-identical to the originals.
+**Done when:** merge → the game loads the items → unmerge → the restored files are hash-identical to the originals.
 
 ## Phase 9: Power features (pick by her priorities)
-Profiles/loadouts, an Import inbox (drag & drop downloaded zips â†’ extract â†’ classify â†’ place), the 50/50 bisect helper, the post-patch script check (`GameVersion.txt`), a lastException viewer, tags and notes, dark theme.
+Profiles/loadouts, an Import inbox (drag & drop downloaded zips → extract → classify → place), the 50/50 bisect helper, the post-patch script check (`GameVersion.txt`), a lastException viewer, tags and notes, dark theme.
 
 **Learn:** drag & drop in Avalonia, `FileSystemWatcher`, theme variants.
 
-## Phase 10: Ship it (1â€“2 evenings)
+## Phase 10: Ship it (1–2 evenings)
 **Build**
 1. `dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true` (try `PublishReadyToRun` for faster startup).
-2. Velopack: `vpk pack` â†’ `Setup.exe`, plus an update feed on GitHub Releases.
+2. Velopack: `vpk pack` → `Setup.exe`, plus an update feed on GitHub Releases.
 3. Serilog file logs in `%LocalAppData%\SimsModManager\logs`, and an "Open logs folder" button.
 4. App icon, version in the About box, first-run tips.
 

@@ -12,7 +12,7 @@ public static class CasPartWriter
 {
     public const uint CurrentVersion = 46;
 
-    public static byte[] Write(int bodyType, uint version = CurrentVersion, string name = "synthetic_cas_part", int tagCount = 3)
+    public static byte[] Write(int bodyType, uint version = CurrentVersion, string name = "synthetic_cas_part", int tagCount = 3, uint titleKey = 0)
     {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
@@ -61,7 +61,7 @@ public static class CasPartWriter
         }
 
         w.Write(0u);                    // simoleonPrice
-        w.Write(0u);                    // partTitleKey
+        w.Write(titleKey);              // partTitleKey
         w.Write(0u);                    // partDescriptionKey
         if (version >= 43)
         {

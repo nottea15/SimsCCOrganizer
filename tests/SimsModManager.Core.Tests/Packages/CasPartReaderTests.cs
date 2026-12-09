@@ -21,6 +21,22 @@ public sealed class CasPartReaderTests
         Assert.Equal(bodyType, actual);
     }
 
+    [Theory]
+    [InlineData(36u)]
+    [InlineData(42u)]
+    [InlineData(46u)]
+    public void ReadsTitleKey_ForEachLayoutVersion(uint version)
+    {
+        var data = CasPartWriter.Write(bodyType: 2, version, titleKey: 0xDEADBEEF);
+
+        Assert.True(CasPartReader.TryReadTitleKey(data, out var key));
+        Assert.Equal(0xDEADBEEFu, key);
+    }
+
+    [Fact]
+    public void TruncatedBeforeTheTitle_ReturnsFalse() =>
+        Assert.False(CasPartReader.TryReadTitleKey(CasPartWriter.Write(bodyType: 2).AsSpan(0, 40), out _));
+
     [Fact]
     public void LongName_UsesMultiByteLengthPrefix()
     {

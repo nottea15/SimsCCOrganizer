@@ -16,7 +16,47 @@ public static class CasPartReader
         bodyType = 0;
         var r = new SpanReader(data);
 
-        if (!r.TryUInt32(out var version) ||
+        if (!TryReadUpToTitle(ref r, out var version, out _))
+        {
+            return false;
+        }
+
+        if (!r.Skip(4))                         // partDescriptionKey
+        {
+            return false;
+        }
+
+        if (version >= 43 && !r.Skip(4))        // createDescriptionKey
+        {
+            return false;
+        }
+
+        if (!r.Skip(1) ||                       // uniqueTextureSpace
+            !r.TryInt32(out var value) ||
+            !BodyTypes.IsPlausible(value))
+        {
+            return false;
+        }
+
+        bodyType = value;
+        return true;
+    }
+
+    /// <summary>
+    /// The string-table key of the item's in-game name ("partTitleKey"). Not validated here: the caller looks it up
+    /// in the package's string tables, and a key that isn't there is simply ignored.
+    /// </summary>
+    public static bool TryReadTitleKey(ReadOnlySpan<byte> data, out uint titleKey)
+    {
+        var r = new SpanReader(data);
+        return TryReadUpToTitle(ref r, out _, out titleKey);
+    }
+
+    /// <summary>Walks the header up to and including partTitleKey.</summary>
+    private static bool TryReadUpToTitle(ref SpanReader r, out uint version, out uint titleKey)
+    {
+        titleKey = 0;
+        if (!r.TryUInt32(out version) ||
             !r.Skip(4) ||                       // offset to the TGI block
             !r.TryUInt32(out var presetCount) ||
             presetCount != 0 ||                 // CC never has presets here; non-zero means a layout we don't know
@@ -52,25 +92,8 @@ public static class CasPartReader
             return false;
         }
 
-        if (!r.Skip(4 + 4 + 4))                 // simoleonPrice, partTitleKey, partDescriptionKey
-        {
-            return false;
-        }
-
-        if (version >= 43 && !r.Skip(4))        // createDescriptionKey
-        {
-            return false;
-        }
-
-        if (!r.Skip(1) ||                       // uniqueTextureSpace
-            !r.TryInt32(out var value) ||
-            !BodyTypes.IsPlausible(value))
-        {
-            return false;
-        }
-
-        bodyType = value;
-        return true;
+        return r.Skip(4) &&                     // simoleonPrice
+            r.TryUInt32(out titleKey);          // partTitleKey
     }
 
     /// <summary>Bounds-checked little-endian reader over a span. Never throws on short/garbage input.</summary>

@@ -279,6 +279,77 @@ public sealed class LibraryIndexerTests : IDisposable
     }
 
     [Fact]
+    public async Task List_ReturnsEveryLiveFile_ByPath_WithFirstSeen()
+    {
+        await BuildLibraryAsync();
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        var library = (await _indexer.IndexAsync(_paths)).Library;
+        File.Copy(Mods("hair_copy.package"), Mods("zz_new.package"));
+        await _indexer.IndexAsync(_paths);
+
+        var all = await _files.ListAsync(library.Id);
+
+        Assert.Equal(9, all.Count);
+        Assert.Equal(all.Select(f => f.RelativePath).Order(StringComparer.OrdinalIgnoreCase), all.Select(f => f.RelativePath));
+        Assert.All(all, f => Assert.True(f.FirstSeenUtc >= before));
+
+        // First seen is set once: the rescan didn't move the old files' date, only the new file has a later one.
+        var hair = all.Single(f => f.RelativePath == "hair_copy.package");
+        Assert.True(all.Single(f => f.RelativePath == "zz_new.package").FirstSeenUtc > hair.FirstSeenUtc);
+        Assert.Equal(DateTimeKind.Utc, hair.FirstSeenUtc.Kind);
+    }
+
+    [Fact]
+    public async Task List_SkipsRemovedFiles_AndOtherLibraries()
+    {
+        await BuildLibraryAsync();
+        var library = (await _indexer.IndexAsync(_paths)).Library;
+        var other = new GamePaths(_temp.Combine("Other"));
+        await new PackageBuilder().AddTuning().SaveAsync(Path.Combine(other.Mods, "tuning.package"));
+        await _indexer.IndexAsync(other);
+
+        File.Move(Mods(@"BB\sofa.package"), _temp.Combine("sofa.backup")); // test-only file shuffling inside the temp folder
+        await _indexer.IndexAsync(_paths);
+
+        var all = await _files.ListAsync(library.Id);
+        Assert.DoesNotContain(all, f => f.RelativePath.Contains("sofa", StringComparison.Ordinal));
+        Assert.DoesNotContain(all, f => f.RelativePath == "tuning.package");
+    }
+
+    [Fact]
+    public async Task EmptyModsFolder_QueriesReturnEmpty()
+    {
+        // Regression: with no rows, SQLite can't tell an aggregate column's type, and Dapper refused to map COUNT(*).
+        await _db.InitializeAsync();
+        Directory.CreateDirectory(_paths.Mods);
+        var library = (await _indexer.IndexAsync(_paths)).Library;
+
+        Assert.Empty(await _files.GetCategoryCountsAsync(library.Id));
+        Assert.Empty(await _files.ListAsync(library.Id));
+        Assert.Empty(await _files.GetResourceTypeCountsAsync(fileId: 1));
+        Assert.Empty(await _files.GetDuplicatesAsync(library.Id));
+        Assert.Empty(await _files.GetConflictsAsync(library.Id));
+    }
+
+    [Fact]
+    public async Task ResourceTypeCounts_PerFile_MostCommonFirst()
+    {
+        await _db.InitializeAsync();
+        Directory.CreateDirectory(_paths.Mods);
+        await new PackageBuilder().AddCasPart(bodyType: 2).AddCasPart(bodyType: 2).AddStringTable().SaveAsync(Mods("hair.package"));
+        await File.WriteAllTextAsync(Mods("notes.txt"), "hi");
+        var library = (await _indexer.IndexAsync(_paths)).Library;
+        var files = await _files.ListAsync(library.Id);
+
+        var hair = await _files.GetResourceTypeCountsAsync(files.Single(f => f.RelativePath == "hair.package").Id);
+        Assert.Equal(
+            [new(ResourceTypes.CasPart, 2), new(ResourceTypes.CasPartThumbnail, 2), new(ResourceTypes.StringTable, 1)],
+            hair.ToArray<ResourceTypeCount>());
+
+        Assert.Empty(await _files.GetResourceTypeCountsAsync(files.Single(f => f.RelativePath == "notes.txt").Id));
+    }
+
+    [Fact]
     public async Task Database_MatchesInMemoryScan()
     {
         // The SQL duplicate/conflict rules must agree with ModScanner's in-memory ones on a full scan.

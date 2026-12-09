@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             x:Class="SimsModManager.App.Views.SidebarView"
+             x:DataType="vm:SidebarViewModel">
+
+    <!-- The mockup's sidebar: All items, categories, creators, then Problems and Duplicates. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,0,12">
+            <ItemsControl ItemsSource="{Binding Top}" ItemTemplate="{StaticResource NavRowTemplate}" />
+
+            <TextBlock Classes="sectionHeader" Text="CATEGORIES" />
+            <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource NavRowTemplate}" />
+
+            <DockPanel>
+                <Button Classes="link" DockPanel.Dock="Right" Margin="0,6,10,0" VerticalAlignment="Center"
+                        Content="{Binding CreatorsActionText}" Command="{Binding ToggleAllCreatorsCommand}"
+                        IsVisible="{Binding HasMoreCreators}" />
+                <TextBlock Classes="sectionHeader" Text="CREATORS" />
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding Creators}" ItemTemplate="{StaticResource NavRowTemplate}" />
+
+            <Border Classes="divider" />
+            <ItemsControl ItemsSource="{Binding Statuses}" ItemTemplate="{StaticResource NavRowTemplate}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

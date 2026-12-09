@@ -29,7 +29,9 @@ src/
   SimsModManager.Core/
     Game/            GamePaths, GameProcessWatcher, GameVersionReader, ResourceCfg
     Files/           FileKind, ModFile (record), FileScanner, Hashing, ZoneIdentifierReader
-    Packages/        ResourceTypes, PackageInspector, PackageSummary, ThumbnailExtractor, CasPartReader
+    Packages/        ResourceTypes, PackageInspector, PackageSummary, CasPartReader, ObjectCatalogReader, PackageDetailsReader, ImageFormat
+    Creators/        CreatorGuess, CreatorGuesser (file-name guess until Phase 7)
+    Thumbnails/      ThumbnailStore (disk cache of extracted thumbnails)
     Scripts/         ScriptInspector (.ts4script ZIP listing)
     Classification/  Category, Classifier, CreatorDetector, CreatorRule, Confidence
     Organizing/      FolderTemplate, OrganizePlanner, PlanValidator (invariants), MovePlan
@@ -40,14 +42,17 @@ src/
   SimsModManager.App/
     Program.cs, App.axaml(.cs)       ← entry point, theme, builds the DI container, start-up/exit wiring
     AppServices.cs                   ← DI registrations (AddCcOrganizer), shared with tests
-    Views/           MainWindow, FirstRunView, ScanProgressView; later LibraryView, DetailsPanel, OrganizeWizard/…, Dialogs/…
-    ViewModels/      MainWindowViewModel (shell), FirstRunViewModel, ScanProgressViewModel, GameState, Formatting; later LibraryViewModel, CardViewModel, …
-    Services/        IDialogService/DialogService, AppLogging (Serilog file); later NavigationService, ThumbnailCache, ClipboardService
-    Styles/          Tokens.axaml (colors, radii, spacing from the Figma), Controls/*.axaml
-    Converters/
+    Views/           MainWindow, FirstRunView, ScanProgressView, SidebarView, LibraryView, DetailsView; later OrganizeWizard/…, Dialogs/…
+    ViewModels/      MainWindowViewModel (shell), FirstRunViewModel, ScanProgressViewModel, SidebarViewModel (+ NavEntry),
+                     LibraryViewModel (+ LibraryItem, LibraryQuery, LibraryScope, LibraryRow, CardViewModel), DetailsViewModel,
+                     Labels, CategoryStyle, GameState, Formatting
+    Services/        IDialogService/DialogService, ISystemShell/SystemShell (Explorer, clipboard), IThumbnailCache/ThumbnailCache
+                     (+ ThumbnailLease), AppLogging (Serilog file)
+    Styles/          Tokens.axaml (colors, radii, spacing from the Figma), Templates.axaml (shared data templates), Controls/*.axaml
+    Converters/      TextConverters
     ViewLocator.cs
 tools/
-  SimsModManager.ScanCli/            ← console app: scan a folder, print a report
+  SimsModManager.ScanCli/            ← console app: scan a folder and print a report; `details` prints names, creator guesses and thumbnails
   SimsModManager.SandboxGen/         ← creates/resets a fake, messy "The Sims 4" folder (marker file guards deletes)
 tests/
   SimsModManager.TestKit/            ← PackageBuilder, CasPartWriter, ScriptBuilder, TempDirectory (shared by tests + SandboxGen)
@@ -75,7 +80,10 @@ producer task ──► [bounded Channel<FileInfo>] ──► Parallel.ForEachAs
 
 ### 3.2 Package inspection
 - `PackageInspector.InspectAsync(path)` opens the DBPF with LlamaLogic and reads **only the index** into a `PackageSummary`. The summary holds counts per resource type and a list of TGI keys for conflict detection.
-- Resource bodies (CASP body type, STBL names, thumbnails) are read **on demand** by `CasPartReader`, `StringTableReader` and `ThumbnailExtractor`, either while classifying (CASP and a little STBL) or lazily when the UI needs them (thumbnails).
+- Resource bodies are read **on demand**: the CASP body type by `CasPartReader` while classifying; the in-game name and the thumbnail by `PackageDetailsReader` when the UI needs them.
+- **`PackageDetailsReader`** (static; throws on corrupt files, callers catch):
+  - `ReadTitleAsync`: the name key of the first CAS part (`CasPartReader.TryReadTitleKey`) or catalog object (`ObjectCatalogReader.TryReadNameKey`, a uint32 at offset 8), looked up in the package's string tables, English first (the STBL locale is the top byte of its instance). Measured on real CC: Build/Buy items usually have names; most CAS parts have title key 0 or no string table, so cards show the cleaned file name and only the details pane shows the in-game name.
+  - `ReadThumbnailAsync`: prefers the thumbnail sharing the first item's instance, then the largest; PNGs are returned as is, Sims 4 translucent JPEGs are converted to PNG (falling back to the raw JPEG). Bodies over `MaxResourceBytes` (4 MiB, untrusted index sizes) are skipped.
 - All type IDs come from `ResourceTypes.cs`, which takes them from LlamaLogic's `ResourceType` enum (so they match the library that reads the files). Still to verify on real CC: the CASP body-type layout in `CasPartReader` and the `BodyTypes` → subcategory map.
 
 ### 3.3 Classification
@@ -97,6 +105,8 @@ producer task ──► [bounded Channel<FileInfo>] ──► Parallel.ForEachAs
 6. **User rules.** Prefix, regex or domain → creator. These have the highest priority.
 
 A result below the threshold (default 0.5) goes to `Unknown`. Every result keeps its evidence list, so the UI can show "detected from: filename, patreon.com URL".
+
+**Until Phase 7:** `Creators/CreatorGuesser.Guess(relativePath)` is a pure, file-name-only stand-in (signal 2) so the library can group by creator. It takes a leading `[Tag]`/`(Tag)` or a `Prefix_`/`Prefix-`, and rejects implausible names (3–32 chars, at least one letter, not a version number, not in a stoplist of generic words like `hair`, `cc`, `ts4`). The UI labels these groups "guessed from file names". Nothing is stored; Phase 7 replaces it with `CreatorDetector` and the `creators` table.
 
 ### 3.5 Organizing
 - `OrganizePlanner` takes the files, a `FolderTemplate` (e.g. `{Category}/{Creator}`) and options, and returns a `MovePlan` (a list of from→to moves).
@@ -135,12 +145,14 @@ Schema in `0001_Init.sql`. Status/action values are C# enums stored by name (val
   - `libraries`: one row per Sims 4 folder; stores the Resource.cfg depth and `index_version` of the last scan (depth -1 = unknown, e.g. Resource.cfg changed mid-scan, which forces the next scan to be full).
   - `files`: one row per file under Mods (path relative to Mods, unique per library by `path_key`). Enums are stored by name, flags (`hints`, `problems`) as integers, times as UTC ticks. Rows are soft-removed (`removed_utc`) so tags and creator assignments survive a file disappearing temporarily.
   - `resources(file_id, type, grp, instance)`: the TGI index for conflict detection (`instance` is the unsigned 64-bit id stored in a signed INTEGER).
-  - `creators`, `creator_rules`, `tags`: created now, filled from Phase 5 on.
+  - `creators`, `creator_rules`, `tags`: created now, filled from Phase 7 on (Phase 5 guesses creators in memory, §3.4).
   - `operations`, `operation_steps`: the journal schema (§3.6).
   - `merges`, `profiles`: later migrations.
 - **Repositories** (`LibraryRepository`, `FileRepository`) return immutable records (`LibraryInfo`, `IndexedFile`, `CategoryCount`, `LibraryDuplicateGroup`, `LibraryConflict`). SQL lives as constants in each repository. Dapper maps rows onto private row records whose types mirror SQLite's (INTEGER → `long`, TEXT → `string`); the repository converts those to domain records.
 - **Writes** go in transactions of `FileRepository.BatchSize` (500) files. Resource rows use one prepared ADO.NET command per batch.
-- **Queries:** `QueryAsync(FileQuery)` (category, CAS subcategory, creator, path search with literal `%`/`_`, problem flags; paged), `GetCategoryCountsAsync`, `GetDuplicatesAsync`, `GetConflictsAsync` (same rules as the in-memory scan; a test checks they agree).
+- **Queries:** `QueryAsync(FileQuery)` (category, CAS subcategory, creator, path search with literal `%`/`_`, problem flags; paged), `ListAsync` (every live file of a library, for the library view), `GetResourceTypeCountsAsync` (per file, for the details pane), `GetCategoryCountsAsync`, `GetDuplicatesAsync`, `GetConflictsAsync` (same rules as the in-memory scan; a test checks they agree).
+- **Dapper and empty results:** with no rows, an aggregate column (`COUNT(*)`) has no declared type, and Dapper can't map a positional record's constructor. Rows read by aggregate queries are therefore classes with `init` properties (`CountRow`, `TypeCountRow`); a test covers the empty library.
+- **Thumbnail disk cache** (`Thumbnails/ThumbnailStore`, not in the DB): `%LocalAppData%\SimsModManager\thumbs\v{FormatVersion}-{contentHash}.img` holds the extracted PNG/JPEG bytes, and a `.none` file remembers "this package has no thumbnail". Files are keyed by content hash, so they survive moves and renames, and nothing is cached for files without a hash. Extraction failures are not remembered (the file may be locked only for now). Files are written directly; a torn write is detected (`ImageFormat.IsComplete`: PNG IEND / JPEG EOI) and re-extracted. Bumping `FormatVersion` orphans old files instead of misreading them.
 
 ## 4. App (UI) architecture
 
@@ -151,7 +163,7 @@ App.OnFrameworkInitializationCompleted (desktop lifetime only; headless tests sk
   → BuildServiceProvider(ValidateOnBuild) → MainWindow { DataContext = MainWindowViewModel }
   → window.Opened → MainWindowViewModel.StartAsync()      desktop.Exit → container.Dispose()
 ```
-- **DI** (`AppServices.AddCcOrganizer`, shared with a test that validates the container): Core services are singletons (`Database`, `LibraryRepository`, `FileRepository`, `LibraryIndexer`, `GameProcessWatcher`), plus `TimeProvider.System`, `IDialogService`, and a `Func<GamePaths?>` for the default game folder (so tests never look at the real Documents folder). The shell ViewModel is a singleton (one window). Disposable screen ViewModels are never resolved as transients from the root container, because it would keep them until exit. Child ViewModels that need runtime arguments (`FirstRunViewModel`, `ScanProgressViewModel`) are created by the shell. `ThumbnailCache` is registered when it exists (Phase 5).
+- **DI** (`AppServices.AddCcOrganizer`, shared with a test that validates the container): Core services are singletons (`Database`, `LibraryRepository`, `FileRepository`, `LibraryIndexer`, `GameProcessWatcher`), plus `TimeProvider.System`, `IDialogService`, and a `Func<GamePaths?>` for the default game folder (so tests never look at the real Documents folder). The shell ViewModel is a singleton (one window). Disposable screen ViewModels are never resolved as transients from the root container, because it would keep them until exit. Child ViewModels that need runtime arguments (`FirstRunViewModel`, `ScanProgressViewModel`) are created by the shell. The pane ViewModels (`SidebarViewModel`, `LibraryViewModel`, `DetailsViewModel`) are singletons injected into the shell. `ThumbnailStore` is built by a factory (folder = `ThumbnailStore.DefaultFolder()`, or a test folder), `IThumbnailCache` and `ISystemShell` are singletons.
 - **Logging:** `ILogger<T>` everywhere, with `[LoggerMessage]` methods. The app writes `%LocalAppData%\SimsModManager\logs\app-YYYYMMDD.log` (daily, 14 kept, invariant culture). Unhandled exceptions (AppDomain, unobserved tasks, UI dispatcher) are logged as Critical.
 - **Shell flow** (`MainWindowViewModel`): `StartAsync` initializes the DB, starts the game watch, and opens the most recently scanned library (`LibraryRepository.ListAsync`). With none, it shows `FirstRunViewModel` as the **overlay**, prefilled with a never-scanned library's folder (a cancelled first scan) or `GamePaths.TryGetDefault()`. First run checks the folder (exists, has `Mods`; the Mods folder itself or a quoted path also work), then the shell swaps the overlay to `ScanProgressViewModel` and runs `LibraryIndexer.IndexAsync` with a `Progress<ScanProgress>` created on the UI thread. Cancel returns to first run (nothing saved) or, on a rescan, back to the shell. Failures show in first run's error line or the shell's `Problem` banner; `StartAsync` never throws. The top-bar Scan button rescans the current library.
 - **Overlay:** `MainWindowViewModel.Overlay` (a `ViewModelBase?`) is rendered over a scrim by a `ContentControl`. The `ViewLocator` is an explicit `switch` from ViewModel type to view: compile-checked and trim-safe, unlike the template's reflection lookup.
@@ -163,13 +175,26 @@ App.OnFrameworkInitializationCompleted (desktop lifetime only; headless tests sk
   - `ViewLocator` maps `FooViewModel → FooView`, so navigation swaps ViewModels.
 - **Main layout:**
   - `MainWindow` is a 3-column `Grid`: sidebar | library | details. The top bar and status bar are `DockPanel` regions.
-  - The library list is **virtualized**: groups are flattened into rows (`GroupHeaderRow`, `CardRow` with N cards) inside a `ListBox`/`ItemsControl` with a `VirtualizingStackPanel`. This gives "grid with group headers" while only realizing visible rows.
-- **Thumbnails:** a `ThumbnailCache` service.
-  - Disk cache at `%LocalAppData%\SimsModManager\thumbs\<hash>.png`, plus an in-memory LRU of decoded `Bitmap`s.
-  - Loads asynchronously and decodes at display size (`Bitmap.DecodeToWidth`).
+  - Each pane is a view with its own ViewModel: `SidebarView` ↔ `SidebarViewModel`, `LibraryView` ↔ `LibraryViewModel`, `DetailsView` ↔ `DetailsViewModel`. The shell wires them: `Sidebar.ScopeSelected → Library.ShowScope`, `Library.SelectionChanged → Details.Show` and the status bar's "N selected".
+- **Library (Phase 5):**
+  - **In memory.** After a scan or at start (`Load(items, scope)`, one rebuild; the same file ids keep their cards and thumbnails unless the file changed, and the selection is re-announced so the details pane shows the new data), `FileRepository.ListAsync` + `GetDuplicatesAsync` become `LibraryItem`s (built on the thread pool: creator guess, readable name, search key). Filtering by scope (`LibraryScope`: all, recently added, category, CAS subcategory, creator, unknown creator, problems, duplicates) and search, grouping (creator, category, folder) and sorting run in `LibraryQuery`, pure functions. 12,000 items re-filter in a few ms.
+  - **Recently added** = first seen after the first scan (plus a minute), and within 30 days.
+  - **Search** is debounced: each keystroke cancels a 300 ms `Task.Delay` (through the injected `TimeProvider`). Every word must appear in the name, path or creator.
+  - **Virtualized grid:** groups are flattened into rows (`GroupHeaderRow`, `CardRow` of N cards) in an `ItemsControl` with a `VirtualizingStackPanel`, inside a `ScrollViewer` that can't scroll sideways (so the rows have a definite width). The view reports its width (`AvailableWidth`); N = how many 150 px cards with 12 px gaps fit, and the rows are rebuilt only when N changes. Each row's cards sit in a `UniformGrid`. `CardViewModel`s are cached by file id, so selection and thumbnails survive regrouping. Measured in the headless test (12,000 items, Debug): filter or regroup ≈ 250 ms, nearly all of it Avalonia building the ~28 visible cards' controls (the ViewModel part is ~30 ms); ~100 ms with the JIT fully warmed. Scrolling builds one row of cards at a time. If this needs to get faster, the next step is reusing card controls across rows (`ItemsControl` clears a recycled container's content, so cards are rebuilt).
+  - **Realization:** the view calls `LibraryRow.Realize/Unrealize` from the `ItemsControl`'s `ContainerPrepared/ContainerClearing` events (keyed by container, since containers are recycled). A realized card asks `IThumbnailCache` for its thumbnail and gives it back when it scrolls away (the count handles a card briefly in two rows during a rebuild; a late result after scrolling away is returned at once).
+  - **Selection:** click, Ctrl+click (toggle; also moves the Shift anchor, as in Explorer), Shift+click (range in display order), Ctrl+A, Escape, and "Select all" per group. Selection is pruned to what's visible after a filter change. One context menu on the grid (not one per card: building a menu per card cost ~20% of card build time) acts on the selection; right-clicking an unselected card selects just it first. Show in Explorer runs `explorer.exe /select,` through `ISystemShell`.
+  - **Sidebar:** All items / Recently added, categories (Create-a-Sim expands into subcategories, biggest first), the top 8 creators plus Unknown (with "See all"), Problems (red count pill) and Duplicates. Each row is a `NavEntry` with its own Select/Toggle commands, so one data template (`Styles/Templates.axaml`) serves the sidebar and the top bar's Category / Creator / Status chip drop-downs. The chips show the active filter. The Source chip is disabled until Phase 7. Disabled / Merged / History rows come with their phases.
+  - **Details:** name (from the package's string table when it has one, else the cleaned file name), file name, creator with evidence, category path, problems, a duplicate note, the package's resource types with counts, path, size, modified and added dates, plus Show in Explorer and Copy path. It loads in steps (resource counts, then the name off the UI thread, then the 512 px hero thumbnail), and a newer selection cancels an older load. Several selected items show their count and total size.
+- **Thumbnails:** `IThumbnailCache.AcquireAsync(item, width, ct)` returns a `ThumbnailLease` (a decoded `Bitmap` plus a release callback).
+  - Bytes come from `ThumbnailStore` (disk cache, §3.8); decoding uses `Bitmap.DecodeToWidth` at display width (cards 256 px, details 512 px), all on the thread pool. At most 4 loads run at once.
+  - The in-memory LRU holds up to 400 bitmaps in all, leased or not; it goes over only while more than that are leased (on screen). A bitmap is disposed only when evicted with no open lease, so a card on screen can never lose its image. Cards with the same content share one bitmap.
+  - Only packages the scan could read are opened (`LibraryItem.IsReadablePackage`: not scripts, archives or tray files, not Corrupt / EmptyFile / Unreadable). Placement problems like "too deep" still get a name and thumbnail.
+  - Images larger than `PackageDetailsReader.MaxThumbnailSide` (2048 px) are refused before any decoding: `ImageFormat.TryGetSize` reads the size from the PNG IHDR or the JPEG frame header. The byte limit alone isn't enough, because a few compressed KB can declare gigabytes of pixels. The cache checks again before decoding a cache file.
+  - Category tints and badges come from style classes: `CategoryStyle` exposes booleans that the views bind to (`Classes.cas`). Small color dots (sidebar swatches, the resource table, creator avatars) are `Color` values from `CategoryStyle.Swatch` and `Labels`; the category hex values there are a second copy of `Tokens.axaml` and must be kept in step with it.
+  - **Not yet:** the disk cache has no size limit or clean-up. Files for changed hashes or an old `FormatVersion` stay until the folder is deleted. Worth adding with the settings/maintenance work.
 - **Styling:**
   - `Styles/Tokens.axaml` holds the design tokens from the mockup's `:root` CSS variables (colors and brushes, radii, `BoxShadows`, font family and sizes, pane widths and bar heights) as `{StaticResource}`s.
-  - `Styles/Controls/*.axaml` (Surfaces, Buttons, Chips, Navigation) use **opt-in classes** named after the mockup's CSS classes (`Button.primary|secondary|ghost|chip`, `.sm/.lg`, `Border.card|modal|nav|tag.cas|gamePill.running`, `TextBlock.heading|muted|mono`), so theme-internal controls keep the Fluent2 look. Hover/pressed/disabled colors target the theme's `/template/ ContentPresenter#PART_ContentPresenter`. The ProgressBar keeps Fluent2's slim template (only its colors are ours).
+  - `Styles/Controls/*.axaml` (Surfaces, Buttons, Chips, Navigation, Library, Details) use **opt-in classes** named after the mockup's CSS classes (`Button.primary|secondary|ghost|chip`, `.sm/.lg`, `Border.card|modal|nav|tag.cas|gamePill.running`, `TextBlock.heading|muted|mono`), so theme-internal controls keep the Fluent2 look. Hover/pressed/disabled colors target the theme's `/template/ ContentPresenter#PART_ContentPresenter`. The ProgressBar keeps Fluent2's slim template (only its colors are ours).
   - Light theme first; dark later through `ThemeVariant` resource dictionaries.
 - **Dialogs and wizard:** `IDialogService` shows modal windows. The Organize Wizard is one `OrganizeWizardViewModel` with a step ViewModel per step (Template → Creators → Preview → Apply).
 
@@ -185,8 +210,8 @@ App.OnFrameworkInitializationCompleted (desktop lifetime only; headless tests sk
   - IO tests in a temp directory (`Path.GetTempPath()/smm-tests/<guid>`) created per test and deleted afterwards.
   - Synthetic `.package` files via TestKit's `PackageBuilder`, which writes DBPFs with chosen TGIs through LlamaLogic (`CasPartWriter` builds CASP bodies, `ScriptBuilder` fake `.ts4script` zips, `TempDirectory` the scratch folder).
 - **App.Tests:**
-  - ViewModel tests: plain xUnit, `IDialogService` substituted with NSubstitute. Shell tests use `ShellHarness` (real Core services on a temp DB and a synthetic sandbox; only dialogs and the game check are faked), so first run → scan → library, cancel, failed rescan and restart are tested end to end.
-  - View tests (`Headless/`): one `HeadlessUnitTestSession` running the real `App` with Skia rendering, shared through the `"Avalonia"` collection; each test runs on its UI thread via `AvaloniaSession.RunAsync`. Set `SMM_SNAPSHOT_DIR` to save rendered frames as PNGs for comparing against the mockup.
+  - ViewModel tests: plain xUnit, `IDialogService`, `IThumbnailCache` and `ISystemShell` substituted with NSubstitute. Shell tests use `ShellHarness` (real Core services on a temp DB and a synthetic sandbox; only dialogs, thumbnails, Explorer and the game check are faked), so first run → scan → library, cancel, failed rescan and restart are tested end to end, and so are the panes (sidebar → library filter, card → details with the in-game name). `TestItems` builds library items without a DB for the query, sidebar and selection tests.
+  - View tests (`Headless/`): one `HeadlessUnitTestSession` running the real `App` with Skia rendering, shared through the `"Avalonia"` collection; each test runs on its UI thread via `AvaloniaSession.RunAsync`. Set `SMM_SNAPSHOT_DIR` to save rendered frames as PNGs for comparing against the mockup. They cover the library with real thumbnails and a real mouse click into the details pane, a 12,000-item library that must only build a screenful of cards (it also prints load and filter timings), and `ThumbnailCache` decoding, eviction and leases.
 - Real-world smoke test (manual): run `ScanCli` against a **copy** of a real Mods folder.
 
 ## 7. Build, run, ship

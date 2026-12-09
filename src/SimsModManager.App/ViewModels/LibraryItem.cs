@@ -1,0 +1,100 @@
+using System.Text;
+using SimsModManager.Core.Creators;
+using SimsModManager.Core.Data;
+
+namespace SimsModManager.App.ViewModels;
+
+/// <summary>
+/// One file as the library shows it: the indexed data plus what's derived for display (a readable name, the
+/// creator guess, the folder). Immutable; built once per load, off the UI thread.
+/// </summary>
+public sealed class LibraryItem
+{
+    public LibraryItem(IndexedFile file, string modsFolder, bool isDuplicate)
+    {
+        File = file;
+        FullPath = Path.Combine(modsFolder, file.RelativePath);
+        IsDuplicate = isDuplicate;
+        Creator = CreatorGuesser.Guess(file.RelativePath);
+
+        var separator = file.RelativePath.LastIndexOfAny(['\\', '/']);
+        FileName = file.RelativePath[(separator + 1)..];
+        Folder = separator < 0 ? "" : file.RelativePath[..separator];
+        DisplayName = ReadableName(FileName, Creator);
+        Style = CategoryStyle.For(file.Classification.Category, file.Problems);
+
+        // Everything search looks at, upper-cased once so each keystroke is a plain ordinal Contains.
+        SearchKey = string.Join('\n', DisplayName, file.RelativePath, Creator?.Name ?? "").ToUpperInvariant();
+    }
+
+    public IndexedFile File { get; }
+    public string FullPath { get; }
+    public string FileName { get; }
+
+    /// <summary>The folder below Mods ("CAS\Hair"), or "" for files directly in Mods.</summary>
+    public string Folder { get; }
+
+    /// <summary>"simsTrouble_WavyBob_Hair.package" → "Wavy Bob Hair". The in-game name, when the package has one,
+    /// is read on demand by the details panel.</summary>
+    public string DisplayName { get; }
+
+    public CreatorGuess? Creator { get; }
+    public bool IsDuplicate { get; }
+    public CategoryStyle Style { get; }
+    public string SearchKey { get; }
+
+    public long Id => File.Id;
+    public bool HasProblem => File.Problems != Core.Scanning.FileProblems.None;
+
+    /// <summary>
+    /// A package that the scan could read: worth opening for its name and thumbnail. Scripts, archives and tray
+    /// files have neither, and a damaged or locked package would only fail again (until a rescan clears it).
+    /// Placement problems such as "too deep" don't matter here.
+    /// </summary>
+    public bool IsReadablePackage =>
+        File.Kind == Core.Files.FileKind.Package
+        && (File.Problems & (Core.Scanning.FileProblems.Corrupt | Core.Scanning.FileProblems.EmptyFile | Core.Scanning.FileProblems.Unreadable)) == 0;
+
+    /// <summary>
+    /// Drops the extension and the creator prefix, turns separators into spaces and splits camelCase words.
+    /// Falls back to the file name if nothing is left.
+    /// </summary>
+    internal static string ReadableName(string fileName, CreatorGuess? creator)
+    {
+        var dot = fileName.LastIndexOf('.');
+        var name = dot > 0 ? fileName[..dot] : fileName;
+
+        if (creator is not null)
+        {
+            var at = name.IndexOf(creator.Name, StringComparison.OrdinalIgnoreCase);
+            if (at >= 0 && at <= 1) // "simsTrouble_…" or "[simsTrouble] …"
+            {
+                name = name[(at + creator.Name.Length)..].TrimStart(']', ')', '_', '-', ' ');
+            }
+        }
+
+        var text = new StringBuilder(name.Length + 8);
+        for (var i = 0; i < name.Length; i++)
+        {
+            var c = name[i];
+            if (c is '_' or '-' or '+')
+            {
+                c = ' ';
+            }
+
+            // "WavyBob" → "Wavy Bob": a capital after a lower-case letter starts a new word.
+            if (i > 0 && char.IsUpper(c) && char.IsLower(name[i - 1]))
+            {
+                text.Append(' ');
+            }
+
+            if (c != ' ' || (text.Length > 0 && text[^1] != ' '))
+            {
+                text.Append(c);
+            }
+        }
+
+        var result = text.ToString().Trim();
+        return result.Length > 0 ? result : fileName;
+    }
+}

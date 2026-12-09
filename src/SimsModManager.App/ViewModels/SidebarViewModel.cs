@@ -1,0 +1,185 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using SimsModManager.Core.Classification;
+
+namespace SimsModManager.App.ViewModels;
+
+/// <summary>
+/// The left pane: All items, categories (Create-a-Sim with its subcategories), creators, and Problems /
+/// Duplicates, each with a count. Selecting a row raises <see cref="ScopeSelected"/>; the shell passes the scope to
+/// the library. The top-bar filter chips show the same rows in their drop-downs.
+/// </summary>
+public sealed partial class SidebarViewModel : ViewModelBase
+{
+    /// <summary>Creators shown before "See all".</summary>
+    public const int TopCreators = 8;
+
+    private IReadOnlyList<NavEntry> _allCreators = [];
+
+    public event EventHandler<LibraryScope>? ScopeSelected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AllItemsEntry))]
+    public partial IReadOnlyList<NavEntry> Top { get; private set; } = [];
+
+    /// <summary>The "All items" row, which the filter chips offer as their way back.</summary>
+    public NavEntry? AllItemsEntry => Top.Count > 0 ? Top[0] : null;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<NavEntry> Categories { get; private set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<NavEntry> Creators { get; private set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<NavEntry> Statuses { get; private set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreatorsActionText))]
+    public partial bool ShowAllCreators { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreatorsActionText), nameof(HasMoreCreators))]
+    public partial int CreatorCount { get; private set; }
+
+    public bool HasMoreCreators => CreatorCount > TopCreators;
+
+    public string CreatorsActionText => !HasMoreCreators ? "" : ShowAllCreators ? "Show fewer" : $"{CreatorCount:N0} · See all";
+
+    /// <summary>Every creator, for the Creator chip's drop-down.</summary>
+    public IReadOnlyList<NavEntry> AllCreators => _allCreators;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CategoryChipText), nameof(IsCategoryFiltered), nameof(CreatorChipText),
+        nameof(IsCreatorFiltered), nameof(StatusChipText), nameof(IsStatusFiltered))]
+    public partial LibraryScope ActiveScope { get; private set; } = LibraryScope.All;
+
+    public bool IsCategoryFiltered => ActiveScope.Kind is ScopeKind.Category or ScopeKind.Subcategory;
+    public string CategoryChipText => IsCategoryFiltered ? $"Category: {Short(ActiveScope.Title)}" : "Category";
+
+    public bool IsCreatorFiltered => ActiveScope.Kind is ScopeKind.Creator or ScopeKind.UnknownCreator;
+    public string CreatorChipText => IsCreatorFiltered ? $"Creator: {ActiveScope.Title}" : "Creator";
+
+    public bool IsStatusFiltered => ActiveScope.Kind is ScopeKind.Problems or ScopeKind.Duplicates or ScopeKind.RecentlyAdded;
+    public string StatusChipText => IsStatusFiltered ? $"Status: {ActiveScope.Title}" : "Status";
+
+    /// <summary>Rebuilds every row and count from the loaded items. The selected scope survives if it still has items.</summary>
+    public void Load(IReadOnlyList<LibraryItem> items, DateTime recentSince)
+    {
+        Top =
+        [
+            new(NavKind.Plain, LibraryScope.All, "All items", items.Count),
+            new(NavKind.Plain, LibraryScope.RecentlyAdded, "Recently added", items.Count(i => LibraryScope.RecentlyAdded.Contains(i, recentSince))),
+        ];
+
+        var categories = new List<NavEntry>();
+        foreach (var category in Labels.CategoryOrder)
+        {
+            var inCategory = items.Where(i => i.File.Classification.Category == category).ToList();
+            if (inCategory.Count == 0)
+            {
+                continue;
+            }
+
+            var parent = new NavEntry(NavKind.Category, LibraryScope.ForCategory(category), Labels.CategoryName(category), inCategory.Count)
+            {
+                Swatch = CategoryStyle.Swatch(category),
+            };
+            categories.Add(parent);
+
+            if (category != Category.CreateASim)
+            {
+                continue;
+            }
+
+            // Subcategories, biggest first, as in the mockup ("Hair 1,904, Tops 1,486, …").
+            var children = inCategory
+                .GroupBy(i => i.File.Classification.CasSubcategory ?? CasSubcategory.Other)
+                .OrderByDescending(g => g.Count())
+                .ThenBy(g => g.Key)
+                .Select(g => new NavEntry(NavKind.Subcategory, LibraryScope.ForSubcategory(g.Key), Labels.SubcategoryName(g.Key), g.Count(), parent))
+                .ToList();
+            parent.HasChildren = children.Count > 0;
+            categories.AddRange(children);
+        }
+
+        Categories = categories;
+
+        var creators = items
+            .Where(i => i.Creator is not null)
+            .GroupBy(i => i.Creator?.Key ?? "")
+            .Select(g => new NavEntry(NavKind.Creator, LibraryScope.ForCreator(LibraryQuery.CreatorName(g), g.Key), LibraryQuery.CreatorName(g), g.Count()))
+            .OrderByDescending(e => e.Count)
+            .ThenBy(e => e.Label, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        var unknown = items.Count(i => i.Creator is null);
+        if (unknown > 0)
+        {
+            creators.Add(new NavEntry(NavKind.UnknownCreator, LibraryScope.UnknownCreator, "Unknown creator", unknown));
+        }
+
+        _allCreators = creators;
+        CreatorCount = creators.Count(c => c.Kind == NavKind.Creator);
+        OnPropertyChanged(nameof(AllCreators));
+        UpdateVisibleCreators();
+
+        Statuses =
+        [
+            new(NavKind.Warning, LibraryScope.Problems, "Problems", items.Count(i => i.HasProblem)),
+            new(NavKind.Status, LibraryScope.Duplicates, "Duplicates", items.Count(i => i.IsDuplicate)),
+        ];
+
+        foreach (var entry in AllEntries())
+        {
+            entry.OnSelect = Select;
+            entry.OnToggle = ToggleExpanded;
+        }
+
+        // Keep the user's place after a rescan, unless what they were looking at is gone.
+        var keep = AllEntries().FirstOrDefault(e => e.Scope == ActiveScope && e.Count > 0);
+        MarkActive(keep?.Scope ?? LibraryScope.All);
+    }
+
+    private void Select(NavEntry entry)
+    {
+        MarkActive(entry.Scope);
+        ScopeSelected?.Invoke(this, entry.Scope);
+    }
+
+    private void ToggleExpanded(NavEntry entry)
+    {
+        entry.IsExpanded = !entry.IsExpanded;
+        foreach (var child in Categories.Where(c => c.Parent == entry))
+        {
+            child.ParentToggled();
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleAllCreators() => ShowAllCreators = !ShowAllCreators;
+
+    partial void OnShowAllCreatorsChanged(bool value) => UpdateVisibleCreators();
+
+    /// <summary>Highlights the scope's row (if it has one) and updates the chips.</summary>
+    private void MarkActive(LibraryScope scope)
+    {
+        ActiveScope = scope;
+        foreach (var entry in AllEntries())
+        {
+            entry.IsActive = entry.Scope == scope;
+        }
+    }
+
+    private void UpdateVisibleCreators()
+    {
+        // The top creators, plus "Unknown creator" always: it's the list someone sorting their CC needs most.
+        Creators = ShowAllCreators
+            ? _allCreators
+            : [.. _allCreators.Where(c => c.Kind == NavKind.Creator).Take(TopCreators), .. _allCreators.Where(c => c.Kind == NavKind.UnknownCreator)];
+    }
+
+    private IEnumerable<NavEntry> AllEntries() => Top.Concat(Categories).Concat(_allCreators).Concat(Statuses);
+
+    // "Create-a-Sim › Hair" → "Hair": the chip has little room.
+    private static string Short(string title) => title[(title.LastIndexOf('›') + 1)..].Trim();
+}

@@ -67,6 +67,8 @@ Avalonia has no built-in virtualizing wrap panel with group headers. **Flatten**
 
 These go in a `VirtualizingStackPanel`. Recompute N when the width changes; the view reports its width to the ViewModel through a bound property. Only visible rows get realized, so 20k items stay smooth.
 
+This is built: `Views/LibraryView` (`ItemsControl` + `VirtualizingStackPanel` inside a `ScrollViewer` with horizontal scrolling disabled; each `CardRow` is a `UniformGrid`). The view tells rows when they are on screen (`ContainerPrepared` / `ContainerClearing` → `Realize` / `Unrealize`), and that is what loads and releases thumbnails. Cost to know: `ItemsControl` clears a recycled container's content, so every row that comes on screen rebuilds its cards' controls (~25 per card). Keep the card template lean: no per-card `ContextMenu` (one on the list instead), no hidden extras that could be one control.
+
 ## Styling (CSS mental model)
 - Selectors: `Button.primary`, `Border.card:pointerover`, `ListBoxItem:selected /template/ ContentPresenter`.
 - Tokens as resources: `<Color x:Key="Primary">#16B47E</Color>`, `<SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>`, `<CornerRadius x:Key="RadiusLg">12</CornerRadius>`.
@@ -75,9 +77,9 @@ These go in a `VirtualizingStackPanel`. Recompute N when the width changes; the 
 - Category colors: CAS = pink, Build/Buy = blue, Script = violet, Tuning = amber, Problems = red.
 
 ## Thumbnails
-- The ViewModel exposes `Task<Bitmap?>` or a `Bitmap?` property filled by `IThumbnailCache.GetAsync(fileId, size, ct)`.
-- Decode at display size: `Bitmap.DecodeToWidth(stream, width)`. Cache on disk (`%LocalAppData%/SimsModManager/thumbs`) plus an in-memory LRU. **Dispose** bitmaps evicted from the LRU.
-- Cancel loads for rows that scroll out of view.
+- `IThumbnailCache.AcquireAsync(item, width, ct)` returns a `ThumbnailLease`: the shared `Bitmap` plus a release. The ViewModel shows `lease.Bitmap` and disposes the lease when the card leaves the screen (`CardViewModel`) or the selection changes (`DetailsViewModel`). Never dispose the `Bitmap` itself: the cache does, once it is evicted **and** unleased.
+- Decoding happens off the UI thread at display size (`Bitmap.DecodeToWidth`). The bytes come from Core's `ThumbnailStore` disk cache (`%LocalAppData%/SimsModManager/thumbs`, keyed by content hash).
+- Cancel loads for rows that scroll out of view, and give back a lease that arrives after the card left.
 
 ## Dialogs & navigation
 - `IDialogService.ShowAsync<TResult>(DialogViewModel)` opens a modal `Window` owned by the main window. Use the storage provider (`TopLevel.StorageProvider`) for folder pickers, and only inside the service.
@@ -98,10 +100,12 @@ These go in a `VirtualizingStackPanel`. Recompute N when the width changes; the 
 - Hover/pressed/disabled colors live on `/template/ ContentPresenter#PART_ContentPresenter`; set ours there too, after the theme in `App.axaml`.
 - `TextBox.Watermark` is now `PlaceholderText`; `Bitmap.Save` takes `PngBitmapEncoderOptions`.
 - XML comments can't contain `--`: write CSS variable names without their dashes in `.axaml` comments.
+- Style classes are global: check `Styles/` before naming a class. `TextBlock.label` already exists (small bold caps); reusing it for sidebar labels made every row bold. Name classes after their component (`navLabel`, `cardName`).
+- Templates used by more than one view live in `Styles/Templates.axaml` as `{StaticResource}` (e.g. `NavRowTemplate`, shared by the sidebar and the filter chips).
 
 ## Common mistakes to avoid
 - Missing `x:DataType`, which silently falls back to reflection or fails to build. Always set it, including on nested `DataTemplate`s.
 - Binding to a method or a field. Bind only to properties or commands.
-- Forgetting `ItemsPanel` virtualization (or putting the list inside a `StackPanel`/`ScrollViewer`, which gives it infinite height and **kills virtualization**).
+- Forgetting `ItemsPanel` virtualization, or putting the list inside a `StackPanel` (infinite height **kills virtualization**). A plain `ItemsControl` has no scroller of its own, so wrap it in exactly one `ScrollViewer`; don't wrap a `ListBox` (which has one) in another.
 - Creating `Bitmap`s on every scroll without disposing them.
 - Using `async void` anywhere except event handlers.

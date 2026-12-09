@@ -1,0 +1,145 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             xmlns:conv="using:SimsModManager.App.Converters"
+             x:Class="SimsModManager.App.Views.DetailsView"
+             x:DataType="vm:DetailsViewModel">
+
+    <Panel>
+        <!-- Nothing selected -->
+        <TextBlock Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                   Text="Select an item to see its details" IsVisible="{Binding IsNone}" />
+
+        <!-- Several selected -->
+        <StackPanel Margin="16" Spacing="6" VerticalAlignment="Top" IsVisible="{Binding IsMultiple}">
+            <TextBlock Classes="detailTitle" Text="{Binding MultipleTitle}" />
+            <TextBlock Classes="muted" Text="{Binding MultipleSizeText}" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Text="Right-click a selected card to copy their paths. Disabling and moving several items at once come in the next update." />
+        </StackPanel>
+
+        <!-- One selected -->
+        <DockPanel IsVisible="{Binding IsSingle}">
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="16,12">
+                <Button Classes="secondary sm" Content="Show in Explorer" Command="{Binding RevealInExplorerCommand}" />
+                <Button Classes="secondary sm" Content="Copy path" Command="{Binding CopyPathCommand}" />
+            </StackPanel>
+            <Border DockPanel.Dock="Bottom" Height="1" Background="{StaticResource LineBrush}" />
+
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="16" Spacing="12">
+                    <!-- Thumbnail on the category tint, or the tag as a placeholder -->
+                    <Border Classes="hero thumb"
+                            Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
+                            Classes.script="{Binding Style.IsScript}" Classes.tuning="{Binding Style.IsTuning}"
+                            Classes.pose="{Binding Style.IsPose}" Classes.danger="{Binding Style.IsDanger}">
+                        <Panel>
+                            <TextBlock Classes="placeholder" FontSize="18" Text="{Binding Tag}" IsVisible="{Binding !HasHero}" />
+                            <Image Source="{Binding Hero}" Stretch="Uniform" Margin="8" />
+                        </Panel>
+                    </Border>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="detailTitle" Text="{Binding Title}" />
+                        <TextBlock Classes="detailFile" Text="{Binding FileName}" />
+                    </StackPanel>
+
+                    <!-- Problems first: they're what needs attention -->
+                    <Border Classes="banner danger" IsVisible="{Binding HasProblems}">
+                        <ItemsControl ItemsSource="{Binding Problems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <Border Classes="banner" IsVisible="{Binding IsDuplicate}">
+                        <TextBlock TextWrapping="Wrap" Text="An identical copy of this file is somewhere else in Mods. Pick Duplicates in the sidebar to see them." />
+                    </Border>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="propLabel" Text="CREATOR" />
+                        <Border Classes="creatorBox">
+                            <StackPanel Spacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Classes="avatar md">
+                                        <Border.Background>
+                                            <SolidColorBrush Color="{Binding CreatorColor}" />
+                                        </Border.Background>
+                                        <TextBlock Text="{Binding CreatorInitials}" />
+                                    </Border>
+                                    <TextBlock Text="{Binding CreatorName}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Border Classes="evidence">
+                                    <TextBlock Text="{Binding EvidenceText}" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="propLabel" Text="CATEGORY · FROM PACKAGE CONTENTS" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Classes="tag"
+                                    Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
+                                    Classes.script="{Binding Style.IsScript}" Classes.tuning="{Binding Style.IsTuning}"
+                                    Classes.pose="{Binding Style.IsPose}" Classes.danger="{Binding Style.IsDanger}">
+                                <TextBlock Text="{Binding CategoryText}" />
+                            </Border>
+                            <TextBlock Text="›" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center"
+                                       IsVisible="{Binding SubcategoryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding SubcategoryText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Classes="muted" Text="· mixed content" FontSize="{StaticResource FontSizeSmall}"
+                                       VerticalAlignment="Center" IsVisible="{Binding IsMixed}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Spacing="6" IsVisible="{Binding HasResources}">
+                        <TextBlock Classes="propLabel" Text="{Binding ResourcesHeader, Converter={x:Static conv:TextConverters.Upper}}" />
+                        <Border Classes="resTable">
+                            <StackPanel>
+                                <Border Classes="resRow header">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="COUNT" />
+                                        <TextBlock Text="RESOURCE" />
+                                    </DockPanel>
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding Resources}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ResourceRow">
+                                            <Border Classes="resRow">
+                                                <DockPanel>
+                                                    <TextBlock Classes="count" DockPanel.Dock="Right" Text="{Binding CountText}" />
+                                                    <Ellipse Classes="dot" Margin="0,0,8,0">
+                                                        <Ellipse.Fill>
+                                                            <SolidColorBrush Color="{Binding Dot}" />
+                                                        </Ellipse.Fill>
+                                                    </Ellipse>
+                                                    <TextBlock Classes="hex" DockPanel.Dock="Right" Text="{Binding Hex}" Margin="0,0,12,0" />
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <Grid Classes="kv" ColumnDefinitions="84,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                        <TextBlock Classes="key" Grid.Row="0" Text="Path" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="mono" FontSize="{StaticResource FontSizeCaption}"
+                                   Text="{Binding PathText}" ToolTip.Tip="{Binding PathText}" />
+                        <TextBlock Classes="key" Grid.Row="1" Text="Size" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SizeText}" />
+                        <TextBlock Classes="key" Grid.Row="2" Text="Modified" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ModifiedText}" />
+                        <TextBlock Classes="key" Grid.Row="3" Text="Added" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding AddedText}" />
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Panel>
+</UserControl>

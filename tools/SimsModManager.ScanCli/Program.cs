@@ -5,11 +5,19 @@ using SimsModManager.Core.Scanning;
 using SimsModManager.ScanCli;
 
 // scancli scan <Sims4-or-Mods-folder> [--all] [--db <index.db>]
+// scancli details <file-or-folder>
 // Read-only towards the Mods folder: it scans and prints a report, never changes a game file.
 // With --db, the scan is incremental: results go into that SQLite index and unchanged files are skipped.
+// "details" prints what the library's details panel reads on demand (in-game name, thumbnail) for each package.
+if (args.Length >= 2 && args[0] == "details")
+{
+    return await DetailsReport.PrintAsync(Console.Out, args[1]);
+}
+
 if (args.Length < 2 || args[0] != "scan")
 {
     Console.Error.WriteLine("usage: scancli scan <path to 'The Sims 4' or its Mods folder> [--all] [--db <index.db>]");
+    Console.Error.WriteLine("       scancli details <.package file or folder>");
     return 1;
 }
 

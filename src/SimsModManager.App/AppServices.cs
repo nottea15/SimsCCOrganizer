@@ -1,10 +1,12 @@
 using Avalonia.Controls;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SimsModManager.App.Services;
 using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
 using SimsModManager.Core.Scanning;
+using SimsModManager.Core.Thumbnails;
 
 namespace SimsModManager.App;
 
@@ -19,7 +21,8 @@ namespace SimsModManager.App;
 /// </remarks>
 public static class AppServices
 {
-    public static IServiceCollection AddCcOrganizer(this IServiceCollection services, string databasePath, Func<TopLevel?> mainWindow)
+    public static IServiceCollection AddCcOrganizer(
+        this IServiceCollection services, string databasePath, Func<TopLevel?> mainWindow, string? thumbnailFolder = null)
     {
         // Logging providers (the Serilog file) are added by the caller; tests run without any.
         services.AddLogging();
@@ -31,17 +34,23 @@ public static class AppServices
         services.AddSingleton<FileRepository>();
         services.AddSingleton<LibraryIndexer>();
         services.AddSingleton(_ => new GameProcessWatcher());
+        services.AddSingleton(sp => new ThumbnailStore(thumbnailFolder ?? ThumbnailStore.DefaultFolder(), sp.GetRequiredService<ILogger<ThumbnailStore>>()));
 
         // Where a first-time user's game folder probably is. A delegate so tests never look at the real Documents folder.
         services.AddSingleton<Func<GamePaths?>>(GamePaths.TryGetDefault);
 
         // App services
         services.AddSingleton<IDialogService>(_ => new DialogService(mainWindow));
+        services.AddSingleton<ISystemShell>(sp => new SystemShell(mainWindow, sp.GetRequiredService<ILogger<SystemShell>>()));
+        services.AddSingleton<IThumbnailCache, ThumbnailCache>(); // disposed by the container on exit, with its bitmaps
 
         // ViewModels. The shell is a singleton: there's one window, and the container disposes it on exit.
         // Screen ViewModels that are IDisposable must not be resolved as transients from the root container
         // (it would keep every instance alive until exit); their owner creates and disposes them, as the shell
         // does with FirstRunViewModel and ScanProgressViewModel.
+        services.AddSingleton<SidebarViewModel>();
+        services.AddSingleton<LibraryViewModel>();
+        services.AddSingleton<DetailsViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         return services;
     }

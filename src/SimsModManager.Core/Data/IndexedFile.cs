@@ -5,7 +5,10 @@ using SimsModManager.Core.Scanning;
 
 namespace SimsModManager.Core.Data;
 
-/// <summary>A file as stored in the index (the DB counterpart of <see cref="ModFile"/>, without the resource list).</summary>
+/// <summary>
+/// A file as stored in the index (the DB counterpart of <see cref="ModFile"/>, without the resource list).
+/// <c>FirstSeenUtc</c> is when a scan first found it: the "date added" the library sorts by.
+/// </summary>
 public sealed record IndexedFile(
     long Id,
     string RelativePath,
@@ -17,7 +20,11 @@ public sealed record IndexedFile(
     FileClassification Classification,
     FileProblems Problems,
     string? Error,
-    long? CreatorId);
+    long? CreatorId,
+    DateTime FirstSeenUtc);
+
+/// <summary>How many resources of one type a package holds (the details panel's "package contents").</summary>
+public sealed record ResourceTypeCount(uint Type, int Count);
 
 /// <summary>Number and total size of live files per category (and CAS subcategory).</summary>
 public sealed record CategoryCount(Category Category, CasSubcategory? CasSubcategory, int Files, long SizeBytes);

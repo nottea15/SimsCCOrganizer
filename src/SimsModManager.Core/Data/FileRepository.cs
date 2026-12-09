@@ -20,7 +20,7 @@ public sealed class FileRepository(Database database)
         f.id AS Id, f.relative_path AS RelativePath, f.size_bytes AS SizeBytes, f.last_write_utc AS LastWriteUtc,
         f.kind AS Kind, f.depth AS Depth, f.content_hash AS ContentHash, f.category AS Category,
         f.cas_subcategory AS CasSubcategory, f.hints AS Hints, f.problems AS Problems, f.error AS Error,
-        f.creator_id AS CreatorId
+        f.creator_id AS CreatorId, f.first_seen_utc AS FirstSeenUtc
         """;
 
     private const string UpsertFileSql = """
@@ -173,6 +173,41 @@ public sealed class FileRepository(Database database)
             return (IReadOnlyList<IndexedFile>)[.. rows.Select(r => r.ToIndexedFile())];
         }, ct);
 
+    /// <summary>
+    /// Every live file in the library, ordered by path. The library view loads them all at once and filters,
+    /// groups and sorts in memory: 20k rows is a few MB and milliseconds, and in-memory filtering keeps typing in the
+    /// search box instant.
+    /// </summary>
+    public Task<IReadOnlyList<IndexedFile>> ListAsync(long libraryId, CancellationToken ct = default) =>
+        database.RunAsync(async connection =>
+        {
+            var rows = await connection.QueryAsync<FileRow>(new CommandDefinition(
+                $"""
+                SELECT {FileColumns} FROM files f
+                WHERE f.library_id = @libraryId AND f.removed_utc IS NULL
+                ORDER BY f.path_key
+                """,
+                new { libraryId }, cancellationToken: ct)).ConfigureAwait(false);
+
+            return (IReadOnlyList<IndexedFile>)[.. rows.Select(r => r.ToIndexedFile())];
+        }, ct);
+
+    /// <summary>Resource counts per type for one file, most common first. Empty for files that aren't packages.</summary>
+    public Task<IReadOnlyList<ResourceTypeCount>> GetResourceTypeCountsAsync(long fileId, CancellationToken ct = default) =>
+        database.RunAsync(async connection =>
+        {
+            var rows = await connection.QueryAsync<TypeCountRow>(new CommandDefinition(
+                """
+                SELECT type AS Type, COUNT(*) AS Count FROM resources
+                WHERE file_id = @fileId
+                GROUP BY type
+                ORDER BY COUNT(*) DESC, type
+                """,
+                new { fileId }, cancellationToken: ct)).ConfigureAwait(false);
+
+            return (IReadOnlyList<ResourceTypeCount>)[.. rows.Select(r => new ResourceTypeCount((uint)r.Type, (int)r.Count))];
+        }, ct);
+
     public Task<IReadOnlyList<CategoryCount>> GetCategoryCountsAsync(long libraryId, CancellationToken ct = default) =>
         database.RunAsync(async connection =>
         {
@@ -296,18 +331,33 @@ public sealed class FileRepository(Database database)
     // record's constructor only when names, order and types all match.
     private sealed record KnownRow(string PathKey, long SizeBytes, long LastWriteUtc, string? ContentHash, long Problems);
 
-    private sealed record CountRow(string Category, string? CasSubcategory, long Files, long SizeBytes);
+    // Rows with aggregate columns (COUNT, SUM) are classes with settable properties, not positional records: when a
+    // query returns no rows, SQLite can't report an aggregate's type, and Dapper then can't match a constructor's
+    // parameter types and throws. Property mapping goes by name and only converts values when there are rows.
+    private sealed class CountRow
+    {
+        public string Category { get; init; } = "";
+        public string? CasSubcategory { get; init; }
+        public long Files { get; init; }
+        public long SizeBytes { get; init; }
+    }
+
+    private sealed class TypeCountRow
+    {
+        public long Type { get; init; }
+        public long Count { get; init; }
+    }
 
     private sealed record TgiRow(long Type, long Grp, long Instance);
 
     private sealed record FileRow(
         long Id, string RelativePath, long SizeBytes, long LastWriteUtc, string Kind, long Depth, string? ContentHash,
-        string Category, string? CasSubcategory, long Hints, long Problems, string? Error, long? CreatorId)
+        string Category, string? CasSubcategory, long Hints, long Problems, string? Error, long? CreatorId, long FirstSeenUtc)
     {
         public IndexedFile ToIndexedFile() => new(
             Id, RelativePath, SizeBytes, new DateTime(LastWriteUtc, DateTimeKind.Utc),
             ParseEnum(Kind, FileKind.Other), (int)Depth, ContentHash,
             new FileClassification(ParseEnum(Category, Classification.Category.Unknown), ParseNullableEnum<CasSubcategory>(CasSubcategory), (ClassificationHints)Hints),
-            (FileProblems)Problems, Error, CreatorId);
+            (FileProblems)Problems, Error, CreatorId, new DateTime(FirstSeenUtc, DateTimeKind.Utc));
     }
 }

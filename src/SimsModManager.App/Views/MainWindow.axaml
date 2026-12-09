@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:SimsModManager.App.ViewModels"
+        xmlns:views="using:SimsModManager.App.Views"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1440" d:DesignHeight="900"
@@ -13,7 +14,7 @@
 
     <!--
       The shell, matching the mockup's "Library – main" frame: top bar, three panes (sidebar | library | details),
-      status bar. The panes are empty placeholders until the library view is built. An overlay (first run, scan
+      status bar. Each pane is its own view with its own ViewModel (Sidebar, Library, Details). An overlay (first run, scan
       progress) can cover everything; the ViewLocator picks its view.
     -->
     <Panel>
@@ -74,7 +75,8 @@
 
                     <!-- Search and filters (wired up with the library view) -->
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                        <TextBox Classes="search" Width="380" PlaceholderText="Search items, creators, files…">
+                        <TextBox x:Name="SearchBox" Classes="search" Width="380" PlaceholderText="Search items, creators, files…"
+                                 Text="{Binding Library.SearchText}" IsEnabled="{Binding HasLibrary}">
                             <TextBox.InnerLeftContent>
                                 <Viewbox Width="16" Height="16" Margin="12,0,2,0">
                                     <Canvas Width="24" Height="24">
@@ -89,11 +91,51 @@
                                 </Border>
                             </TextBox.InnerRightContent>
                         </TextBox>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Classes="chip" Content="Category ▾" />
-                            <Button Classes="chip" Content="Creator ▾" />
-                            <Button Classes="chip" Content="Source ▾" />
-                            <Button Classes="chip" Content="Status ▾" />
+                        <!-- Filter chips: each opens the matching sidebar rows; the active filter shows on its chip. -->
+                        <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding HasLibrary}">
+                            <Button x:Name="CategoryChip" Classes="chip" Classes.active="{Binding Sidebar.IsCategoryFiltered}"
+                                    Content="{Binding Sidebar.CategoryChipText, StringFormat='{}{0} ▾'}">
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft">
+                                        <ScrollViewer x:Name="CategoryList" Width="248" MaxHeight="440">
+                                            <StackPanel>
+                                                <ContentControl Content="{Binding Sidebar.AllItemsEntry}" ContentTemplate="{StaticResource NavRowTemplate}" />
+                                                <ItemsControl ItemsSource="{Binding Sidebar.Categories}" ItemTemplate="{StaticResource NavRowTemplate}" />
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button x:Name="CreatorChip" Classes="chip" Classes.active="{Binding Sidebar.IsCreatorFiltered}"
+                                    Content="{Binding Sidebar.CreatorChipText, StringFormat='{}{0} ▾'}">
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft">
+                                        <ScrollViewer x:Name="CreatorList" Width="248" MaxHeight="440">
+                                            <StackPanel>
+                                                <ContentControl Content="{Binding Sidebar.AllItemsEntry}" ContentTemplate="{StaticResource NavRowTemplate}" />
+                                                <ItemsControl ItemsSource="{Binding Sidebar.AllCreators}" ItemTemplate="{StaticResource NavRowTemplate}" />
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <!-- Where a file was downloaded from is read in the creator-detection phase. -->
+                            <Button Classes="chip" Content="Source ▾" IsEnabled="False"
+                                    ToolTip.Tip="Download source (Patreon, TSR…) comes with creator detection"
+                                    ToolTip.ShowOnDisabled="True" />
+                            <Button x:Name="StatusChip" Classes="chip" Classes.active="{Binding Sidebar.IsStatusFiltered}"
+                                    Content="{Binding Sidebar.StatusChipText, StringFormat='{}{0} ▾'}">
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft">
+                                        <ScrollViewer x:Name="StatusList" Width="248">
+                                            <StackPanel>
+                                                <ItemsControl ItemsSource="{Binding Sidebar.Top}" ItemTemplate="{StaticResource NavRowTemplate}" />
+                                                <ItemsControl ItemsSource="{Binding Sidebar.Statuses}" ItemTemplate="{StaticResource NavRowTemplate}" />
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
                         </StackPanel>
                     </StackPanel>
                 </DockPanel>
@@ -101,6 +143,8 @@
 
             <!-- ===== Status bar ===== -->
             <Border Classes="statusBar" DockPanel.Dock="Bottom">
+                <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding SelectionText}" />
                 <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding HasLibrary}">
                     <TextBlock Text="{Binding FilesText}" FontWeight="SemiBold" />
                     <TextBlock Classes="separator" Text="·" />
@@ -108,6 +152,7 @@
                     <TextBlock Classes="separator" Text="·" />
                     <TextBlock Text="{Binding LastScanText}" />
                 </StackPanel>
+                </DockPanel>
             </Border>
 
             <!-- ===== Three panes: star sizing gives the library whatever the fixed side panes leave ===== -->
@@ -118,43 +163,19 @@
                     <ColumnDefinition Width="{StaticResource DetailsWidth}" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Sidebar -->
                 <Border Classes="sidebar" Grid.Column="0">
-                    <StackPanel Spacing="2">
-                        <Border Classes="nav active">
-                            <DockPanel>
-                                <TextBlock Classes="count" DockPanel.Dock="Right" Text="{Binding FileCount, StringFormat='{}{0:N0}'}" IsVisible="{Binding HasLibrary}" />
-                                <TextBlock Text="All items" />
-                            </DockPanel>
-                        </Border>
-                        <TextBlock Classes="sectionHeader" Text="CATEGORIES" />
-                        <TextBlock Classes="sectionHeader" Text="CREATORS" />
-                    </StackPanel>
+                    <views:SidebarView DataContext="{Binding Sidebar}" />
                 </Border>
 
-                <!-- Library -->
                 <DockPanel Grid.Column="1">
-                    <Border Classes="toolbar" DockPanel.Dock="Top">
-                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <TextBlock Classes="title" Text="All items" VerticalAlignment="Bottom" />
-                            <TextBlock Classes="muted" FontSize="{StaticResource FontSizeSmall}" FontWeight="Medium"
-                                       Text="{Binding FilesText}" VerticalAlignment="Bottom" Margin="0,0,0,1"
-                                       IsVisible="{Binding HasLibrary}" />
-                        </StackPanel>
-                    </Border>
                     <Border Classes="banner danger" DockPanel.Dock="Top" Margin="20,16,20,0" IsVisible="{Binding HasProblem}">
-                        <TextBlock Text="{Binding Problem}" />
+                        <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" />
                     </Border>
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding HasLibrary}">
-                        <TextBlock Classes="heading" HorizontalAlignment="Center" Text="{Binding FilesText, StringFormat='{}{0} indexed'}" />
-                        <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Use Scan after adding or removing CC to update the index." />
-                    </StackPanel>
+                    <views:LibraryView DataContext="{Binding Library}" />
                 </DockPanel>
 
-                <!-- Details -->
                 <Border Classes="details" Grid.Column="2">
-                    <TextBlock Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Text="Select an item to see its details" />
+                    <views:DetailsView DataContext="{Binding Details}" />
                 </Border>
             </Grid>
         </DockPanel>

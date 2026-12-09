@@ -1,0 +1,79 @@
+using System.Globalization;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace SimsModManager.App.ViewModels;
+
+public enum NavKind
+{
+    /// <summary>"All items", "Recently added".</summary>
+    Plain,
+
+    /// <summary>A category, with a color swatch; Create-a-Sim also has children.</summary>
+    Category,
+
+    /// <summary>A CAS subcategory, indented under Create-a-Sim.</summary>
+    Subcategory,
+
+    Creator,
+    UnknownCreator,
+
+    /// <summary>"Problems": red count badge.</summary>
+    Warning,
+
+    /// <summary>"Duplicates".</summary>
+    Status,
+}
+
+/// <summary>One sidebar row. Selecting it shows its <see cref="Scope"/> in the library.</summary>
+public sealed partial class NavEntry(NavKind kind, LibraryScope scope, string label, int count, NavEntry? parent = null) : ViewModelBase
+{
+    public NavKind Kind { get; } = kind;
+    public LibraryScope Scope { get; } = scope;
+    public string Label { get; } = label;
+    public int Count { get; } = count;
+    public NavEntry? Parent { get; } = parent;
+    public string CountText => Count.ToString("N0", CultureInfo.CurrentCulture);
+
+    public bool IsCategory => Kind == NavKind.Category;
+    public bool IsChild => Kind == NavKind.Subcategory;
+    public bool IsCreator => Kind is NavKind.Creator or NavKind.UnknownCreator;
+    public bool IsUnknownCreator => Kind == NavKind.UnknownCreator;
+    public bool IsWarning => Kind == NavKind.Warning && Count > 0;
+
+    /// <summary>Category swatch color.</summary>
+    public Color Swatch { get; init; }
+
+    public string Initials => IsUnknownCreator ? "?" : Labels.Initials(Label);
+    public Color AvatarColor => IsUnknownCreator ? Labels.UnknownCreatorColor : Labels.AvatarColor(Scope.CreatorKey ?? "");
+
+    [ObservableProperty]
+    public partial bool IsActive { get; internal set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExpanderGlyph))]
+    public partial bool IsExpanded { get; internal set; } = true;
+
+    public bool HasChildren { get; internal set; }
+
+    /// <summary>▼ / ▶ for a category with children; nothing otherwise (the space keeps labels aligned).</summary>
+    public string ExpanderGlyph => !HasChildren ? "" : IsExpanded ? "▾" : "▸";
+
+    /// <summary>Children hide when their parent is collapsed.</summary>
+    public bool IsVisible => Parent?.IsExpanded ?? true;
+
+    internal void ParentToggled() => OnPropertyChanged(nameof(IsVisible));
+
+    // Set by the sidebar. The row carries its own commands so the same template works in the sidebar and in the
+    // filter chips' drop-downs, which live in popups outside the sidebar.
+    internal Action<NavEntry>? OnSelect { get; set; }
+
+    internal Action<NavEntry>? OnToggle { get; set; }
+
+    [RelayCommand]
+    private void Select() => OnSelect?.Invoke(this);
+
+    [RelayCommand]
+    private void Toggle() => OnToggle?.Invoke(this);
+}

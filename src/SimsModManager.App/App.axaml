@@ -14,6 +14,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://CCOrganizer/Styles/Tokens.axaml" />
+                <ResourceInclude Source="avares://CCOrganizer/Styles/Templates.axaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>
@@ -25,5 +26,7 @@
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Buttons.axaml" />
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Chips.axaml" />
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Navigation.axaml" />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Library.axaml" />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Details.axaml" />
     </Application.Styles>
 </Application>

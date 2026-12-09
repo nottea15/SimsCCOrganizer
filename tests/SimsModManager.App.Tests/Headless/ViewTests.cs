@@ -1,12 +1,16 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Microsoft.Extensions.Logging.Abstractions;
+using SimsModManager.App.Services;
 using SimsModManager.App.ViewModels;
 using SimsModManager.App.Views;
 using SimsModManager.Core.Scanning;
+using SimsModManager.Core.Thumbnails;
 
 namespace SimsModManager.App.Tests.Headless;
 
@@ -53,10 +57,100 @@ public sealed class ViewTests(AvaloniaSession avalonia)
 
         Assert.Empty(window.GetVisualDescendants().OfType<FirstRunView>());
         var texts = window.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains("3 files", texts);
+        Assert.Contains("4 files", texts);
         Assert.Contains("Game not running", texts);
         Snapshot(window, "02-shell");
         window.Close();
+    });
+
+    [Fact]
+    public Task Library_ShowsCardsWithThumbnails_SidebarCounts_AndDetails() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        using var thumbnails = new ThumbnailCache(new ThumbnailStore(harness.Combine("thumbs")), NullLogger<ThumbnailCache>.Instance);
+        harness.Thumbnails = thumbnails;
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        // The view reported its width, so cards were laid out in rows and realized (which starts their thumbnails).
+        Assert.True(shell.Library.Columns > 1);
+        var cards = shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).ToList();
+        Assert.Equal(4, window.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("libraryCard")));
+        await Task.WhenAll(cards.Select(c => c.Loading));
+        Dispatcher.UIThread.RunJobs();
+        Assert.All(cards, c => Assert.True(c.HasThumbnail, c.Name));
+        Assert.Equal(3, thumbnails.Count); // the top and its copy have the same content, so they share one bitmap
+
+        var sidebarTexts = window.GetVisualDescendants().OfType<SidebarView>().Single()
+            .GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("Create-a-Sim", sidebarTexts);
+        Assert.Contains("simsTrouble", sidebarTexts);
+        Snapshot(window, "04-library");
+
+        // Clicking a card in the view selects it and fills the details pane.
+        var sofaCard = window.GetVisualDescendants().OfType<Border>()
+            .Single(b => b.Classes.Contains("libraryCard") && b.DataContext is CardViewModel { Item.FileName: "sofa.package" });
+        var center = sofaCard.TranslatePoint(new Point(sofaCard.Bounds.Width / 2, 30), window) ?? default;
+        window.MouseDown(center, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(center, Avalonia.Input.MouseButton.Left);
+        await shell.Details.Loading;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("1 selected", shell.SelectionText);
+        Assert.Contains("selected", sofaCard.Classes);
+        var detailTexts = window.GetVisualDescendants().OfType<DetailsView>().Single()
+            .GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+        Assert.Contains("Velvet Sofa", detailTexts);
+        Assert.Contains(@"Mods\BB\sofa.package", detailTexts);
+        Assert.True(shell.Details.HasHero);
+        Snapshot(window, "05-details");
+        window.Close();
+    });
+
+    [Fact]
+    public Task Library_With12kItems_OnlyBuildsTheRowsOnScreen() => avalonia.RunAsync(async () =>
+    {
+        var items = Enumerable.Range(0, 12_000)
+            .Select(i => TestItems.Item($@"CAS\Creator{i % 300:000}_Item{i}.package"))
+            .ToList();
+        var library = new LibraryViewModel(NSubstitute.Substitute.For<IThumbnailCache>(), NSubstitute.Substitute.For<ISystemShell>(), TimeProvider.System);
+        var window = new Window { Width = 1100, Height = 800, Content = new LibraryView { DataContext = library } };
+        window.Show();
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        library.Load(items);
+        Dispatcher.UIThread.RunJobs();
+        var first = clock.ElapsedMilliseconds;
+
+        var cardsOnScreen = window.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("libraryCard"));
+        Assert.Equal(12_000, library.MatchCount);
+        Assert.InRange(cardsOnScreen, 1, 60); // a screenful, not 12,000
+
+        // Scrolling far down swaps the realized rows instead of adding more.
+        var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First();
+        scroller.Offset = new Vector(0, scroller.Extent.Height / 2);
+        Dispatcher.UIThread.RunJobs();
+        Assert.InRange(window.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("libraryCard")), 1, 60);
+
+        // Not a pass/fail bound (machines differ); printed so a slowdown is visible in the test log. The second
+        // load is the steady state (a rescan); the first also pays one-time JIT and template loading.
+        clock.Restart();
+        library.Load([.. items]);
+        Dispatcher.UIThread.RunJobs();
+        var reload = clock.ElapsedMilliseconds;
+        clock.Restart();
+        library.ShowScope(LibraryScope.ForCreator("Creator007", "CREATOR007"));
+        Dispatcher.UIThread.RunJobs();
+        Console.WriteLine($"12,000 items: first load {first} ms, reload {reload} ms, filter {clock.ElapsedMilliseconds} ms");
+        window.Close();
+        await Task.CompletedTask;
     });
 
     [Fact]

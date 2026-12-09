@@ -1,0 +1,161 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             x:Class="SimsModManager.App.Views.LibraryView"
+             x:DataType="vm:LibraryViewModel">
+
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Ctrl+A" Command="{Binding SelectAllCommand}" />
+        <KeyBinding Gesture="Escape" Command="{Binding ClearSelectionCommand}" />
+    </UserControl.KeyBindings>
+
+    <DockPanel>
+        <!-- ===== Toolbar: where you are, how many, Group by, Sort ===== -->
+        <Border Classes="toolbar" DockPanel.Dock="Top">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Classes="segLabel" Text="Group by" />
+                    <Border Classes="segment">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <Button Classes="seg" Classes.on="{Binding IsGroupedByCreator}" Content="Creator"
+                                    Command="{Binding SetGroupByCommand}" CommandParameter="{x:Static vm:GroupBy.Creator}" />
+                            <Button Classes="seg" Classes.on="{Binding IsGroupedByCategory}" Content="Category"
+                                    Command="{Binding SetGroupByCommand}" CommandParameter="{x:Static vm:GroupBy.Category}" />
+                            <Button Classes="seg" Classes.on="{Binding IsGroupedByFolder}" Content="Folder"
+                                    Command="{Binding SetGroupByCommand}" CommandParameter="{x:Static vm:GroupBy.Folder}" />
+                        </StackPanel>
+                    </Border>
+                    <Button Classes="ghost sm" Content="{Binding SortText, StringFormat='{}{0} ▾'}">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Date added (newest first)" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:SortOrder.DateAdded}" />
+                                <MenuItem Header="Date modified (newest first)" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:SortOrder.DateModified}" />
+                                <MenuItem Header="Name (A–Z)" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:SortOrder.Name}" />
+                                <MenuItem Header="Size (largest first)" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:SortOrder.Size}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Classes="title" Text="{Binding Title}" VerticalAlignment="Bottom" />
+                    <TextBlock Classes="muted" FontSize="{StaticResource FontSizeSmall}" FontWeight="Medium"
+                               Text="{Binding CountText}" VerticalAlignment="Bottom" Margin="0,0,0,1"
+                               IsVisible="{Binding HasItems}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Panel>
+            <!--
+              The grid. Rows (group headers and rows of cards) sit in a VirtualizingStackPanel inside the
+              ScrollViewer, so only rows on screen get controls. The ScrollViewer must not scroll sideways: that
+              fixes the rows' width, which is what the card count per row is computed from.
+            -->
+            <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="RowList" ItemsSource="{Binding Rows}" Margin="20,16,20,20"
+                              Focusable="True" FocusAdorner="{x:Null}">
+                    <!--
+                      One menu for the whole grid, not one per card (a menu per card made every card slower to
+                      build, measured at about 20%). A right-click selects the card under the pointer first, so it acts on that.
+                    -->
+                    <ItemsControl.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Show in Explorer" Command="{Binding RevealInExplorerCommand}" />
+                            <MenuItem Header="Copy file path" Command="{Binding CopyPathsCommand}" />
+                            <Separator />
+                            <MenuItem Header="Select all" Command="{Binding SelectAllCommand}" InputGesture="Ctrl+A" />
+                            <MenuItem Header="Clear selection" Command="{Binding ClearSelectionCommand}" InputGesture="Escape" />
+                        </ContextMenu>
+                    </ItemsControl.ContextMenu>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.DataTemplates>
+                        <!-- Group header -->
+                        <DataTemplate DataType="vm:GroupHeaderRow">
+                            <DockPanel Classes="groupHead" Classes.first="{Binding IsFirst}">
+                                <Button DockPanel.Dock="Right" Classes="ghost sm" Content="Select all"
+                                        Command="{Binding Owner.SelectGroupCommand}" CommandParameter="{Binding}" />
+                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="10">
+                                    <Border Classes="avatar md" IsVisible="{Binding IsCreatorGroup}">
+                                        <Border.Background>
+                                            <SolidColorBrush Color="{Binding AvatarColor}" />
+                                        </Border.Background>
+                                        <TextBlock Text="{Binding Initials}" />
+                                    </Border>
+                                    <TextBlock Classes="groupName" Text="{Binding Title}" />
+                                    <TextBlock Classes="groupCount" Text="{Binding CountText}" />
+                                    <TextBlock Classes="groupCount" FontStyle="Italic" Text="{Binding Note, StringFormat='· {0}'}"
+                                               IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                </StackPanel>
+                                <Border Classes="hairline" />
+                            </DockPanel>
+                        </DataTemplate>
+
+                        <!-- A row of cards: equal-width columns -->
+                        <DataTemplate DataType="vm:CardRow">
+                            <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,0,12">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid x:DataType="vm:CardRow" Columns="{Binding Columns}" Rows="1" ColumnSpacing="12" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:CardViewModel">
+                                        <Border Classes="libraryCard" Classes.selected="{Binding IsSelected}" ToolTip.Tip="{Binding ToolTip}">
+                                            <DockPanel>
+                                                <Border Classes="thumb" DockPanel.Dock="Top"
+                                                        Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
+                                                        Classes.script="{Binding Style.IsScript}" Classes.tuning="{Binding Style.IsTuning}"
+                                                        Classes.pose="{Binding Style.IsPose}" Classes.danger="{Binding Style.IsDanger}">
+                                                    <Panel>
+                                                        <TextBlock Classes="placeholder" Text="{Binding Tag}" IsVisible="{Binding !HasThumbnail}" />
+                                                        <Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="6" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="8"
+                                                                    HorizontalAlignment="Left" VerticalAlignment="Top">
+                                                            <Border Classes="badge problem" IsVisible="{Binding HasProblem}"><TextBlock Text="PROBLEM" /></Border>
+                                                            <Border Classes="badge dup" IsVisible="{Binding IsDuplicate}"><TextBlock Text="DUPLICATE" /></Border>
+                                                            <Border Classes="badge script" IsVisible="{Binding IsScript}"><TextBlock Text="SCRIPT" /></Border>
+                                                        </StackPanel>
+                                                        <Border Classes="check" IsVisible="{Binding IsSelected}">
+                                                            <Viewbox Width="12" Height="12">
+                                                                <Canvas Width="24" Height="24">
+                                                                    <Path Data="m5 12 5 5 9-10" Stroke="White" StrokeThickness="3"
+                                                                          StrokeLineCap="Round" StrokeJoin="Round" />
+                                                                </Canvas>
+                                                            </Viewbox>
+                                                        </Border>
+                                                    </Panel>
+                                                </Border>
+                                                <StackPanel Classes="cardBody">
+                                                    <TextBlock Classes="cardName" Text="{Binding Name}" />
+                                                    <DockPanel>
+                                                        <TextBlock Classes="cardSize" DockPanel.Dock="Right" Text="{Binding SizeText}" />
+                                                        <Border Classes="tag" HorizontalAlignment="Left"
+                                                                Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
+                                                                Classes.script="{Binding Style.IsScript}" Classes.tuning="{Binding Style.IsTuning}"
+                                                                Classes.pose="{Binding Style.IsPose}" Classes.danger="{Binding Style.IsDanger}">
+                                                            <TextBlock Text="{Binding Tag}" />
+                                                        </Border>
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DataTemplate>
+                    </ItemsControl.DataTemplates>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Nothing matches the search or filter -->
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding IsEmpty}">
+                <TextBlock Classes="heading" HorizontalAlignment="Center" Text="Nothing matches" />
+                <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Try other words, or pick All items in the sidebar." />
+            </StackPanel>
+        </Panel>
+    </DockPanel>
+</UserControl>
