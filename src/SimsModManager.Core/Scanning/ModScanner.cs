@@ -225,7 +225,7 @@ public static class ModScanner
 
     /// <summary>
     /// Same TGI in packages with different content. Exact duplicates are excluded (they're reported as
-    /// duplicates), and so are string tables, which many creators legitimately share. Packages the game
+    /// duplicates), and so are <see cref="ResourceTypes.IgnoredForConflicts"/> (string tables, tool metadata). Packages the game
     /// doesn't load (too deep) can't conflict, so they're skipped. Without hashes, every shared TGI counts.
     /// </summary>
     internal static List<TgiConflict> FindConflicts(IEnumerable<ModFile> files)
@@ -240,7 +240,7 @@ public static class ModScanner
 
             foreach (var key in file.Package.Keys)
             {
-                if (key.Type == ResourceTypes.StringTable)
+                if (ResourceTypes.IsIgnoredForConflicts(key.Type))
                 {
                     continue;
                 }

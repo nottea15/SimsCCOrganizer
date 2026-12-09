@@ -214,8 +214,8 @@ public sealed class FileRepository(Database database)
         }, ct);
 
     /// <summary>
-    /// Same TGI in two or more live, loadable packages whose contents differ. String tables are ignored (shared
-    /// legitimately), and too-deep packages can't conflict because the game never loads them. Mirrors
+    /// Same TGI in two or more live, loadable packages whose contents differ. <see cref="ResourceTypes.IgnoredForConflicts"/>
+    /// (string tables, tool metadata) are skipped, and too-deep packages can't conflict because the game never loads them. Mirrors
     /// <see cref="ModScanner"/>'s in-memory rules.
     /// </summary>
     public Task<IReadOnlyList<LibraryConflict>> GetConflictsAsync(long libraryId, CancellationToken ct = default) =>
@@ -229,7 +229,7 @@ public sealed class FileRepository(Database database)
                 ),
                 contested AS (
                     SELECT r.type, r.grp, r.instance FROM resources r JOIN live l ON l.id = r.file_id
-                    WHERE r.type <> @stringTable
+                    WHERE r.type NOT IN @ignoredTypes
                     GROUP BY r.type, r.grp, r.instance
                     -- a conflict unless every copy is known to be byte-identical (an unknown hash proves nothing)
                     HAVING COUNT(*) > 1 AND (COUNT(DISTINCT l.content_hash) > 1 OR COUNT(l.content_hash) < COUNT(*))
@@ -241,7 +241,13 @@ public sealed class FileRepository(Database database)
                 JOIN files f ON f.id = r.file_id
                 ORDER BY r.type, r.grp, r.instance, f.path_key
                 """,
-                new { libraryId, tooDeep = (long)FileProblems.PackageTooDeep, stringTable = (long)ResourceTypes.StringTable },
+                new
+                {
+                    libraryId,
+                    tooDeep = (long)FileProblems.PackageTooDeep,
+                    // Dapper expands a list parameter into "(@ignoredTypes1, @ignoredTypes2, …)".
+                    ignoredTypes = ResourceTypes.IgnoredForConflicts.Select(t => (long)t).ToArray(),
+                },
                 cancellationToken: ct),
                 (key, file) => (key, file),
                 splitOn: "Id").ConfigureAwait(false);

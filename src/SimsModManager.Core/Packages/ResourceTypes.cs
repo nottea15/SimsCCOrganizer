@@ -20,7 +20,20 @@ public static class ResourceTypes
     public const uint SimData = (uint)ResourceType.SimData;                       // 0x545AC67A
     public const uint CombinedTuning = (uint)ResourceType.CombinedTuning;         // 0x62E94D38
 
+    /// <summary>Written by Sims 4 Studio into merged packages (lists the original files, for unmerging).
+    /// Always the same key; the game never reads it.</summary>
+    public const uint S4sMergedPackageManifest = (uint)ResourceType.S4sMergedPackageManifest; // 0x7FB6AD8A
+
     private static readonly HashSet<uint> TuningTypes = BuildTuningSet();
+
+    /// <summary>
+    /// Types that never count as conflicts when two packages share a key:
+    /// string tables (many creators legitimately share them; the game merges them) and tool metadata the
+    /// game never reads (identical keys in every package a tool touched, e.g. Sims 4 Studio merge manifests).
+    /// </summary>
+    public static IReadOnlyList<uint> IgnoredForConflicts { get; } = [StringTable, S4sMergedPackageManifest];
+
+    public static bool IsIgnoredForConflicts(uint type) => IgnoredForConflicts.Contains(type);
 
     /// <summary>True for any XML tuning type (the library names all of them "…Tuning"), plus SimData,
     /// which always accompanies tuning. A package made only of these is a gameplay/tuning mod.</summary>

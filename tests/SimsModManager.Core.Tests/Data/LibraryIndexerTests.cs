@@ -153,6 +153,20 @@ public sealed class LibraryIndexerTests : IDisposable
     }
 
     [Fact]
+    public async Task ToolOnlyResources_AreNotConflicts_InTheIndex()
+    {
+        // Same regression as the in-memory scan: a shared Sims 4 Studio merge manifest is not a conflict.
+        await _db.InitializeAsync();
+        Directory.CreateDirectory(_paths.Mods);
+        await new PackageBuilder().AddCasPart(8).Add(ResourceTypes.S4sMergedPackageManifest, 0, 0, [1, 2, 3]).SaveAsync(Mods("slippers.package"));
+        await new PackageBuilder().AddCasPart(6).Add(ResourceTypes.S4sMergedPackageManifest, 0, 0, [4, 5, 6, 7]).SaveAsync(Mods("lingerie.package"));
+
+        var result = await _indexer.IndexAsync(_paths);
+
+        Assert.Empty(await _files.GetConflictsAsync(result.Library.Id));
+    }
+
+    [Fact]
     public async Task CancelledIndex_WritesNothing()
     {
         await BuildLibraryAsync();

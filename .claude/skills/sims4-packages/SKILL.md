@@ -61,6 +61,7 @@ A ZIP of `.pyc` files. Use `ZipArchive` to **list** entry names only: they give 
 ## Conflicts & duplicates
 - **Exact duplicate:** same content hash (XxHash128 of the whole file).
 - **Resource conflict:** the same TGI in ≥2 enabled packages. Report it. Some overlaps are benign, e.g. the same creator's shared meshes. Don't over-alarm: group by creator and show the severity.
+  - Never count types in `ResourceTypes.IgnoredForConflicts`: string tables, and **tool metadata the game never reads**. Sims 4 Studio writes an `S4sMergedPackageManifest` (0x7FB6AD8A) with one fixed key into every merged package, so all merged CC "shares" it. When real CC shows a conflict whose only shared types are non-game resources, add the type to that list (with a regression test), don't special-case it elsewhere.
 
 ## Merge rules
 - Only CAS and Build/Buy packages. Never `.ts4script`. Tuning is off by default.

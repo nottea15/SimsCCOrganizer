@@ -1,5 +1,6 @@
 using SimsModManager.Core.Classification;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Packages;
 using SimsModManager.Core.Scanning;
 using SimsModManager.TestKit;
 
@@ -87,6 +88,23 @@ public sealed class ModScannerTests
         // The two override packages share 4 TGIs (OBJD, COBJ, object tuning, thumbnail); the duplicated hair doesn't count.
         Assert.Equal(4, result.Conflicts.Count);
         Assert.All(result.Conflicts, c => Assert.Equal(["override_a.package", "override_b.package"], c.Files.Select(f => f.RelativePath).Order()));
+    }
+
+    [Fact]
+    public async Task Scan_ToolOnlyResources_AreNotConflicts()
+    {
+        // Regression (real CC): every package merged with Sims 4 Studio carries a manifest under the same fixed
+        // key, with different contents. The game never reads it, so sharing it is not a conflict.
+        using var temp = new TempDirectory();
+        var paths = new GamePaths(temp.Combine("The Sims 4"));
+        await new PackageBuilder().AddCasPart(8).Add(ResourceTypes.S4sMergedPackageManifest, 0, 0, [1, 2, 3])
+            .SaveAsync(Path.Combine(paths.Mods, "slippers.package"));
+        await new PackageBuilder().AddCasPart(6).Add(ResourceTypes.S4sMergedPackageManifest, 0, 0, [4, 5, 6, 7])
+            .SaveAsync(Path.Combine(paths.Mods, "lingerie.package"));
+
+        var result = await ModScanner.ScanAsync(paths);
+
+        Assert.Empty(result.Conflicts);
     }
 
     [Fact]
