@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
 
@@ -19,8 +21,10 @@ public sealed record IndexResult(
 /// enumerate → skip files whose (size, last-write time) match the index → inspect the rest → save in
 /// batches → soft-remove files that disappeared. Read-only towards the Mods folder.
 /// </summary>
-public sealed class LibraryIndexer(LibraryRepository libraries, FileRepository files)
+public sealed partial class LibraryIndexer(LibraryRepository libraries, FileRepository files, ILogger<LibraryIndexer>? logger = null)
 {
+    private readonly ILogger _logger = logger ?? NullLogger<LibraryIndexer>.Instance;
+
     /// <summary>
     /// Bump whenever inspection or classification logic changes what gets stored: every library's next
     /// scan then re-inspects all files instead of trusting results computed by the old code.
@@ -66,8 +70,16 @@ public sealed class LibraryIndexer(LibraryRepository libraries, FileRepository f
         await libraries.RecordScanAsync(library.Id, recordedDepth, IndexVersion, scanUtc, ct).ConfigureAwait(false);
 
         var updated = library with { MaxPackageDepth = recordedDepth, IndexVersion = IndexVersion, LastScanUtc = scanUtc };
-        return new IndexResult(updated, scan.Files.Count, scan.SkippedPaths.Count, removed, fullRescan, stopwatch.Elapsed, scan);
+        var result = new IndexResult(updated, scan.Files.Count, scan.SkippedPaths.Count, removed, fullRescan, stopwatch.Elapsed, scan);
+        LogIndexed(_logger, paths.Root, result.Inspected, result.Unchanged, result.Removed, fullRescan, (long)result.Elapsed.TotalMilliseconds);
+        return result;
     }
+
+    // [LoggerMessage]: a source generator writes the method body. The message is parsed once at compile time
+    // instead of on every call, and the values stay structured (searchable) instead of being formatted into text.
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Indexed {Root}: {Inspected} inspected, {Unchanged} unchanged, {Removed} removed, full rescan {FullRescan}, {ElapsedMs} ms")]
+    private static partial void LogIndexed(ILogger logger, string root, int inspected, int unchanged, int removed, bool fullRescan, long elapsedMs);
 
     /// <summary>
     /// A file is re-inspected when its size or timestamp changed, when it couldn't be read last time (a lock is

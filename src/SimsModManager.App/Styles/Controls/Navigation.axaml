@@ -1,0 +1,46 @@
+<!-- Sidebar rows (.nav) and section headings (.side-sec) from the mockup. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Design.PreviewWith>
+        <StackPanel Width="264" Margin="8">
+            <Border Classes="nav active"><DockPanel><TextBlock Classes="count" DockPanel.Dock="Right" Text="12,431" /><TextBlock Text="All items" /></DockPanel></Border>
+            <Border Classes="nav"><DockPanel><TextBlock Classes="count" DockPanel.Dock="Right" Text="214" /><TextBlock Text="Recently added" /></DockPanel></Border>
+            <TextBlock Classes="sectionHeader" Text="CATEGORIES" />
+        </StackPanel>
+    </Design.PreviewWith>
+
+    <Style Selector="Border.nav">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.nav:not(.active):pointerover">
+        <Setter Property="Background" Value="{StaticResource Line2Brush}" />
+    </Style>
+    <Style Selector="Border.nav TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.nav TextBlock.count">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="Border.nav.active">
+        <Setter Property="Background" Value="{StaticResource Primary50Brush}" />
+    </Style>
+    <Style Selector="Border.nav.active TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource Primary600Brush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="TextBlock.sectionHeader">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LetterSpacing" Value="0.8" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="Margin" Value="10,12,10,6" />
+    </Style>
+</Styles>

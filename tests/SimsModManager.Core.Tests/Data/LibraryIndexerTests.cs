@@ -153,6 +153,30 @@ public sealed class LibraryIndexerTests : IDisposable
     }
 
     [Fact]
+    public async Task ListLibraries_ScannedFirst_ThenNeverScanned()
+    {
+        // The app reopens the most recently scanned library; a never-scanned one (first scan cancelled) comes after.
+        await BuildLibraryAsync();
+        var older = new GamePaths(_temp.Combine("Older"));
+        Directory.CreateDirectory(older.Mods);
+        await _indexer.IndexAsync(older);
+        await _indexer.IndexAsync(_paths);
+        var neverScanned = await _libraries.GetOrCreateAsync(_temp.Combine("Cancelled"));
+
+        var list = await _libraries.ListAsync();
+
+        Assert.Equal([_paths.Root, older.Root, neverScanned.RootPath], list.Select(l => l.RootPath));
+        Assert.Null(list[2].LastScanUtc);
+    }
+
+    [Fact]
+    public async Task ListLibraries_EmptyDatabase_IsEmpty()
+    {
+        await _db.InitializeAsync();
+        Assert.Empty(await _libraries.ListAsync());
+    }
+
+    [Fact]
     public async Task ToolOnlyResources_AreNotConflicts_InTheIndex()
     {
         // Same regression as the in-memory scan: a shared Sims 4 Studio merge manifest is not a conflict.

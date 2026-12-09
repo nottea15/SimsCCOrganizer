@@ -88,7 +88,7 @@ The app only **reads and moves files**, so nearly all of it can be built and tes
 
 Notes:
 - The app's Sims 4 folder is a **setting**. In development it points at the sandbox, never at a real install.
-- "Game is running" detection goes behind `IGameProcessWatcher`, so tests fake it. For manual testing, any process renamed `TS4_x64.exe` will trigger it.
+- "Game is running" detection is `GameProcessWatcher`, whose constructor takes the check as a `Func<bool>`, so tests fake it. For manual testing, any process renamed `TS4_x64.exe` will trigger it.
 - **Sims 4 Studio** (free) opens `.package` files and shows resource types and IDs. Use it to cross-check `ResourceTypes.cs`. It doesn't need the game installed for that.
 
 # Part B: The build, phase by phase

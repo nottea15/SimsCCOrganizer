@@ -1,0 +1,137 @@
+<!--
+  Design tokens: the :root CSS variables of design/ui-mockup.html, as XAML resources (the mockup is the source
+  of truth; keep names close to its variables). Colors come in pairs: a Color for gradients/animations and a
+  SolidColorBrush that controls use. Referenced with {StaticResource}: they never change at runtime. When a dark
+  theme arrives, the brushes move into ThemeDictionaries and the references become {DynamicResource}.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Surfaces and lines -->
+    <Color x:Key="Bg">#F7F8FB</Color>
+    <Color x:Key="Panel">#FFFFFF</Color>
+    <Color x:Key="Panel2">#FBFCFE</Color>
+    <Color x:Key="Line">#E6E9F0</Color>
+    <Color x:Key="Line2">#EEF0F5</Color>
+    <Color x:Key="SegmentBg">#EEF0F5</Color>
+    <Color x:Key="NeutralChipBg">#F0F2F6</Color>
+
+    <!-- Text -->
+    <Color x:Key="Text">#1A1F2C</Color>
+    <Color x:Key="Text2">#4A5163</Color>
+    <Color x:Key="Muted">#8A91A3</Color>
+    <Color x:Key="Faint">#B5BBC9</Color>
+
+    <!-- Brand -->
+    <Color x:Key="Primary">#16B47E</Color>
+    <Color x:Key="Primary600">#0F9A6A</Color>
+    <Color x:Key="Primary50">#E7F8F1</Color>
+    <Color x:Key="Primary100">#C9F0E0</Color>
+    <Color x:Key="BrandGradientStart">#2BD49A</Color>
+    <Color x:Key="BrandGradientEnd">#12A3A0</Color>
+
+    <!-- Categories: CAS pink, Build/Buy blue, Script violet, Tuning amber, Poses teal, Default replacements slate -->
+    <Color x:Key="Cas">#F06BA8</Color>
+    <Color x:Key="Cas50">#FDEBF3</Color>
+    <Color x:Key="Cas700">#B8336F</Color>
+    <Color x:Key="Bb">#4C8DF6</Color>
+    <Color x:Key="Bb50">#EAF2FE</Color>
+    <Color x:Key="Bb700">#2A62C2</Color>
+    <Color x:Key="Script">#8B5CF6</Color>
+    <Color x:Key="Script50">#F1ECFE</Color>
+    <Color x:Key="Script700">#6236C9</Color>
+    <Color x:Key="Tuning">#F5A524</Color>
+    <Color x:Key="Tuning50">#FEF4E2</Color>
+    <Color x:Key="Tuning700">#A86A06</Color>
+    <Color x:Key="Pose">#14B8C4</Color>
+    <Color x:Key="Pose50">#E4F8F9</Color>
+    <Color x:Key="Pose700">#0B7F88</Color>
+    <Color x:Key="Default">#64748B</Color>
+    <Color x:Key="Default50">#EEF1F5</Color>
+
+    <!-- Status -->
+    <Color x:Key="Danger">#EF4444</Color>
+    <Color x:Key="Danger50">#FDECEC</Color>
+    <Color x:Key="Danger700">#B42323</Color>
+    <Color x:Key="Conflict">#F59E0B</Color>
+    <Color x:Key="Conflict50">#FEF5E1</Color>
+
+    <!-- The dimmed layer behind modals: rgba(26,31,44,.38) -->
+    <Color x:Key="Scrim">#611A1F2C</Color>
+
+    <SolidColorBrush x:Key="BgBrush" Color="{StaticResource Bg}" />
+    <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource Panel}" />
+    <SolidColorBrush x:Key="Panel2Brush" Color="{StaticResource Panel2}" />
+    <SolidColorBrush x:Key="LineBrush" Color="{StaticResource Line}" />
+    <SolidColorBrush x:Key="Line2Brush" Color="{StaticResource Line2}" />
+    <SolidColorBrush x:Key="SegmentBgBrush" Color="{StaticResource SegmentBg}" />
+    <SolidColorBrush x:Key="NeutralChipBgBrush" Color="{StaticResource NeutralChipBg}" />
+    <SolidColorBrush x:Key="TextBrush" Color="{StaticResource Text}" />
+    <SolidColorBrush x:Key="Text2Brush" Color="{StaticResource Text2}" />
+    <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource Muted}" />
+    <SolidColorBrush x:Key="FaintBrush" Color="{StaticResource Faint}" />
+    <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}" />
+    <SolidColorBrush x:Key="Primary600Brush" Color="{StaticResource Primary600}" />
+    <SolidColorBrush x:Key="Primary50Brush" Color="{StaticResource Primary50}" />
+    <SolidColorBrush x:Key="Primary100Brush" Color="{StaticResource Primary100}" />
+    <SolidColorBrush x:Key="CasBrush" Color="{StaticResource Cas}" />
+    <SolidColorBrush x:Key="Cas50Brush" Color="{StaticResource Cas50}" />
+    <SolidColorBrush x:Key="Cas700Brush" Color="{StaticResource Cas700}" />
+    <SolidColorBrush x:Key="BbBrush" Color="{StaticResource Bb}" />
+    <SolidColorBrush x:Key="Bb50Brush" Color="{StaticResource Bb50}" />
+    <SolidColorBrush x:Key="Bb700Brush" Color="{StaticResource Bb700}" />
+    <SolidColorBrush x:Key="ScriptBrush" Color="{StaticResource Script}" />
+    <SolidColorBrush x:Key="Script50Brush" Color="{StaticResource Script50}" />
+    <SolidColorBrush x:Key="Script700Brush" Color="{StaticResource Script700}" />
+    <SolidColorBrush x:Key="TuningBrush" Color="{StaticResource Tuning}" />
+    <SolidColorBrush x:Key="Tuning50Brush" Color="{StaticResource Tuning50}" />
+    <SolidColorBrush x:Key="Tuning700Brush" Color="{StaticResource Tuning700}" />
+    <SolidColorBrush x:Key="PoseBrush" Color="{StaticResource Pose}" />
+    <SolidColorBrush x:Key="Pose50Brush" Color="{StaticResource Pose50}" />
+    <SolidColorBrush x:Key="Pose700Brush" Color="{StaticResource Pose700}" />
+    <SolidColorBrush x:Key="DefaultBrush" Color="{StaticResource Default}" />
+    <SolidColorBrush x:Key="Default50Brush" Color="{StaticResource Default50}" />
+    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource Danger}" />
+    <SolidColorBrush x:Key="Danger50Brush" Color="{StaticResource Danger50}" />
+    <SolidColorBrush x:Key="Danger700Brush" Color="{StaticResource Danger700}" />
+    <SolidColorBrush x:Key="ConflictBrush" Color="{StaticResource Conflict}" />
+    <SolidColorBrush x:Key="Conflict50Brush" Color="{StaticResource Conflict50}" />
+    <SolidColorBrush x:Key="ScrimBrush" Color="{StaticResource Scrim}" />
+
+    <LinearGradientBrush x:Key="BrandMarkBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0" Color="{StaticResource BrandGradientStart}" />
+        <GradientStop Offset="1" Color="{StaticResource BrandGradientEnd}" />
+    </LinearGradientBrush>
+
+    <!-- Radii: CSS r-sm / r / r-lg / r-xl, plus fully rounded pills. (XML comments can't contain two hyphens,
+         so CSS variable names are written without their leading dashes.) -->
+    <CornerRadius x:Key="RadiusSm">6</CornerRadius>
+    <CornerRadius x:Key="Radius">8</CornerRadius>
+    <CornerRadius x:Key="RadiusLg">12</CornerRadius>
+    <CornerRadius x:Key="RadiusXl">16</CornerRadius>
+    <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+
+    <!-- Shadows: CSS sh-1 / sh-2 / sh-3 (x y blur spread color; rgba(20,28,45,a) as #AA141C2D) -->
+    <BoxShadows x:Key="Shadow1">0 1 2 0 #0F141C2D, 0 1 1 0 #0A141C2D</BoxShadows>
+    <BoxShadows x:Key="Shadow2">0 4 12 0 #0F141C2D, 0 1 3 0 #0D141C2D</BoxShadows>
+    <BoxShadows x:Key="Shadow3">0 24 64 0 #2E141C2D, 0 4 16 0 #14141C2D</BoxShadows>
+    <BoxShadows x:Key="ShadowPrimary">0 1 2 0 #4D0F9A6A</BoxShadows>
+    <BoxShadows x:Key="ShadowBrandMark">0 2 6 0 #5916B47E</BoxShadows>
+
+    <!-- Type: CSS font, and the sizes the mockup uses -->
+    <FontFamily x:Key="AppFont">Segoe UI Variable Text, Segoe UI, fonts:Inter#Inter</FontFamily>
+    <FontFamily x:Key="MonoFont">Cascadia Code, Consolas, monospace</FontFamily>
+    <x:Double x:Key="FontSizeCaption">11</x:Double>
+    <x:Double x:Key="FontSizeSmall">12</x:Double>
+    <x:Double x:Key="FontSizeBody">13</x:Double>
+    <x:Double x:Key="FontSizeTitle">15</x:Double>
+    <x:Double x:Key="FontSizeHeading">18</x:Double>
+    <x:Double x:Key="FontSizeDisplay">22</x:Double>
+
+    <!-- Layout: the mockup's fixed sizes -->
+    <GridLength x:Key="SidebarWidth">264</GridLength>
+    <GridLength x:Key="DetailsWidth">340</GridLength>
+    <x:Double x:Key="TopBarHeight">64</x:Double>
+    <x:Double x:Key="ToolbarHeight">52</x:Double>
+    <x:Double x:Key="StatusBarHeight">30</x:Double>
+</ResourceDictionary>

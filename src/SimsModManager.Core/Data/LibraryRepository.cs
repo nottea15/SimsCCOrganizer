@@ -32,6 +32,22 @@ public sealed class LibraryRepository(Database database)
         }, ct);
     }
 
+    /// <summary>All libraries, most recently scanned first; never-scanned ones last, newest first.</summary>
+    public Task<IReadOnlyList<LibraryInfo>> ListAsync(CancellationToken ct = default) =>
+        database.RunAsync(async connection =>
+        {
+            var rows = await connection.QueryAsync<LibraryRow>(new CommandDefinition(
+                """
+                SELECT id AS Id, root_path AS RootPath, max_package_depth AS MaxPackageDepth,
+                       index_version AS IndexVersion, last_scan_utc AS LastScanUtc
+                FROM libraries
+                ORDER BY last_scan_utc IS NULL, last_scan_utc DESC, id DESC
+                """,
+                cancellationToken: ct)).ConfigureAwait(false);
+
+            return (IReadOnlyList<LibraryInfo>)[.. rows.Select(row => row.ToLibraryInfo())];
+        }, ct);
+
     /// <summary>Records what the stored results are based on. Pass a depth of -1 to force a full rescan next time.</summary>
     public Task<int> RecordScanAsync(long libraryId, int maxPackageDepth, int indexVersion, DateTime scanUtc, CancellationToken ct = default) =>
         database.RunAsync(connection => connection.ExecuteAsync(new CommandDefinition(

@@ -1,0 +1,119 @@
+<!--
+  Small rounded things from the mockup: filter chips (.chip), category/status tags (.tag-*), and the
+  "game running" pill in the top bar (.game-pill).
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Design.PreviewWith>
+        <StackPanel Spacing="8" Margin="16">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="chip active" Content="Category: Create-a-Sim" />
+                <Button Classes="chip" Content="Creator" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <Border Classes="tag cas"><TextBlock Text="Create-a-Sim" /></Border>
+                <Border Classes="tag bb"><TextBlock Text="Build/Buy" /></Border>
+                <Border Classes="tag script"><TextBlock Text="Script" /></Border>
+                <Border Classes="tag tuning"><TextBlock Text="Tuning" /></Border>
+                <Border Classes="tag danger"><TextBlock Text="Problem" /></Border>
+            </StackPanel>
+            <Border Classes="gamePill"><StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="Game not running" /></StackPanel></Border>
+            <Border Classes="gamePill running"><StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="Sims 4 is running" /></StackPanel></Border>
+        </StackPanel>
+    </Design.PreviewWith>
+
+    <!-- Filter chips -->
+    <Style Selector="Button.chip">
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="12,0,10,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.chip /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
+    </Style>
+    <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource Panel2Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource FaintBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.chip.active /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource Primary50Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Primary100Brush}" />
+        <Setter Property="Foreground" Value="{StaticResource Primary600Brush}" />
+    </Style>
+    <Style Selector="Button.chip.active">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Tags: tinted background, darker text of the same hue -->
+    <Style Selector="Border.tag">
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Padding" Value="7,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+        <Setter Property="Background" Value="{StaticResource NeutralChipBgBrush}" />
+    </Style>
+    <Style Selector="Border.tag TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
+    </Style>
+    <Style Selector="Border.tag.cas"><Setter Property="Background" Value="{StaticResource Cas50Brush}" /></Style>
+    <Style Selector="Border.tag.cas TextBlock"><Setter Property="Foreground" Value="{StaticResource Cas700Brush}" /></Style>
+    <Style Selector="Border.tag.bb"><Setter Property="Background" Value="{StaticResource Bb50Brush}" /></Style>
+    <Style Selector="Border.tag.bb TextBlock"><Setter Property="Foreground" Value="{StaticResource Bb700Brush}" /></Style>
+    <Style Selector="Border.tag.script"><Setter Property="Background" Value="{StaticResource Script50Brush}" /></Style>
+    <Style Selector="Border.tag.script TextBlock"><Setter Property="Foreground" Value="{StaticResource Script700Brush}" /></Style>
+    <Style Selector="Border.tag.tuning"><Setter Property="Background" Value="{StaticResource Tuning50Brush}" /></Style>
+    <Style Selector="Border.tag.tuning TextBlock"><Setter Property="Foreground" Value="{StaticResource Tuning700Brush}" /></Style>
+    <Style Selector="Border.tag.pose"><Setter Property="Background" Value="{StaticResource Pose50Brush}" /></Style>
+    <Style Selector="Border.tag.pose TextBlock"><Setter Property="Foreground" Value="{StaticResource Pose700Brush}" /></Style>
+    <Style Selector="Border.tag.default"><Setter Property="Background" Value="{StaticResource Default50Brush}" /></Style>
+    <Style Selector="Border.tag.default TextBlock"><Setter Property="Foreground" Value="{StaticResource DefaultBrush}" /></Style>
+    <Style Selector="Border.tag.danger"><Setter Property="Background" Value="{StaticResource Danger50Brush}" /></Style>
+    <Style Selector="Border.tag.danger TextBlock"><Setter Property="Foreground" Value="{StaticResource Danger700Brush}" /></Style>
+    <Style Selector="Border.tag.green"><Setter Property="Background" Value="{StaticResource Primary50Brush}" /></Style>
+    <Style Selector="Border.tag.green TextBlock"><Setter Property="Foreground" Value="{StaticResource Primary600Brush}" /></Style>
+
+    <!-- Game pill: green "safe to change files", amber "game running: changes are blocked" -->
+    <Style Selector="Border.gamePill">
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="10,0,12,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{StaticResource Primary50Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Primary100Brush}" />
+    </Style>
+    <Style Selector="Border.gamePill StackPanel">
+        <Setter Property="Spacing" Value="6" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.gamePill Ellipse">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="Fill" Value="{StaticResource PrimaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.gamePill TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Primary600Brush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.gamePill.running">
+        <Setter Property="Background" Value="{StaticResource Tuning50Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource TuningBrush}" />
+    </Style>
+    <Style Selector="Border.gamePill.running Ellipse">
+        <Setter Property="Fill" Value="{StaticResource TuningBrush}" />
+    </Style>
+    <Style Selector="Border.gamePill.running TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource Tuning700Brush}" />
+    </Style>
+</Styles>

@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             x:Class="SimsModManager.App.Views.ScanProgressView"
+             x:DataType="vm:ScanProgressViewModel"
+             HorizontalAlignment="Center" VerticalAlignment="Center">
+    <!-- Scan progress with Cancel. The bar spins until the file count is known, then fills. -->
+    <Border Classes="modal" Width="560">
+        <StackPanel Spacing="12">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="heading" Text="Scanning your CC…" />
+                <TextBlock Classes="muted mono" Text="{Binding Folder}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <ProgressBar Margin="0,8,0,0" Minimum="0" Maximum="100"
+                         Value="{Binding Percent}" IsIndeterminate="{Binding IsCounting}" />
+
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" FontWeight="SemiBold" Text="{Binding CountText}" />
+                <TextBlock Classes="muted" Margin="16,0,0,0" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                           Text="{Binding CurrentFile}" />
+            </DockPanel>
+
+            <DockPanel Margin="0,12,0,0">
+                <Button Classes="secondary" DockPanel.Dock="Right" Command="{Binding CancelCommand}" Content="{Binding CancelText}" />
+                <TextBlock Classes="muted" FontSize="{StaticResource FontSizeSmall}" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="Only reading: nothing in your Mods folder changes." />
+            </DockPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

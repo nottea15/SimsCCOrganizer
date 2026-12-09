@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             x:Class="SimsModManager.App.Views.FirstRunView"
+             x:DataType="vm:FirstRunViewModel"
+             HorizontalAlignment="Center" VerticalAlignment="Center">
+    <!-- Welcome: choose the Sims 4 folder and start the first (read-only) scan. -->
+    <Border Classes="modal" Width="560">
+        <StackPanel Spacing="16">
+            <Border Classes="brandMark large" HorizontalAlignment="Left">
+                <Viewbox Width="26" Height="26">
+                    <Canvas Width="24" Height="24">
+                        <Path Data="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" />
+                        <Path Data="M4 7.5 12 12l8-4.5M12 12v9" />
+                    </Canvas>
+                </Viewbox>
+            </Border>
+
+            <StackPanel Spacing="6">
+                <TextBlock Classes="display" Text="Welcome to CC Organizer" />
+                <TextBlock Classes="secondary" TextWrapping="Wrap"
+                           Text="Choose your Sims 4 folder to get started. It's usually Documents\Electronic Arts\The Sims 4. The first scan only reads your files: nothing is moved or changed." />
+            </StackPanel>
+
+            <Border Classes="banner" IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <TextBlock Text="{Binding Notice}" />
+            </Border>
+
+            <StackPanel Spacing="8">
+                <TextBlock Classes="label" Text="SIMS 4 FOLDER" />
+                <DockPanel>
+                    <Button Classes="secondary" DockPanel.Dock="Right" Height="40" Margin="8,0,0,0"
+                            Content="Browse…" Command="{Binding BrowseCommand}" />
+                    <TextBox Classes="field mono" Text="{Binding FolderPath}"
+                             PlaceholderText="…\Documents\Electronic Arts\The Sims 4" />
+                </DockPanel>
+                <TextBlock Foreground="{StaticResource Danger700Brush}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"
+                           Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+
+            <Button Classes="primary lg" HorizontalAlignment="Right" Margin="0,8,0,0" IsDefault="True"
+                    Content="Scan my CC" Command="{Binding ScanCommand}" />
+        </StackPanel>
+    </Border>
+</UserControl>

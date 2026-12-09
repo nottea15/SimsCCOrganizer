@@ -90,7 +90,14 @@ These go in a `VirtualizingStackPanel`. Recompute N when the width changes; the 
 
 ## Testing
 - ViewModels: plain xUnit with NSubstitute mocks for the services.
-- Views: `Avalonia.Headless.XUnit` `[AvaloniaFact]`. Create the view, set the DataContext, then assert on controls or `CaptureRenderedFrame()` when it makes sense.
+- Views: `Avalonia.Headless` through `tests/SimsModManager.App.Tests/Headless/AvaloniaSession` (we're on xUnit 2, so no `[AvaloniaFact]`). Put the class in `[Collection("Avalonia")]`, take `AvaloniaSession` in the constructor, and write `public Task X() => avalonia.RunAsync(async () => { … })`. Create the view, set the DataContext, `window.Show()`, `Dispatcher.UIThread.RunJobs()`, then assert on controls. Run with `SMM_SNAPSHOT_DIR=<folder>` to save `CaptureRenderedFrame()` PNGs and compare them with the mockup.
+- Shell flows: `ShellHarness` gives a `MainWindowViewModel` on real Core services, a temp DB and a synthetic sandbox.
+
+## Theme gotchas (Fluent2, v12)
+- Style app controls through opt-in classes (`Button.primary`, …), not bare type selectors, or theme-internal buttons change too.
+- Hover/pressed/disabled colors live on `/template/ ContentPresenter#PART_ContentPresenter`; set ours there too, after the theme in `App.axaml`.
+- `TextBox.Watermark` is now `PlaceholderText`; `Bitmap.Save` takes `PngBitmapEncoderOptions`.
+- XML comments can't contain `--`: write CSS variable names without their dashes in `.axaml` comments.
 
 ## Common mistakes to avoid
 - Missing `x:DataType`, which silently falls back to reflection or fails to build. Always set it, including on nested `DataTemplate`s.

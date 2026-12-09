@@ -1,6 +1,6 @@
 # Technical Description
 
-*Status: Phases 0–3 implemented (skeleton, scanner/classifier, SQLite index); later sections describe the target architecture. Keep this file in sync with the code (CLAUDE.md rule 28).*
+*Status: Phases 0–4 implemented (skeleton, scanner/classifier, SQLite index, app shell with first-run scan); later sections describe the target architecture. Keep this file in sync with the code (CLAUDE.md rule 28).*
 
 ## 1. Stack
 
@@ -9,11 +9,11 @@
 | Runtime | **.NET 10 (LTS)**, C# 14 | Long-term support until late 2028; current language features. .NET 11 (the Avalonia template default) is a short-term release, so we deliberately stay on 10. |
 | UI | **Avalonia 12.2.x** + Fluent2 theme (`Avalonia.Themes.Fluent2`) | Cross-platform XAML UI (Windows now, macOS possible later); WPF-like model, CSS-like styling |
 | MVVM | **CommunityToolkit.Mvvm** | Source generators remove `INotifyPropertyChanged` boilerplate; Microsoft-maintained, MIT |
-| DI / config / logging | **Microsoft.Extensions.*** (Hosting, DependencyInjection, Logging) + Serilog file sink | The standard .NET plumbing |
+| DI / logging | **Microsoft.Extensions.DependencyInjection** + **Microsoft.Extensions.Logging** (10.0.x), Serilog file sink (`Serilog.Extensions.Logging` 10.x, `Serilog.Sinks.File`). Core only references `Logging.Abstractions`. No Generic Host: a desktop app doesn't need it | The standard .NET plumbing |
 | Sims 4 packages | **LlamaLogic.Packages** | Reads and writes DBPF with Maxis compression; lazy resource loading |
 | Database | **SQLite** via Microsoft.Data.Sqlite 10.0.x + **Dapper** 2.1.x | A local index of 10k–100k files; explicit SQL is easier to reason about and faster for bulk inserts than an ORM |
 | Hashing | **System.IO.Hashing** (XxHash3/XxHash128) | Very fast non-crypto hash for duplicate detection |
-| Tests | **xUnit**, **Avalonia.Headless.XUnit**, NSubstitute | Unit and headless UI tests |
+| Tests | **xUnit** 2, **Avalonia.Headless** (driven through `HeadlessUnitTestSession`; `Avalonia.Headless.XUnit` requires xUnit v3), **NSubstitute** | Unit and headless UI tests |
 | Packaging | `dotnet publish` (self-contained, win-x64) + **Velopack** | Installer and auto-update from GitHub Releases |
 
 Versions are pinned in `Directory.Packages.props`. Check the latest stable versions when you scaffold. Avalonia 12 is recent, so prefer the official v12 docs over older blog posts written for v11.
@@ -38,10 +38,11 @@ src/
     Data/            Database, Migrations (+ Migrations/*.sql embedded), LibraryRepository, FileRepository, query records
     Scanning/        ModScanner (pipeline), LibraryIndexer (incremental scan into the DB), ModFile, ScanResult
   SimsModManager.App/
-    Program.cs, App.axaml(.cs)       ← entry point, DI container, theme
-    Views/           MainWindow, LibraryView, DetailsPanel, OrganizeWizard/…, Dialogs/…
-    ViewModels/      MainWindowViewModel, LibraryViewModel, CardViewModel, …
-    Services/        DialogService, NavigationService, ThumbnailCache, ClipboardService
+    Program.cs, App.axaml(.cs)       ← entry point, theme, builds the DI container, start-up/exit wiring
+    AppServices.cs                   ← DI registrations (AddCcOrganizer), shared with tests
+    Views/           MainWindow, FirstRunView, ScanProgressView; later LibraryView, DetailsPanel, OrganizeWizard/…, Dialogs/…
+    ViewModels/      MainWindowViewModel (shell), FirstRunViewModel, ScanProgressViewModel, GameState, Formatting; later LibraryViewModel, CardViewModel, …
+    Services/        IDialogService/DialogService, AppLogging (Serilog file); later NavigationService, ThumbnailCache, ClipboardService
     Styles/          Tokens.axaml (colors, radii, spacing from the Figma), Controls/*.axaml
     Converters/
     ViewLocator.cs
@@ -67,7 +68,7 @@ producer task ──► [bounded Channel<FileInfo>] ──► Parallel.ForEachAs
 ```
 - **Incremental:** `ScanOptions.ShouldInspect` lets `LibraryIndexer` skip files whose `(size, last-write ticks)` match the index. A file is re-inspected anyway if it was Unreadable last time, or has no hash yet. Files that disappeared are soft-removed (`removed_utc`). A changed Resource.cfg depth or a bumped `LibraryIndexer.IndexVersion` forces a full re-inspection. Measured on SandboxGen libraries: 3,029 files: first scan 1.5 s, unchanged rescan 0.2 s; 100,029 files: first scan 68 s, unchanged rescan 5.4 s, all report queries ~2.5 s, DB 61 MB. (Synthetic packages hold ~6 resources each; real CC holds more, so expect a slower first scan and a bigger `resources` table.)
 - **Parallelism:** `System.Threading.Channels` with bounded capacity, so a slow disk doesn't fill memory. Inspectors run at `Environment.ProcessorCount` parallelism. There is a single DB writer, because SQLite has one writer at a time. Nothing is written until the scan completes, so a cancelled scan can't mark unvisited files as removed.
-- **Errors:** a per-file try/catch records the innermost exception message in `ModFile.Error` and sets `FileProblems.Corrupt` (truncated or not a real Sims 4 file) or `FileProblems.Unreadable` (locked by another program or access denied: the file may be fine, so it is never offered for clean-up). Cancellation is never turned into either. A locked `Resource.cfg` falls back to depth 5. The scan never aborts on a bad file. (Logging arrives with DI in Phase 4.)
+- **Errors:** a per-file try/catch records the innermost exception message in `ModFile.Error` and sets `FileProblems.Corrupt` (truncated or not a real Sims 4 file) or `FileProblems.Unreadable` (locked by another program or access denied: the file may be fine, so it is never offered for clean-up). Cancellation is never turned into either. A locked `Resource.cfg` falls back to depth 5. The scan never aborts on a bad file. `LibraryIndexer` takes an optional `ILogger<LibraryIndexer>` and logs one summary line per scan (via a `[LoggerMessage]` source-generated method).
 - **Untrusted sizes:** resource sizes come from the package's own index, so `PackageInspector` skips CASP bodies larger than `MaxCasPartBytes` (1 MiB) instead of letting a corrupt index trigger a multi-GB allocation.
 - **Duplicates / conflicts:** duplicates group by `(XxHash128, size)`. A TGI conflict is the same resource key in two or more loaded packages whose contents differ. Too-deep packages are excluded, and so are the types in `ResourceTypes.IgnoredForConflicts`: string tables, and tool metadata the game never reads (Sims 4 Studio's `S4sMergedPackageManifest`, which every merged package carries under the same key; real CC showed 11 unrelated packages "conflicting" on it). With `ComputeHashes = false` every other shared key counts.
 - **Progress:** `IProgress<ScanProgress>` (files found, inspected, current path). **Cancellation:** a `CancellationToken` checked between files.
@@ -145,8 +146,17 @@ Schema in `0001_Init.sql`. Status/action values are C# enums stored by name (val
 
 ```
 Program.Main → AppBuilder.Configure<App>().UsePlatformDetect()...StartWithClassicDesktopLifetime
-App.OnFrameworkInitializationCompleted → build the DI container → MainWindow { DataContext = MainWindowViewModel }
+App.OnFrameworkInitializationCompleted (desktop lifetime only; headless tests skip it)
+  → ServiceCollection.AddCcOrganizer(Database.DefaultPath(), () => window) + Serilog file provider
+  → BuildServiceProvider(ValidateOnBuild) → MainWindow { DataContext = MainWindowViewModel }
+  → window.Opened → MainWindowViewModel.StartAsync()      desktop.Exit → container.Dispose()
 ```
+- **DI** (`AppServices.AddCcOrganizer`, shared with a test that validates the container): Core services are singletons (`Database`, `LibraryRepository`, `FileRepository`, `LibraryIndexer`, `GameProcessWatcher`), plus `TimeProvider.System`, `IDialogService`, and a `Func<GamePaths?>` for the default game folder (so tests never look at the real Documents folder). The shell ViewModel is a singleton (one window). Disposable screen ViewModels are never resolved as transients from the root container, because it would keep them until exit. Child ViewModels that need runtime arguments (`FirstRunViewModel`, `ScanProgressViewModel`) are created by the shell. `ThumbnailCache` is registered when it exists (Phase 5).
+- **Logging:** `ILogger<T>` everywhere, with `[LoggerMessage]` methods. The app writes `%LocalAppData%\SimsModManager\logs\app-YYYYMMDD.log` (daily, 14 kept, invariant culture). Unhandled exceptions (AppDomain, unobserved tasks, UI dispatcher) are logged as Critical.
+- **Shell flow** (`MainWindowViewModel`): `StartAsync` initializes the DB, starts the game watch, and opens the most recently scanned library (`LibraryRepository.ListAsync`). With none, it shows `FirstRunViewModel` as the **overlay**, prefilled with a never-scanned library's folder (a cancelled first scan) or `GamePaths.TryGetDefault()`. First run checks the folder (exists, has `Mods`; the Mods folder itself or a quoted path also work), then the shell swaps the overlay to `ScanProgressViewModel` and runs `LibraryIndexer.IndexAsync` with a `Progress<ScanProgress>` created on the UI thread. Cancel returns to first run (nothing saved) or, on a rescan, back to the shell. Failures show in first run's error line or the shell's `Problem` banner; `StartAsync` never throws. The top-bar Scan button rescans the current library.
+- **Overlay:** `MainWindowViewModel.Overlay` (a `ViewModelBase?`) is rendered over a scrim by a `ContentControl`. The `ViewLocator` is an explicit `switch` from ViewModel type to view: compile-checked and trim-safe, unlike the template's reflection lookup.
+- **Game indicator:** `GameProcessWatcher.WatchAsync(3 s)` is an `IAsyncEnumerable<bool?>` that yields the current state and then changes. It looks for `TS4_x64` and `TS4_DX9_x64`, and yields `null` when a check fails, then keeps polling. The shell maps this to `GameState` (Checking / NotRunning / Running / Unknown). The pill is green only for NotRunning; Running and Unknown are amber. The pill is display only: batches use the one-off `IsGameRunningAsync` right before they start (rule 4) and must treat a failed check as "running".
+- **Disposal:** the container owns the singleton shell and disposes it on exit. `Dispose` only cancels the lifetime token (the CTS is never disposed, so late continuations can still read it), which ends the game watch and any running scan quietly.
 - **MVVM:**
   - A View binds to its ViewModel with compiled bindings (`x:DataType`).
   - User actions are `[RelayCommand]` methods. Async commands have built-in cancellation and an "is running" state.
@@ -158,8 +168,8 @@ App.OnFrameworkInitializationCompleted → build the DI container → MainWindow
   - Disk cache at `%LocalAppData%\SimsModManager\thumbs\<hash>.png`, plus an in-memory LRU of decoded `Bitmap`s.
   - Loads asynchronously and decodes at display size (`Bitmap.DecodeToWidth`).
 - **Styling:**
-  - `Styles/Tokens.axaml` holds the design tokens from the Figma/mockup (colors, radii, spacing, typography) as resources.
-  - Control styles use selectors (`Button.primary`, `Border.card:pointerover`).
+  - `Styles/Tokens.axaml` holds the design tokens from the mockup's `:root` CSS variables (colors and brushes, radii, `BoxShadows`, font family and sizes, pane widths and bar heights) as `{StaticResource}`s.
+  - `Styles/Controls/*.axaml` (Surfaces, Buttons, Chips, Navigation) use **opt-in classes** named after the mockup's CSS classes (`Button.primary|secondary|ghost|chip`, `.sm/.lg`, `Border.card|modal|nav|tag.cas|gamePill.running`, `TextBlock.heading|muted|mono`), so theme-internal controls keep the Fluent2 look. Hover/pressed/disabled colors target the theme's `/template/ ContentPresenter#PART_ContentPresenter`. The ProgressBar keeps Fluent2's slim template (only its colors are ours).
   - Light theme first; dark later through `ThemeVariant` resource dictionaries.
 - **Dialogs and wizard:** `IDialogService` shows modal windows. The Organize Wizard is one `OrganizeWizardViewModel` with a step ViewModel per step (Template → Creators → Preview → Apply).
 
@@ -174,7 +184,9 @@ App.OnFrameworkInitializationCompleted → build the DI container → MainWindow
   - Pure logic (Classifier, CreatorDetector, PlanValidator, FolderTemplate).
   - IO tests in a temp directory (`Path.GetTempPath()/smm-tests/<guid>`) created per test and deleted afterwards.
   - Synthetic `.package` files via TestKit's `PackageBuilder`, which writes DBPFs with chosen TGIs through LlamaLogic (`CasPartWriter` builds CASP bodies, `ScriptBuilder` fake `.ts4script` zips, `TempDirectory` the scratch folder).
-- **App.Tests:** ViewModel tests (plain xUnit, services mocked with NSubstitute), plus a few `[AvaloniaFact]` headless tests that a view renders and binds.
+- **App.Tests:**
+  - ViewModel tests: plain xUnit, `IDialogService` substituted with NSubstitute. Shell tests use `ShellHarness` (real Core services on a temp DB and a synthetic sandbox; only dialogs and the game check are faked), so first run → scan → library, cancel, failed rescan and restart are tested end to end.
+  - View tests (`Headless/`): one `HeadlessUnitTestSession` running the real `App` with Skia rendering, shared through the `"Avalonia"` collection; each test runs on its UI thread via `AvaloniaSession.RunAsync`. Set `SMM_SNAPSHOT_DIR` to save rendered frames as PNGs for comparing against the mockup.
 - Real-world smoke test (manual): run `ScanCli` against a **copy** of a real Mods folder.
 
 ## 7. Build, run, ship

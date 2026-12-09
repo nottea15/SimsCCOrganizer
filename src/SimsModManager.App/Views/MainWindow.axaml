@@ -11,14 +11,158 @@
         Width="1440" Height="900" MinWidth="1100" MinHeight="680"
         WindowStartupLocation="CenterScreen">
 
-    <Design.DataContext>
-        <!-- Only for the IDE previewer. At runtime App.axaml.cs sets the DataContext. -->
-        <vm:MainWindowViewModel />
-    </Design.DataContext>
+    <!--
+      The shell, matching the mockup's "Library – main" frame: top bar, three panes (sidebar | library | details),
+      status bar. The panes are empty placeholders until the library view is built. An overlay (first run, scan
+      progress) can cover everything; the ViewLocator picks its view.
+    -->
+    <Panel>
+        <DockPanel>
+            <!-- ===== Top bar ===== -->
+            <Border Classes="topBar" DockPanel.Dock="Top">
+                <DockPanel>
+                    <!-- Brand -->
+                    <StackPanel DockPanel.Dock="Left" Width="232" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Border Classes="brandMark">
+                            <Viewbox Width="18" Height="18">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" />
+                                    <Path Data="M4 7.5 12 12l8-4.5M12 12v9" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" LetterSpacing="-0.15" />
+                            <TextBlock Text="for The Sims 4" Classes="muted" FontSize="{StaticResource FontSizeCaption}" Margin="0,-2,0,0" />
+                        </StackPanel>
+                    </StackPanel>
 
-    <!-- Placeholder shell. The real 3-pane layout arrives in Phase 4. -->
-    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-        <TextBlock Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center" />
-        <TextBlock Text="{Binding StatusText}" Opacity="0.6" HorizontalAlignment="Center" />
-    </StackPanel>
+                    <!-- Right side: game status and the main actions -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Border Classes="gamePill" Classes.running="{Binding IsGameRunningWarning}"
+                                ToolTip.Tip="CC Organizer won't change any files while the game is running.">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse />
+                                <TextBlock Text="{Binding GameStatusText}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="vsep" />
+                        <Button Classes="secondary" Command="{Binding RescanCommand}" ToolTip.Tip="Scan the Mods folder again">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Viewbox Width="15" Height="15">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" Stroke="{StaticResource Text2Brush}"
+                                              StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="Scan" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <!-- Organizing arrives with the Organize wizard; shown disabled so the layout is final. -->
+                        <Button Classes="primary" IsEnabled="False">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Viewbox Width="15" Height="15">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M3 7h7l2 2h9v10H3V7Z" Stroke="White" StrokeThickness="2" StrokeJoin="Round" />
+                                        <Path Data="m10 14 2 2 4-4" Stroke="White" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="Organize…" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Search and filters (wired up with the library view) -->
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBox Classes="search" Width="380" PlaceholderText="Search items, creators, files…">
+                            <TextBox.InnerLeftContent>
+                                <Viewbox Width="16" Height="16" Margin="12,0,2,0">
+                                    <Canvas Width="24" Height="24">
+                                        <Ellipse Canvas.Left="4" Canvas.Top="4" Width="14" Height="14" Stroke="{StaticResource MutedBrush}" StrokeThickness="2" />
+                                        <Path Data="M20 20 16.5 16.5" Stroke="{StaticResource MutedBrush}" StrokeThickness="2" StrokeLineCap="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                            </TextBox.InnerLeftContent>
+                            <TextBox.InnerRightContent>
+                                <Border Classes="kbd" Margin="0,0,10,0">
+                                    <TextBlock Text="Ctrl K" />
+                                </Border>
+                            </TextBox.InnerRightContent>
+                        </TextBox>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Classes="chip" Content="Category ▾" />
+                            <Button Classes="chip" Content="Creator ▾" />
+                            <Button Classes="chip" Content="Source ▾" />
+                            <Button Classes="chip" Content="Status ▾" />
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ===== Status bar ===== -->
+            <Border Classes="statusBar" DockPanel.Dock="Bottom">
+                <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding HasLibrary}">
+                    <TextBlock Text="{Binding FilesText}" FontWeight="SemiBold" />
+                    <TextBlock Classes="separator" Text="·" />
+                    <TextBlock Text="{Binding SizeText}" />
+                    <TextBlock Classes="separator" Text="·" />
+                    <TextBlock Text="{Binding LastScanText}" />
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Three panes: star sizing gives the library whatever the fixed side panes leave ===== -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{StaticResource SidebarWidth}" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{StaticResource DetailsWidth}" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Sidebar -->
+                <Border Classes="sidebar" Grid.Column="0">
+                    <StackPanel Spacing="2">
+                        <Border Classes="nav active">
+                            <DockPanel>
+                                <TextBlock Classes="count" DockPanel.Dock="Right" Text="{Binding FileCount, StringFormat='{}{0:N0}'}" IsVisible="{Binding HasLibrary}" />
+                                <TextBlock Text="All items" />
+                            </DockPanel>
+                        </Border>
+                        <TextBlock Classes="sectionHeader" Text="CATEGORIES" />
+                        <TextBlock Classes="sectionHeader" Text="CREATORS" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Library -->
+                <DockPanel Grid.Column="1">
+                    <Border Classes="toolbar" DockPanel.Dock="Top">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Classes="title" Text="All items" VerticalAlignment="Bottom" />
+                            <TextBlock Classes="muted" FontSize="{StaticResource FontSizeSmall}" FontWeight="Medium"
+                                       Text="{Binding FilesText}" VerticalAlignment="Bottom" Margin="0,0,0,1"
+                                       IsVisible="{Binding HasLibrary}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="banner danger" DockPanel.Dock="Top" Margin="20,16,20,0" IsVisible="{Binding HasProblem}">
+                        <TextBlock Text="{Binding Problem}" />
+                    </Border>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding HasLibrary}">
+                        <TextBlock Classes="heading" HorizontalAlignment="Center" Text="{Binding FilesText, StringFormat='{}{0} indexed'}" />
+                        <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Use Scan after adding or removing CC to update the index." />
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Details -->
+                <Border Classes="details" Grid.Column="2">
+                    <TextBlock Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Text="Select an item to see its details" />
+                </Border>
+            </Grid>
+        </DockPanel>
+
+        <!-- ===== Overlay: dims the shell and shows a screen on top ===== -->
+        <Panel IsVisible="{Binding HasOverlay}">
+            <Border Background="{StaticResource ScrimBrush}" />
+            <ContentControl Content="{Binding Overlay}" />
+        </Panel>
+    </Panel>
 </Window>

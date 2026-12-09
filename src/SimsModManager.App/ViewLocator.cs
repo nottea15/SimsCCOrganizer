@@ -1,36 +1,23 @@
-using System.Diagnostics.CodeAnalysis;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using SimsModManager.App.ViewModels;
+using SimsModManager.App.Views;
 
 namespace SimsModManager.App;
 
 /// <summary>
-/// Given a view model, returns the corresponding view if possible.
+/// Picks the view for a ViewModel shown in a <c>ContentControl</c> (e.g. the shell's overlay). An explicit
+/// list instead of the template's name-based reflection: the compiler checks every pair, and nothing breaks
+/// when the app is trimmed at publish time. Add a line here for each new swappable screen.
 /// </summary>
-[RequiresUnreferencedCode(
-    "Default implementation of ViewLocator involves reflection which may be trimmed away.",
-    Url = "https://docs.avaloniaui.net/docs/concepts/view-locator")]
-public class ViewLocator : IDataTemplate
+public sealed class ViewLocator : IDataTemplate
 {
-    public Control? Build(object? param)
+    public Control? Build(object? param) => param switch
     {
-        if (param is null)
-            return null;
+        FirstRunViewModel => new FirstRunView(),
+        ScanProgressViewModel => new ScanProgressView(),
+        _ => new TextBlock { Text = $"No view registered for {param?.GetType().Name}" },
+    };
 
-        var name = param.GetType().FullName!.Replace("ViewModel", "View", StringComparison.Ordinal);
-        var type = Type.GetType(name);
-
-        if (type != null)
-        {
-            return (Control)Activator.CreateInstance(type)!;
-        }
-
-        return new TextBlock { Text = "Not Found: " + name };
-    }
-
-    public bool Match(object? data)
-    {
-        return data is ViewModelBase;
-    }
+    public bool Match(object? data) => data is ViewModelBase;
 }

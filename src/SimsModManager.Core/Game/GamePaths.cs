@@ -13,6 +13,12 @@ public sealed record GamePaths(string Root)
     public string LocalThumbCache => Path.Combine(Root, "localthumbcache.package");
 
     /// <summary>
+    /// The game creates Mods on its first start, so a folder without one is either the wrong folder or a game
+    /// that has never run. Either way there's nothing to scan.
+    /// </summary>
+    public bool HasModsFolder() => Directory.Exists(Mods);
+
+    /// <summary>
     /// The default location: Documents\Electronic Arts\The Sims 4. Uses the shell's Documents folder, so a
     /// redirected (e.g. OneDrive) Documents folder is handled. Returns null if it doesn't exist.
     /// </summary>

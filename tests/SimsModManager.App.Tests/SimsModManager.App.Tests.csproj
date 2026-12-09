@@ -1,10 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-  <!-- ViewModel tests now; Avalonia.Headless view tests get added in Phase 4. -->
+  <!-- ViewModel tests (plain xUnit + NSubstitute) and headless view tests (Avalonia.Headless, no window). -->
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="NSubstitute" />
   </ItemGroup>
 
   <ItemGroup>
@@ -13,5 +15,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SimsModManager.App\SimsModManager.App.csproj" />
+    <ProjectReference Include="..\SimsModManager.TestKit\SimsModManager.TestKit.csproj" />
   </ItemGroup>
 </Project>

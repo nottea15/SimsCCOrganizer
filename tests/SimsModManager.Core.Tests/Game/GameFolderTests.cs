@@ -1,4 +1,5 @@
 using SimsModManager.Core.Game;
+using SimsModManager.TestKit;
 
 namespace SimsModManager.Core.Tests.Game;
 
@@ -20,6 +21,17 @@ public sealed class GameFolderTests
     [InlineData(@"C:\Users\x\Documents\Electronic Arts\The Sims 4", @"C:\Users\x\Documents\Electronic Arts\The Sims 4")]
     public void FromUserSelection_AcceptsRootOrModsFolder(string selected, string expectedRoot) =>
         Assert.Equal(expectedRoot, GamePaths.FromUserSelection(selected).Root);
+
+    [Fact]
+    public void HasModsFolder_OnlyWhenModsExists()
+    {
+        using var temp = new TempDirectory();
+        var paths = new GamePaths(temp.Path);
+        Assert.False(paths.HasModsFolder());
+
+        Directory.CreateDirectory(paths.Mods);
+        Assert.True(paths.HasModsFolder());
+    }
 
     [Fact]
     public void Paths_AreDerivedFromRoot()

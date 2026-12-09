@@ -9,7 +9,21 @@
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <!-- Resources: values looked up by key ({StaticResource Name}). Tokens.axaml holds the design tokens. -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://CCOrganizer/Styles/Tokens.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <!-- Styles: rules matched by selectors, like CSS. Order matters: later ones win, so ours follow the theme. -->
     <Application.Styles>
         <Fluent2Theme />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Surfaces.axaml" />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Buttons.axaml" />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Chips.axaml" />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Navigation.axaml" />
     </Application.Styles>
 </Application>

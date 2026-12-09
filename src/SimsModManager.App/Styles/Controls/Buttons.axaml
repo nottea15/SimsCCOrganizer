@@ -1,0 +1,108 @@
+<!--
+  Buttons from the mockup: .btn → Button.secondary, .btn-primary → Button.primary, .btn-ghost → Button.ghost,
+  sizes .sm / .lg. Opt-in classes rather than restyling every Button, so buttons inside theme templates
+  (e.g. a TextBox's clear button) keep their own look.
+
+  Why "/template/ ContentPresenter#PART_ContentPresenter": the theme paints hover/pressed/disabled colors on
+  that part inside the Button's template, not on the Button itself. To replace those colors we target the same
+  part. Styles listed later win over earlier ones, and App.axaml includes ours after the theme.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Design.PreviewWith>
+        <StackPanel Spacing="8" Margin="16" Orientation="Horizontal">
+            <Button Classes="secondary" Content="Scan" />
+            <Button Classes="primary" Content="Organize…" />
+            <Button Classes="ghost sm" Content="Sort: Date added" />
+            <Button Classes="primary lg" Content="Scan my CC" />
+            <Button Classes="primary" Content="Disabled" IsEnabled="False" />
+        </StackPanel>
+    </Design.PreviewWith>
+
+    <!-- Shape shared by all three kinds -->
+    <Style Selector="Button.secondary, Button.primary, Button.ghost">
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.sm">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    </Style>
+    <Style Selector="Button.lg">
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="20,0" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Secondary: white with a hairline border -->
+    <Style Selector="Button.secondary /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="BoxShadow" Value="{StaticResource Shadow1}" />
+    </Style>
+    <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource Panel2Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource FaintBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.secondary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource Line2Brush}" />
+    </Style>
+
+    <!-- Primary: brand green -->
+    <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Primary600Brush}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="BoxShadow" Value="{StaticResource ShadowPrimary}" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource Primary600Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Primary600Brush}" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Opacity" Value="0.9" />
+    </Style>
+
+    <!-- Ghost: text only until hovered -->
+    <Style Selector="Button.ghost /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SegmentBgBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <!-- Disabled: keep each kind's colors, just faded (the theme would turn them all the same grey) -->
+    <Style Selector="Button.secondary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Primary600Brush}" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
+    </Style>
+    <Style Selector="Button.secondary:disabled, Button.primary:disabled, Button.ghost:disabled">
+        <Setter Property="Opacity" Value="0.5" />
+    </Style>
+</Styles>
