@@ -1,0 +1,6 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain, scanning, classification, operations, data. Must never reference Avalonia (CLAUDE.md rule 8). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="SimsModManager.Core.Tests" />
+  </ItemGroup>
+</Project>

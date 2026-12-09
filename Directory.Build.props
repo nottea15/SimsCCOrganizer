@@ -1,0 +1,31 @@
+<Project>
+  <!--
+    MSBuild auto-imports this file into every .csproj in this folder and below.
+    Shared settings live here so each project file stays tiny.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Strictness: nullable + analyzer warnings fail the build (CLAUDE.md rule 17). -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Required so IDE0005 (unused usings) runs during build; we don't require XML docs on every member. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <Deterministic>true</Deterministic>
+    <Company>SimsModManager</Company>
+    <Product>CC Organizer</Product>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <!-- Test projects are never packed or published. -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+</Project>
