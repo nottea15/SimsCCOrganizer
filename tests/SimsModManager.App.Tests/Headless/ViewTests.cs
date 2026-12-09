@@ -115,6 +115,48 @@ public sealed class ViewTests(AvaloniaSession avalonia)
     });
 
     [Fact]
+    public Task DisabledCards_UndoLink_Banners_AndTheHistoryPage() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        await File.WriteAllTextAsync(harness.Game.LocalThumbCache, "stale");
+        using var thumbnails = new ThumbnailCache(new ThumbnailStore(harness.Combine("thumbs")), NullLogger<ThumbnailCache>.Instance);
+        harness.Thumbnails = thumbnails;
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        var hair = shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).Single(c => c.Item.FileName.Contains("Hair", StringComparison.Ordinal));
+        shell.Library.Click(hair, toggle: false, range: false);
+        shell.Library.DisableCommand.Execute(null);
+        await shell.LastOperation;
+        Dispatcher.UIThread.RunJobs();
+        await Task.WhenAll(shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).Select(c => c.Loading));
+        await shell.Details.Loading;
+        Dispatcher.UIThread.RunJobs();
+
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+        Assert.Contains("DISABLED", texts);
+        Assert.Contains("● Undo available: “Disabled simsTrouble_WavyBob_Hair.package”", texts);
+        Assert.Contains("Enable", texts); // the details button flipped
+        Assert.Contains(texts, t => t?.StartsWith("Your mods changed.", StringComparison.Ordinal) == true);
+        Snapshot(window, "06-disabled");
+
+        shell.Sidebar.Pages[0].SelectCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var history = window.GetVisualDescendants().OfType<HistoryView>().Single();
+        Assert.True(history.IsEffectivelyVisible);
+        Assert.Contains("Disabled simsTrouble_WavyBob_Hair.package",
+            history.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Snapshot(window, "07-history");
+        window.Close();
+    });
+    [Fact]
     public Task Library_With12kItems_OnlyBuildsTheRowsOnScreen() => avalonia.RunAsync(async () =>
     {
         var items = Enumerable.Range(0, 12_000)

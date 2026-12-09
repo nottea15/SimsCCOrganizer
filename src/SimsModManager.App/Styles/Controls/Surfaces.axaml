@@ -150,6 +150,38 @@
     <Style Selector="Border.banner.danger TextBlock">
         <Setter Property="Foreground" Value="{StaticResource Danger700Brush}" />
     </Style>
+    <!-- Needs a decision (the mockup's amber .notice): an interrupted or failed batch. -->
+    <Style Selector="Border.banner.warn">
+        <Setter Property="Background" Value="{StaticResource Conflict50Brush}" />
+    </Style>
+    <Style Selector="Border.banner.warn TextBlock">
+        <Setter Property="Foreground" Value="#8A5A0A" />
+    </Style>
+    <Style Selector="Border.banner Button">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    </Style>
+
+    <!-- Status bar: the running batch, and the "● Undo available" link -->
+    <Style Selector="TextBlock.working">
+        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
+        <Setter Property="FontStyle" Value="Italic" />
+    </Style>
+    <Style Selector="Button.undoLink">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.undoLink /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.undoLink TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource Primary600Brush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.undoLink:pointerover TextBlock">
+        <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
 
     <!-- Text -->
     <Style Selector="TextBlock.muted">

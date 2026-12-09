@@ -2,6 +2,7 @@ using NSubstitute;
 using SimsModManager.App.Services;
 using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Classification;
+using SimsModManager.Core.Game;
 using static SimsModManager.App.Tests.TestItems;
 
 namespace SimsModManager.App.Tests;
@@ -198,7 +199,7 @@ public sealed class LibraryViewModelTests
 
         // A rescan builds new objects for every file; the braids file also changed on disk.
         var rescanned = items.Select(i => new LibraryItem(
-            i.DisplayName == "Braids Hair" ? i.File with { SizeBytes = 7 } : i.File, Mods, i.IsDuplicate)).ToList();
+            i.DisplayName == "Braids Hair" ? i.File with { SizeBytes = 7 } : i.File, GamePaths.FromUserSelection(Mods), i.IsDuplicate)).ToList();
         vm.Load(rescanned);
 
         Assert.Same(wavy, Card(vm, "Wavy Bob Hair")); // unchanged: same card, same thumbnail

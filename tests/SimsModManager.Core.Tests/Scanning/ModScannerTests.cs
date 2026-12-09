@@ -177,7 +177,7 @@ public sealed class ModScannerTests
         var truncated = temp.Combine("truncated.package");
         await File.WriteAllBytesAsync(truncated, bytes.AsSpan(0, (int)(bytes.Length * keep)).ToArray());
 
-        var file = await ModScanner.InspectFileAsync(new FileInfo(truncated), temp.Path, 5, computeHash: true, CancellationToken.None);
+        var file = await ModScanner.InspectFileAsync(new FileInfo(truncated), temp.Path, disabled: false, 5, computeHash: true, CancellationToken.None);
 
         Assert.True(file.Problems.HasFlag(FileProblems.Corrupt));
         Assert.Equal(Category.Corrupt, file.Classification.Category);
@@ -193,7 +193,7 @@ public sealed class ModScannerTests
         ModFile file;
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None)) // like another program holding it
         {
-            file = await ModScanner.InspectFileAsync(new FileInfo(path), temp.Path, 5, computeHash: true, CancellationToken.None);
+            file = await ModScanner.InspectFileAsync(new FileInfo(path), temp.Path, disabled: false, 5, computeHash: true, CancellationToken.None);
         }
 
         Assert.True(file.Problems.HasFlag(FileProblems.Unreadable));

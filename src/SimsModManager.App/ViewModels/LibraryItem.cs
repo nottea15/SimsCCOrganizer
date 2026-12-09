@@ -1,6 +1,7 @@
 using System.Text;
 using SimsModManager.Core.Creators;
 using SimsModManager.Core.Data;
+using SimsModManager.Core.Game;
 
 namespace SimsModManager.App.ViewModels;
 
@@ -10,10 +11,11 @@ namespace SimsModManager.App.ViewModels;
 /// </summary>
 public sealed class LibraryItem
 {
-    public LibraryItem(IndexedFile file, string modsFolder, bool isDuplicate)
+    public LibraryItem(IndexedFile file, GamePaths paths, bool isDuplicate)
     {
         File = file;
-        FullPath = Path.Combine(modsFolder, file.RelativePath);
+        FullPath = Path.Combine(paths.FolderFor(file.Disabled), file.RelativePath);
+        RootRelativePath = GamePaths.RootRelative(file.RelativePath, file.Disabled);
         IsDuplicate = isDuplicate;
         Creator = CreatorGuesser.Guess(file.RelativePath);
 
@@ -29,9 +31,12 @@ public sealed class LibraryItem
 
     public IndexedFile File { get; }
     public string FullPath { get; }
+
+    /// <summary>"Mods\CAS\a.package" or "Mods_Disabled\CAS\a.package": what the details pane shows.</summary>
+    public string RootRelativePath { get; }
     public string FileName { get; }
 
-    /// <summary>The folder below Mods ("CAS\Hair"), or "" for files directly in Mods.</summary>
+    /// <summary>The folder below Mods or Mods_Disabled ("CAS\Hair"), or "" for files directly in it.</summary>
     public string Folder { get; }
 
     /// <summary>"simsTrouble_WavyBob_Hair.package" → "Wavy Bob Hair". The in-game name, when the package has one,
@@ -44,6 +49,7 @@ public sealed class LibraryItem
     public string SearchKey { get; }
 
     public long Id => File.Id;
+    public bool IsDisabled => File.Disabled;
     public bool HasProblem => File.Problems != Core.Scanning.FileProblems.None;
 
     /// <summary>

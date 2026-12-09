@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             x:Class="SimsModManager.App.Views.HistoryView"
+             x:DataType="vm:HistoryViewModel">
+
+    <!--
+      History: every batch of file changes, newest first. The mockup has no frame for it, so it borrows the
+      library's look: the page title of a group header, and one card-like row per batch.
+    -->
+    <DockPanel Margin="20,16,20,0">
+        <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,12">
+            <TextBlock Classes="pageTitle" Text="History" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Every change CC Organizer made to your files. Nothing is ever deleted for good: deleted files wait in the app's trash, and Undo puts things back." />
+        </StackPanel>
+
+        <TextBlock Classes="muted" Margin="0,24" HorizontalAlignment="Center" IsVisible="{Binding IsEmpty}"
+                   Text="No changes yet. Disable, enable or delete something and it shows up here." />
+
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Entries}" Margin="0,0,0,16">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HistoryEntry">
+                        <Border Classes="historyRow" Classes.attention="{Binding NeedsAttention}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button Classes="secondary sm" Content="Undo" Command="{Binding UndoCommand}" IsVisible="{Binding CanUndo}" />
+                                    <Button Classes="primary sm" Content="{Binding ResumeText}" Command="{Binding ResumeCommand}" IsVisible="{Binding CanResume}" />
+                                    <Button Classes="secondary sm" Content="{Binding RollBackText}" Command="{Binding RollBackCommand}" IsVisible="{Binding NeedsAttention}" />
+                                    <Button Classes="ghost sm" Content="Keep as it is" Command="{Binding AbandonCommand}" IsVisible="{Binding CanAbandon}" />
+                                </StackPanel>
+                                <Border Classes="statusPill" DockPanel.Dock="Right" Margin="0,0,16,0" VerticalAlignment="Center"
+                                        Classes.done="{Binding IsDone}" Classes.attention="{Binding NeedsAttention}">
+                                    <TextBlock Text="{Binding StatusText}" />
+                                </Border>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Classes="historyTitle" Text="{Binding Description}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Classes="muted" Text="{Binding WhenText}" />
+                                        <TextBlock Classes="muted" Text="·" />
+                                        <TextBlock Classes="muted" Text="{Binding FilesText}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

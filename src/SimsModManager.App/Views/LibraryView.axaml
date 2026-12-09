@@ -7,6 +7,7 @@
     <UserControl.KeyBindings>
         <KeyBinding Gesture="Ctrl+A" Command="{Binding SelectAllCommand}" />
         <KeyBinding Gesture="Escape" Command="{Binding ClearSelectionCommand}" />
+        <KeyBinding Gesture="Delete" Command="{Binding TrashCommand}" />
     </UserControl.KeyBindings>
 
     <DockPanel>
@@ -63,6 +64,10 @@
                             <MenuItem Header="Show in Explorer" Command="{Binding RevealInExplorerCommand}" />
                             <MenuItem Header="Copy file path" Command="{Binding CopyPathsCommand}" />
                             <Separator />
+                            <MenuItem Header="Disable" Command="{Binding DisableCommand}" IsVisible="{Binding $self.IsEnabled}" />
+                            <MenuItem Header="Enable" Command="{Binding EnableCommand}" IsVisible="{Binding $self.IsEnabled}" />
+                            <MenuItem Header="Delete (move to trash)" Command="{Binding TrashCommand}" InputGesture="Delete" />
+                            <Separator />
                             <MenuItem Header="Select all" Command="{Binding SelectAllCommand}" InputGesture="Ctrl+A" />
                             <MenuItem Header="Clear selection" Command="{Binding ClearSelectionCommand}" InputGesture="Escape" />
                         </ContextMenu>
@@ -111,10 +116,14 @@
                                                         Classes.script="{Binding Style.IsScript}" Classes.tuning="{Binding Style.IsTuning}"
                                                         Classes.pose="{Binding Style.IsPose}" Classes.danger="{Binding Style.IsDanger}">
                                                     <Panel>
-                                                        <TextBlock Classes="placeholder" Text="{Binding Tag}" IsVisible="{Binding !HasThumbnail}" />
-                                                        <Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="6" />
+                                                        <!-- A disabled file's picture fades (the mockup's .card.disabled .thumb). -->
+                                                        <Panel Classes="thumbContent" Classes.dimmed="{Binding IsDisabled}">
+                                                            <TextBlock Classes="placeholder" Text="{Binding Tag}" IsVisible="{Binding !HasThumbnail}" />
+                                                            <Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="6" />
+                                                        </Panel>
                                                         <StackPanel Orientation="Horizontal" Spacing="4" Margin="8"
                                                                     HorizontalAlignment="Left" VerticalAlignment="Top">
+                                                            <Border Classes="badge disabled" IsVisible="{Binding IsDisabled}"><TextBlock Text="DISABLED" /></Border>
                                                             <Border Classes="badge problem" IsVisible="{Binding HasProblem}"><TextBlock Text="PROBLEM" /></Border>
                                                             <Border Classes="badge dup" IsVisible="{Binding IsDuplicate}"><TextBlock Text="DUPLICATE" /></Border>
                                                             <Border Classes="badge script" IsVisible="{Binding IsScript}"><TextBlock Text="SCRIPT" /></Border>

@@ -22,8 +22,11 @@ public enum NavKind
     /// <summary>"Problems": red count badge.</summary>
     Warning,
 
-    /// <summary>"Duplicates".</summary>
+    /// <summary>"Duplicates", "Disabled".</summary>
     Status,
+
+    /// <summary>"History": opens a page instead of filtering the library, and has no count.</summary>
+    Page,
 }
 
 /// <summary>One sidebar row. Selecting it shows its <see cref="Scope"/> in the library.</summary>
@@ -41,6 +44,7 @@ public sealed partial class NavEntry(NavKind kind, LibraryScope scope, string la
     public bool IsCreator => Kind is NavKind.Creator or NavKind.UnknownCreator;
     public bool IsUnknownCreator => Kind == NavKind.UnknownCreator;
     public bool IsWarning => Kind == NavKind.Warning && Count > 0;
+    public bool ShowsCount => Kind != NavKind.Page && !IsWarning;
 
     /// <summary>Category swatch color.</summary>
     public Color Swatch { get; init; }

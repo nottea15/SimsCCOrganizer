@@ -17,7 +17,7 @@
                     Command="{Binding SelectCommand}">
                 <DockPanel>
                     <Panel DockPanel.Dock="Right" Margin="8,0,0,0">
-                        <TextBlock Classes="count" Text="{Binding CountText}" IsVisible="{Binding !IsWarning}" />
+                        <TextBlock Classes="count" Text="{Binding CountText}" IsVisible="{Binding ShowsCount}" />
                         <Border Classes="countBadge" IsVisible="{Binding IsWarning}">
                             <TextBlock Text="{Binding CountText}" />
                         </Border>

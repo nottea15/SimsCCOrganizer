@@ -28,5 +28,6 @@
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Navigation.axaml" />
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Library.axaml" />
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Details.axaml" />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/History.axaml" />
     </Application.Styles>
 </Application>

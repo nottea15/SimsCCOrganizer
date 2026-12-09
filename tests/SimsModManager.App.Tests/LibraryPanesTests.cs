@@ -23,7 +23,7 @@ public sealed class LibraryPanesTests
             [("Create-a-Sim", 3), ("Hair", 2), ("Tops", 1), ("Build/Buy", 1), ("Script mods", 1), ("Gameplay / Tuning", 1)],
             sidebar.Categories.Select(e => (e.Label, e.Count)));
         Assert.Equal([("simsTrouble", 3), ("PixelPeach", 1), ("Unknown creator", 2)], sidebar.Creators.Select(e => (e.Label, e.Count)));
-        Assert.Equal([("Problems", 1), ("Duplicates", 1)], sidebar.Statuses.Select(e => (e.Label, e.Count)));
+        Assert.Equal([("Problems", 1), ("Duplicates", 1), ("Disabled", 0)], sidebar.Statuses.Select(e => (e.Label, e.Count)));
         Assert.True(sidebar.Top[0].IsActive);
         Assert.False(sidebar.HasMoreCreators);
     }

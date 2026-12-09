@@ -1,0 +1,43 @@
+<!-- The History page: one row per batch, with a status pill (green done, amber needs a decision, grey otherwise). -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Style Selector="TextBlock.pageTitle">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeHeading}" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <Style Selector="Border.historyRow">
+        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Padding" Value="14,10" />
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    </Style>
+    <Style Selector="Border.historyRow.attention">
+        <Setter Property="BorderBrush" Value="{StaticResource ConflictBrush}" />
+    </Style>
+    <Style Selector="TextBlock.historyTitle">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <Style Selector="Border.statusPill">
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Background" Value="{StaticResource NeutralChipBgBrush}" />
+    </Style>
+    <Style Selector="Border.statusPill TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
+    </Style>
+    <Style Selector="Border.statusPill.done"><Setter Property="Background" Value="{StaticResource Primary50Brush}" /></Style>
+    <Style Selector="Border.statusPill.done TextBlock"><Setter Property="Foreground" Value="{StaticResource Primary600Brush}" /></Style>
+    <Style Selector="Border.statusPill.attention"><Setter Property="Background" Value="{StaticResource Conflict50Brush}" /></Style>
+    <Style Selector="Border.statusPill.attention TextBlock"><Setter Property="Foreground" Value="#8A5A0A" /></Style>
+</Styles>

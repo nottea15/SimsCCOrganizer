@@ -10,8 +10,8 @@ using SimsModManager.Core.Scripts;
 namespace SimsModManager.Core.Scanning;
 
 /// <summary>
-/// Scans a Mods folder: enumerate → inspect in parallel → classify → find duplicates and conflicts.
-/// Read-only: never modifies a file. One bad file never aborts the scan (CLAUDE.md rule 5).
+/// Scans a Mods folder (and Mods_Disabled, if there is one): enumerate → inspect in parallel → classify → find
+/// duplicates and conflicts. Read-only: never modifies a file. One bad file never aborts the scan (CLAUDE.md rule 5).
 /// </summary>
 /// <remarks>
 /// Pipeline: a producer task walks the folder tree and writes FileInfos into a bounded <see cref="Channel{T}"/>;
@@ -21,6 +21,8 @@ namespace SimsModManager.Core.Scanning;
 /// </remarks>
 public static class ModScanner
 {
+    private static readonly bool[] EnabledThenDisabled = [false, true];
+
     public static async Task<ScanResult> ScanAsync(
         GamePaths paths,
         ScanOptions? options = null,
@@ -38,7 +40,7 @@ public static class ModScanner
         var stopwatch = Stopwatch.StartNew();
         var maxPackageDepth = await ResourceCfg.ReadMaxPackageDepthAsync(paths, ct).ConfigureAwait(false);
 
-        var channel = Channel.CreateBounded<FileInfo>(new BoundedChannelOptions(512)
+        var channel = Channel.CreateBounded<(FileInfo File, bool Disabled)>(new BoundedChannelOptions(512)
         {
             SingleWriter = true,
             FullMode = BoundedChannelFullMode.Wait,
@@ -64,10 +66,19 @@ public static class ModScanner
                     AttributesToSkip = FileAttributes.System,
                 };
 
-                foreach (var file in new DirectoryInfo(paths.Mods).EnumerateFiles("*", enumeration))
+                foreach (var disabled in EnabledThenDisabled)
                 {
-                    Interlocked.Increment(ref found);
-                    await channel.Writer.WriteAsync(file, producerToken).ConfigureAwait(false);
+                    var folder = new DirectoryInfo(paths.FolderFor(disabled));
+                    if (disabled && !folder.Exists)
+                    {
+                        continue; // nothing has been disabled yet
+                    }
+
+                    foreach (var file in folder.EnumerateFiles("*", enumeration))
+                    {
+                        Interlocked.Increment(ref found);
+                        await channel.Writer.WriteAsync((file, disabled), producerToken).ConfigureAwait(false);
+                    }
                 }
 
                 Volatile.Write(ref enumerationDone, true);
@@ -81,22 +92,24 @@ public static class ModScanner
         }, producerToken);
 
         var results = new ConcurrentBag<ModFile>();
-        var skipped = new ConcurrentBag<string>();
+        var skipped = new ConcurrentBag<ModPath>();
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = options.MaxDegreeOfParallelism, CancellationToken = ct };
 
         try
         {
-            await Parallel.ForEachAsync(channel.Reader.ReadAllAsync(ct), parallel, async (file, token) =>
+            await Parallel.ForEachAsync(channel.Reader.ReadAllAsync(ct), parallel, async (entry, token) =>
             {
+                var (file, disabled) = entry;
+                var root = paths.FolderFor(disabled);
                 if (options.ShouldInspect is { } shouldInspect
-                    && Path.GetRelativePath(paths.Mods, file.FullName) is var relative
-                    && !shouldInspect(file, relative))
+                    && new ModPath(Path.GetRelativePath(root, file.FullName), disabled) is var where
+                    && !shouldInspect(file, where))
                 {
-                    skipped.Add(relative);
+                    skipped.Add(where);
                 }
                 else
                 {
-                    results.Add(await InspectFileAsync(file, paths.Mods, maxPackageDepth, options.ComputeHashes, token).ConfigureAwait(false));
+                    results.Add(await InspectFileAsync(file, root, disabled, maxPackageDepth, options.ComputeHashes, token).ConfigureAwait(false));
                 }
 
                 var done = Interlocked.Increment(ref inspected);
@@ -123,16 +136,20 @@ public static class ModScanner
 
         await producer.ConfigureAwait(false);
 
-        var files = results.OrderBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
+        var files = results.OrderBy(f => f.Disabled).ThenBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
         progress?.Report(new ScanProgress(found, inspected, null, true));
 
         return new ScanResult(paths, maxPackageDepth, files, FindDuplicates(files), FindConflicts(files), stopwatch.Elapsed, [.. skipped]);
     }
 
-    /// <summary>Inspects one file. Never throws except for cancellation: failures become a Corrupt result.</summary>
-    internal static async Task<ModFile> InspectFileAsync(FileInfo file, string modsRoot, int maxPackageDepth, bool computeHash, CancellationToken ct)
+    /// <summary>
+    /// Inspects one file. Never throws except for cancellation: failures become a Corrupt result.
+    /// <paramref name="folder"/> is Mods, or Mods_Disabled for a <paramref name="disabled"/> file.
+    /// </summary>
+    internal static async Task<ModFile> InspectFileAsync(
+        FileInfo file, string folder, bool disabled, int maxPackageDepth, bool computeHash, CancellationToken ct)
     {
-        var relative = Path.GetRelativePath(modsRoot, file.FullName);
+        var relative = Path.GetRelativePath(folder, file.FullName);
         var depth = relative.Count(c => c == Path.DirectorySeparatorChar);
         var kind = FileKinds.FromPath(file.Name);
 
@@ -198,7 +215,24 @@ public static class ModScanner
             classification = Classifier.Classify(kind, package);
         }
 
-        problems |= kind switch
+        problems |= PlacementProblems(kind, depth, maxPackageDepth, disabled);
+
+        return new ModFile(file.FullName, relative, file.Length, file.LastWriteTimeUtc, kind, depth,
+            hash, classification, problems, package, script, error, disabled);
+    }
+
+    /// <summary>The problems that depend only on where a file is, not on its content.</summary>
+    internal const FileProblems Placement =
+        FileProblems.ScriptTooDeep | FileProblems.PackageTooDeep | FileProblems.TrayFileInMods | FileProblems.UnextractedArchive;
+
+    /// <summary>
+    /// The <see cref="Placement"/> problems of a file of <paramref name="kind"/> at <paramref name="depth"/>.
+    /// Placement is about what the game loads, and it doesn't load disabled files: flagging those would fill the
+    /// Problems list with files the user deliberately switched off. Also used when a file is moved, so its flags
+    /// follow it without a re-inspection.
+    /// </summary>
+    internal static FileProblems PlacementProblems(FileKind kind, int depth, int maxPackageDepth, bool disabled) =>
+        disabled ? FileProblems.None : kind switch
         {
             FileKind.Script when depth > ResourceCfg.MaxScriptDepth => FileProblems.ScriptTooDeep,
             FileKind.Package when depth > maxPackageDepth => FileProblems.PackageTooDeep,
@@ -206,10 +240,6 @@ public static class ModScanner
             FileKind.Archive => FileProblems.UnextractedArchive,
             _ => FileProblems.None,
         };
-
-        return new ModFile(file.FullName, relative, file.Length, file.LastWriteTimeUtc, kind, depth,
-            hash, classification, problems, package, script, error);
-    }
 
     private static bool IsAccessProblem(Exception ex) =>
         ex is UnauthorizedAccessException || (ex is IOException && ex is not EndOfStreamException);
@@ -226,14 +256,14 @@ public static class ModScanner
     /// <summary>
     /// Same TGI in packages with different content. Exact duplicates are excluded (they're reported as
     /// duplicates), and so are <see cref="ResourceTypes.IgnoredForConflicts"/> (string tables, tool metadata). Packages the game
-    /// doesn't load (too deep) can't conflict, so they're skipped. Without hashes, every shared TGI counts.
+    /// doesn't load (too deep, or disabled) can't conflict, so they're skipped. Without hashes, every shared TGI counts.
     /// </summary>
     internal static List<TgiConflict> FindConflicts(IEnumerable<ModFile> files)
     {
         var byKey = new Dictionary<Tgi, List<ModFile>>();
         foreach (var file in files)
         {
-            if (file.Package is null || file.Problems.HasFlag(FileProblems.PackageTooDeep))
+            if (file.Package is null || file.Disabled || file.Problems.HasFlag(FileProblems.PackageTooDeep))
             {
                 continue;
             }

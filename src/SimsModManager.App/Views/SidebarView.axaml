@@ -4,7 +4,7 @@
              x:Class="SimsModManager.App.Views.SidebarView"
              x:DataType="vm:SidebarViewModel">
 
-    <!-- The mockup's sidebar: All items, categories, creators, then Problems and Duplicates. -->
+    <!-- The mockup's sidebar: All items, categories, creators, then Problems, Duplicates, Disabled and History. -->
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,0,12">
             <ItemsControl ItemsSource="{Binding Top}" ItemTemplate="{StaticResource NavRowTemplate}" />
@@ -22,6 +22,7 @@
 
             <Border Classes="divider" />
             <ItemsControl ItemsSource="{Binding Statuses}" ItemTemplate="{StaticResource NavRowTemplate}" />
+            <ItemsControl ItemsSource="{Binding Pages}" ItemTemplate="{StaticResource NavRowTemplate}" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

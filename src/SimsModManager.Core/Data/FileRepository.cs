@@ -20,17 +20,17 @@ public sealed class FileRepository(Database database)
         f.id AS Id, f.relative_path AS RelativePath, f.size_bytes AS SizeBytes, f.last_write_utc AS LastWriteUtc,
         f.kind AS Kind, f.depth AS Depth, f.content_hash AS ContentHash, f.category AS Category,
         f.cas_subcategory AS CasSubcategory, f.hints AS Hints, f.problems AS Problems, f.error AS Error,
-        f.creator_id AS CreatorId, f.first_seen_utc AS FirstSeenUtc
+        f.creator_id AS CreatorId, f.first_seen_utc AS FirstSeenUtc, f.disabled AS Disabled
         """;
 
     private const string UpsertFileSql = """
-        INSERT INTO files (library_id, relative_path, path_key, size_bytes, last_write_utc, kind, depth, content_hash,
+        INSERT INTO files (library_id, relative_path, path_key, disabled, size_bytes, last_write_utc, kind, depth, content_hash,
                            category, cas_subcategory, hints, problems, error, resource_count, script_modules,
                            first_seen_utc, last_seen_utc, removed_utc)
-        VALUES (@libraryId, @path, @key, @size, @mtime, @kind, @depth, @hash,
+        VALUES (@libraryId, @path, @key, @disabled, @size, @mtime, @kind, @depth, @hash,
                 @category, @subcategory, @hints, @problems, @error, @resources, @modules,
                 @seen, @seen, NULL)
-        ON CONFLICT (library_id, path_key) DO UPDATE SET
+        ON CONFLICT (library_id, disabled, path_key) DO UPDATE SET
             relative_path = excluded.relative_path, size_bytes = excluded.size_bytes,
             last_write_utc = excluded.last_write_utc, kind = excluded.kind, depth = excluded.depth,
             content_hash = excluded.content_hash, category = excluded.category,
@@ -41,24 +41,23 @@ public sealed class FileRepository(Database database)
         """;
 
     /// <summary>
-    /// Every file ever seen in the library (including removed ones), keyed by <see cref="IdentityKey"/> of the
-    /// relative path. The keys are unique in the DB, and an ordinal comparer is all that's needed on top.
+    /// Every file ever seen in the library (including removed ones), keyed by folder and <see cref="IdentityKey"/>
+    /// of the relative path. The keys are unique in the DB, and ordinal equality is all that's needed on top.
     /// </summary>
-    internal Task<Dictionary<string, KnownFile>> GetKnownAsync(long libraryId, CancellationToken ct) =>
+    internal Task<Dictionary<FileKey, KnownFile>> GetKnownAsync(long libraryId, CancellationToken ct) =>
         database.RunAsync(async connection =>
         {
             var rows = await connection.QueryAsync<KnownRow>(new CommandDefinition(
                 """
                 SELECT path_key AS PathKey, size_bytes AS SizeBytes, last_write_utc AS LastWriteUtc,
-                       content_hash AS ContentHash, problems AS Problems
+                       content_hash AS ContentHash, problems AS Problems, disabled AS Disabled
                 FROM files WHERE library_id = @libraryId
                 """,
                 new { libraryId }, cancellationToken: ct)).ConfigureAwait(false);
 
             return rows.ToDictionary(
-                r => r.PathKey,
-                r => new KnownFile(r.SizeBytes, new DateTime(r.LastWriteUtc, DateTimeKind.Utc), r.ContentHash, (FileProblems)r.Problems),
-                StringComparer.Ordinal);
+                r => new FileKey(r.Disabled != 0, r.PathKey),
+                r => new KnownFile(r.SizeBytes, new DateTime(r.LastWriteUtc, DateTimeKind.Utc), r.ContentHash, (FileProblems)r.Problems));
         }, ct);
 
     /// <summary>Inserts or updates freshly inspected files and replaces their resource lists.</summary>
@@ -109,12 +108,12 @@ public sealed class FileRepository(Database database)
     /// Marks unchanged files as seen in this scan (and un-removes them if they came back). Also stores the
     /// path's current casing, so renaming "hair" to "Hair" shows up even though the file wasn't re-inspected.
     /// </summary>
-    public Task<int> TouchAsync(long libraryId, IReadOnlyList<string> relativePaths, DateTime seenUtc, CancellationToken ct = default) =>
+    public Task<int> TouchAsync(long libraryId, IReadOnlyList<ModPath> paths, DateTime seenUtc, CancellationToken ct = default) =>
         database.RunAsync(async connection =>
         {
             var seen = seenUtc.Ticks;
             var updated = 0;
-            foreach (var batch in relativePaths.Chunk(BatchSize))
+            foreach (var batch in paths.Chunk(BatchSize))
             {
                 ct.ThrowIfCancellationRequested();
                 using var transaction = connection.BeginTransaction();
@@ -123,9 +122,10 @@ public sealed class FileRepository(Database database)
                 updated += await connection.ExecuteAsync(new CommandDefinition(
                     """
                     UPDATE files SET relative_path = @path, last_seen_utc = @seen, removed_utc = NULL
-                    WHERE library_id = @libraryId AND path_key = @key
+                    WHERE library_id = @libraryId AND disabled = @disabled AND path_key = @key
                     """,
-                    batch.Select(path => new { libraryId, seen, path, key = IdentityKey.Of(path) }), transaction, cancellationToken: ct)).ConfigureAwait(false);
+                    batch.Select(p => new { libraryId, seen, path = p.RelativePath, disabled = p.Disabled, key = IdentityKey.Of(p.RelativePath) }),
+                    transaction, cancellationToken: ct)).ConfigureAwait(false);
 
                 transaction.Commit();
             }
@@ -250,7 +250,7 @@ public sealed class FileRepository(Database database)
 
     /// <summary>
     /// Same TGI in two or more live, loadable packages whose contents differ. <see cref="ResourceTypes.IgnoredForConflicts"/>
-    /// (string tables, tool metadata) are skipped, and too-deep packages can't conflict because the game never loads them. Mirrors
+    /// (string tables, tool metadata) are skipped, and too-deep or disabled packages can't conflict because the game never loads them. Mirrors
     /// <see cref="ModScanner"/>'s in-memory rules.
     /// </summary>
     public Task<IReadOnlyList<LibraryConflict>> GetConflictsAsync(long libraryId, CancellationToken ct = default) =>
@@ -260,7 +260,7 @@ public sealed class FileRepository(Database database)
                 $"""
                 WITH live AS (
                     SELECT id, content_hash FROM files
-                    WHERE library_id = @libraryId AND removed_utc IS NULL AND (problems & @tooDeep) = 0
+                    WHERE library_id = @libraryId AND removed_utc IS NULL AND disabled = 0 AND (problems & @tooDeep) = 0
                 ),
                 contested AS (
                     SELECT r.type, r.grp, r.instance FROM resources r JOIN live l ON l.id = r.file_id
@@ -300,6 +300,7 @@ public sealed class FileRepository(Database database)
         libraryId,
         path = file.RelativePath,
         key = IdentityKey.Of(file.RelativePath),
+        disabled = file.Disabled,
         size = file.SizeBytes,
         mtime = file.LastWriteUtc.Ticks,
         kind = file.Kind.ToString(),
@@ -329,7 +330,7 @@ public sealed class FileRepository(Database database)
 
     // Raw rows mirror SQLite's column types exactly (INTEGER → long, TEXT → string): Dapper maps a row onto a
     // record's constructor only when names, order and types all match.
-    private sealed record KnownRow(string PathKey, long SizeBytes, long LastWriteUtc, string? ContentHash, long Problems);
+    private sealed record KnownRow(string PathKey, long SizeBytes, long LastWriteUtc, string? ContentHash, long Problems, long Disabled);
 
     // Rows with aggregate columns (COUNT, SUM) are classes with settable properties, not positional records: when a
     // query returns no rows, SQLite can't report an aggregate's type, and Dapper then can't match a constructor's
@@ -352,12 +353,12 @@ public sealed class FileRepository(Database database)
 
     private sealed record FileRow(
         long Id, string RelativePath, long SizeBytes, long LastWriteUtc, string Kind, long Depth, string? ContentHash,
-        string Category, string? CasSubcategory, long Hints, long Problems, string? Error, long? CreatorId, long FirstSeenUtc)
+        string Category, string? CasSubcategory, long Hints, long Problems, string? Error, long? CreatorId, long FirstSeenUtc, long Disabled)
     {
         public IndexedFile ToIndexedFile() => new(
             Id, RelativePath, SizeBytes, new DateTime(LastWriteUtc, DateTimeKind.Utc),
             ParseEnum(Kind, FileKind.Other), (int)Depth, ContentHash,
             new FileClassification(ParseEnum(Category, Classification.Category.Unknown), ParseNullableEnum<CasSubcategory>(CasSubcategory), (ClassificationHints)Hints),
-            (FileProblems)Problems, Error, CreatorId, new DateTime(FirstSeenUtc, DateTimeKind.Utc));
+            (FileProblems)Problems, Error, CreatorId, new DateTime(FirstSeenUtc, DateTimeKind.Utc), Disabled != 0);
     }
 }

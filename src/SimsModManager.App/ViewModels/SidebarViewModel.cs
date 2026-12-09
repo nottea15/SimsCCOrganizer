@@ -6,7 +6,7 @@ namespace SimsModManager.App.ViewModels;
 
 /// <summary>
 /// The left pane: All items, categories (Create-a-Sim with its subcategories), creators, and Problems /
-/// Duplicates, each with a count. Selecting a row raises <see cref="ScopeSelected"/>; the shell passes the scope to
+/// Duplicates / Disabled, each with a count, then History. Selecting a row raises <see cref="ScopeSelected"/>; the shell passes the scope to
 /// the library. The top-bar filter chips show the same rows in their drop-downs.
 /// </summary>
 public sealed partial class SidebarViewModel : ViewModelBase
@@ -34,6 +34,9 @@ public sealed partial class SidebarViewModel : ViewModelBase
     [ObservableProperty]
     public partial IReadOnlyList<NavEntry> Statuses { get; private set; } = [];
 
+    /// <summary>Rows that open a page rather than filter the library: History.</summary>
+    public IReadOnlyList<NavEntry> Pages { get; } = [new(NavKind.Page, LibraryScope.History, "History", 0)];
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CreatorsActionText))]
     public partial bool ShowAllCreators { get; set; }
@@ -60,7 +63,7 @@ public sealed partial class SidebarViewModel : ViewModelBase
     public bool IsCreatorFiltered => ActiveScope.Kind is ScopeKind.Creator or ScopeKind.UnknownCreator;
     public string CreatorChipText => IsCreatorFiltered ? $"Creator: {ActiveScope.Title}" : "Creator";
 
-    public bool IsStatusFiltered => ActiveScope.Kind is ScopeKind.Problems or ScopeKind.Duplicates or ScopeKind.RecentlyAdded;
+    public bool IsStatusFiltered => ActiveScope.Kind is ScopeKind.Problems or ScopeKind.Duplicates or ScopeKind.Disabled or ScopeKind.RecentlyAdded;
     public string StatusChipText => IsStatusFiltered ? $"Status: {ActiveScope.Title}" : "Status";
 
     /// <summary>Rebuilds every row and count from the loaded items. The selected scope survives if it still has items.</summary>
@@ -127,6 +130,7 @@ public sealed partial class SidebarViewModel : ViewModelBase
         [
             new(NavKind.Warning, LibraryScope.Problems, "Problems", items.Count(i => i.HasProblem)),
             new(NavKind.Status, LibraryScope.Duplicates, "Duplicates", items.Count(i => i.IsDuplicate)),
+            new(NavKind.Status, LibraryScope.Disabled, "Disabled", items.Count(i => i.IsDisabled)),
         ];
 
         foreach (var entry in AllEntries())
@@ -136,7 +140,7 @@ public sealed partial class SidebarViewModel : ViewModelBase
         }
 
         // Keep the user's place after a rescan, unless what they were looking at is gone.
-        var keep = AllEntries().FirstOrDefault(e => e.Scope == ActiveScope && e.Count > 0);
+        var keep = AllEntries().FirstOrDefault(e => e.Scope == ActiveScope && (e.Count > 0 || e.Kind == NavKind.Page));
         MarkActive(keep?.Scope ?? LibraryScope.All);
     }
 
@@ -178,7 +182,7 @@ public sealed partial class SidebarViewModel : ViewModelBase
             : [.. _allCreators.Where(c => c.Kind == NavKind.Creator).Take(TopCreators), .. _allCreators.Where(c => c.Kind == NavKind.UnknownCreator)];
     }
 
-    private IEnumerable<NavEntry> AllEntries() => Top.Concat(Categories).Concat(_allCreators).Concat(Statuses);
+    private IEnumerable<NavEntry> AllEntries() => Top.Concat(Categories).Concat(_allCreators).Concat(Statuses).Concat(Pages);
 
     // "Create-a-Sim › Hair" → "Hair": the chip has little room.
     private static string Short(string title) => title[(title.LastIndexOf('›') + 1)..].Trim();

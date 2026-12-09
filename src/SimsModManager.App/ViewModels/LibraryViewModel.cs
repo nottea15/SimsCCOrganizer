@@ -32,6 +32,9 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
 
     public event EventHandler? SelectionChanged;
 
+    /// <summary>Disable / Enable / Delete from the context menu, for the selected cards.</summary>
+    public event EventHandler<FileActionRequest>? ActionRequested;
+
     [ObservableProperty]
     public partial string SearchText { get; set; } = "";
 
@@ -63,7 +66,8 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     public partial bool HasItems { get; private set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RevealInExplorerCommand), nameof(CopyPathsCommand), nameof(ClearSelectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RevealInExplorerCommand), nameof(CopyPathsCommand), nameof(ClearSelectionCommand),
+        nameof(DisableCommand), nameof(EnableCommand), nameof(TrashCommand))]
     public partial IReadOnlyList<LibraryItem> SelectedItems { get; private set; } = [];
 
     public string Title => Scope.Title;
@@ -282,6 +286,19 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
 
     [RelayCommand(CanExecute = nameof(HasSingleSelection))]
     private void RevealInExplorer() => shell.RevealInExplorer(SelectedItems[0].FullPath);
+
+    [RelayCommand(CanExecute = nameof(AnyEnabledSelected))]
+    private void Disable() => ActionRequested?.Invoke(this, new FileActionRequest(FileAction.Disable, SelectedItems));
+
+    [RelayCommand(CanExecute = nameof(AnyDisabledSelected))]
+    private void Enable() => ActionRequested?.Invoke(this, new FileActionRequest(FileAction.Enable, SelectedItems));
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void Trash() => ActionRequested?.Invoke(this, new FileActionRequest(FileAction.Trash, SelectedItems));
+
+    private bool AnyEnabledSelected() => SelectedItems.Any(i => !i.IsDisabled);
+
+    private bool AnyDisabledSelected() => SelectedItems.Any(i => i.IsDisabled);
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private Task CopyPaths() => shell.CopyTextAsync(string.Join(Environment.NewLine, SelectedItems.Select(i => i.FullPath)));

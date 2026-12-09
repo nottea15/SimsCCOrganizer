@@ -19,7 +19,7 @@ public sealed record IndexResult(
 /// <summary>
 /// Scans a Mods folder into the index, re-inspecting only what changed since the last scan:
 /// enumerate → skip files whose (size, last-write time) match the index → inspect the rest → save in
-/// batches → soft-remove files that disappeared. Read-only towards the Mods folder.
+/// batches → soft-remove files that disappeared. Covers Mods and Mods_Disabled; read-only towards both.
 /// </summary>
 public sealed partial class LibraryIndexer(LibraryRepository libraries, FileRepository files, ILogger<LibraryIndexer>? logger = null)
 {
@@ -53,8 +53,8 @@ public sealed partial class LibraryIndexer(LibraryRepository libraries, FileRepo
 
         var scanOptions = options with
         {
-            ShouldInspect = (file, relativePath) =>
-                !known.TryGetValue(IdentityKey.Of(relativePath), out var previous) || HasChanged(previous, file, options.ComputeHashes),
+            ShouldInspect = (file, where) =>
+                !known.TryGetValue(FileKey.Of(where), out var previous) || HasChanged(previous, file, options.ComputeHashes),
         };
 
         var scan = await ModScanner.ScanAsync(paths, scanOptions, progress, ct).ConfigureAwait(false);

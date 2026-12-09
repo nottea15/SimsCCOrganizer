@@ -230,6 +230,8 @@
     <Style Selector="Border.badge.dup"><Setter Property="Background" Value="{StaticResource ConflictBrush}" /></Style>
     <Style Selector="Border.badge.problem"><Setter Property="Background" Value="{StaticResource DangerBrush}" /></Style>
     <Style Selector="Border.badge.script"><Setter Property="Background" Value="{StaticResource ScriptBrush}" /></Style>
+    <!-- Border.badge.disabled keeps the default grey (the mockup's .b-dis). -->
+    <Style Selector="Panel.thumbContent.dimmed"><Setter Property="Opacity" Value="0.5" /></Style>
     <Style Selector="Border.check">
         <Setter Property="Width" Value="20" />
         <Setter Property="Height" Value="20" />

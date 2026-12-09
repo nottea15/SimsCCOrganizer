@@ -144,7 +144,15 @@
             <!-- ===== Status bar ===== -->
             <Border Classes="statusBar" DockPanel.Dock="Bottom">
                 <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding SelectionText}" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="16">
+                    <TextBlock Text="{Binding SelectionText}" />
+                    <TextBlock Classes="working" Text="{Binding WorkingText}" IsVisible="{Binding IsWorking}" />
+                    <!-- The mockup's "● Undo available: “Disabled 3 items”": the newest batch, one click to undo. -->
+                    <Button Classes="undoLink" Command="{Binding UndoLastCommand}" IsVisible="{Binding HasUndo}"
+                            ToolTip.Tip="Put the files back where they were. History lists every change.">
+                        <TextBlock Text="{Binding UndoText, StringFormat='● {0}'}" />
+                    </Button>
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding HasLibrary}">
                     <TextBlock Text="{Binding FilesText}" FontWeight="SemiBold" />
                     <TextBlock Classes="separator" Text="·" />
@@ -168,10 +176,41 @@
                 </Border>
 
                 <DockPanel Grid.Column="1">
+                    <!-- A batch that needs a decision (interrupted, failed, or a roll back that didn't finish). -->
+                    <Border Classes="banner warn" DockPanel.Dock="Top" Margin="20,16,20,0" IsVisible="{Binding HasAttention}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="primary sm" Content="{Binding AttentionResumeText}" Command="{Binding ResumeAttentionCommand}"
+                                        IsVisible="{Binding AttentionCanResume}" />
+                                <Button Classes="secondary sm" Content="{Binding AttentionRollBackText}" Command="{Binding RollBackAttentionCommand}" />
+                                <Button Classes="ghost sm" Content="Keep as it is" Command="{Binding AbandonAttentionCommand}" IsVisible="{Binding AttentionCanAbandon}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding AttentionText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
                     <Border Classes="banner danger" DockPanel.Dock="Top" Margin="20,16,20,0" IsVisible="{Binding HasProblem}">
                         <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" />
                     </Border>
-                    <views:LibraryView DataContext="{Binding Library}" />
+                    <!-- After mods changed: the game's own thumbnail cache would show stale pictures. -->
+                    <Border Classes="banner" DockPanel.Dock="Top" Margin="20,16,20,0" IsVisible="{Binding OfferThumbnailCacheClear}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="primary sm" Content="Clear cache" Command="{Binding ClearThumbnailCacheCommand}" />
+                                <Button Classes="ghost sm" Content="Not now" Command="{Binding DismissThumbnailCacheOfferCommand}" />
+                            </StackPanel>
+                            <TextBlock TextWrapping="Wrap" VerticalAlignment="Center"
+                                       Text="Your mods changed. Clear the game's thumbnail cache so it shows the right pictures? The game rebuilds it on its next start." />
+                        </DockPanel>
+                    </Border>
+                    <Panel>
+                        <!-- Visibility is set on wrappers: a binding on the view itself would read the view's own DataContext. -->
+                        <Panel IsVisible="{Binding !ShowHistory}">
+                            <views:LibraryView DataContext="{Binding Library}" />
+                        </Panel>
+                        <Panel IsVisible="{Binding ShowHistory}">
+                            <views:HistoryView DataContext="{Binding History}" />
+                        </Panel>
+                    </Panel>
                 </DockPanel>
 
                 <Border Classes="details" Grid.Column="2">

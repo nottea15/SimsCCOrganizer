@@ -6,6 +6,9 @@ namespace SimsModManager.Core.Tests.Data;
 
 public sealed class DatabaseTests
 {
+    /// <summary>A version after every real migration, for the test-only ones below.</summary>
+    private static readonly int NextVersion = Migrations.LoadEmbedded()[^1].Version + 1;
+
     [Fact]
     public async Task Initialize_CreatesSchema_AndIsIdempotent()
     {
@@ -72,7 +75,7 @@ public sealed class DatabaseTests
             """), default);
 
         // The standard SQLite "12-step" table rebuild: create new, copy, drop old, rename.
-        Migration[] rebuild = [.. Migrations.LoadEmbedded(), new(2, "RebuildFiles", """
+        Migration[] rebuild = [.. Migrations.LoadEmbedded(), new(NextVersion, "RebuildFiles", """
             CREATE TABLE new_files (id INTEGER PRIMARY KEY, library_id INTEGER NOT NULL, relative_path TEXT NOT NULL) STRICT;
             INSERT INTO new_files SELECT id, library_id, relative_path FROM files;
             DROP TABLE files;
@@ -92,11 +95,11 @@ public sealed class DatabaseTests
         using var temp = new TempDirectory();
         using var db = new Database(temp.Combine("index.db"));
         await db.InitializeAsync();
-        Migration[] broken = [.. Migrations.LoadEmbedded(), new(2, "Orphan", "INSERT INTO tags (file_id, tag, tag_key) VALUES (999, 'x', 'X');")];
+        Migration[] broken = [.. Migrations.LoadEmbedded(), new(NextVersion, "Orphan", "INSERT INTO tags (file_id, tag, tag_key) VALUES (999, 'x', 'X');")];
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.RunAsync(c => Migrations.ApplyAsync(c, broken, default), default));
 
-        Assert.Equal(1, await db.RunAsync(c => Migrations.CurrentVersionAsync(c, default), default));
+        Assert.Equal(NextVersion - 1, await db.RunAsync(c => Migrations.CurrentVersionAsync(c, default), default));
         Assert.Empty(await db.RunAsync(c => QueryStringsAsync(c, "SELECT tag FROM tags"), default));
     }
 

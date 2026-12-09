@@ -7,6 +7,15 @@ namespace SimsModManager.Core.Game;
 public sealed record GamePaths(string Root)
 {
     public string Mods => Path.Combine(Root, "Mods");
+
+    /// <summary>
+    /// Where disabled files go: the same relative path as under Mods, mirrored. The game only loads Mods, so a
+    /// file here is invisible to it but one move away from being enabled again.
+    /// </summary>
+    public string ModsDisabled => Path.Combine(Root, DisabledFolderName);
+
+    public const string DisabledFolderName = "Mods_Disabled";
+
     public string Tray => Path.Combine(Root, "Tray");
     public string ResourceCfg => Path.Combine(Mods, "Resource.cfg");
     public string GameVersionFile => Path.Combine(Root, "GameVersion.txt");
@@ -17,6 +26,36 @@ public sealed record GamePaths(string Root)
     /// that has never run. Either way there's nothing to scan.
     /// </summary>
     public bool HasModsFolder() => Directory.Exists(Mods);
+
+    /// <summary>The folder an indexed file's relative path is relative to: Mods, or Mods_Disabled.</summary>
+    public string FolderFor(bool disabled) => disabled ? ModsDisabled : Mods;
+
+    /// <summary>The same file's path relative to <see cref="Root"/> ("Mods\CC\a.package"), as the journal stores it.</summary>
+    public static string RootRelative(string relativePath, bool disabled) =>
+        Path.Combine(disabled ? DisabledFolderName : "Mods", relativePath);
+
+    /// <summary>
+    /// The reverse of <see cref="RootRelative"/>: splits "Mods_Disabled\CC\a.package" into ("CC\a.package", true).
+    /// False for anything outside the two indexed folders (Tray, localthumbcache.package, the folders themselves).
+    /// </summary>
+    public static bool TrySplitIndexed(string rootRelative, out string relativePath, out bool disabled)
+    {
+        foreach (var (folder, isDisabled) in new[] { ("Mods", false), (DisabledFolderName, true) })
+        {
+            if (rootRelative.Length > folder.Length + 1
+                && rootRelative.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+                && rootRelative[folder.Length] is '\\' or '/')
+            {
+                relativePath = rootRelative[(folder.Length + 1)..];
+                disabled = isDisabled;
+                return true;
+            }
+        }
+
+        relativePath = "";
+        disabled = false;
+        return false;
+    }
 
     /// <summary>
     /// The default location: Documents\Electronic Arts\The Sims 4. Uses the shell's Documents folder, so a

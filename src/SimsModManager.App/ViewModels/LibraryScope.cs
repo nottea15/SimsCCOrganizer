@@ -12,6 +12,10 @@ public enum ScopeKind
     UnknownCreator,
     Problems,
     Duplicates,
+    Disabled,
+
+    /// <summary>Not a filter: the History page, which replaces the library grid.</summary>
+    History,
 }
 
 /// <summary>
@@ -25,6 +29,8 @@ public sealed record LibraryScope(ScopeKind Kind, string Title, Category? Catego
     public static LibraryScope UnknownCreator { get; } = new(ScopeKind.UnknownCreator, "Unknown creator");
     public static LibraryScope Problems { get; } = new(ScopeKind.Problems, "Problems");
     public static LibraryScope Duplicates { get; } = new(ScopeKind.Duplicates, "Duplicates");
+    public static LibraryScope Disabled { get; } = new(ScopeKind.Disabled, "Disabled");
+    public static LibraryScope History { get; } = new(ScopeKind.History, "History");
 
     public static LibraryScope ForCategory(Category category) =>
         new(ScopeKind.Category, Labels.CategoryName(category), category);
@@ -46,6 +52,8 @@ public sealed record LibraryScope(ScopeKind Kind, string Title, Category? Catego
         ScopeKind.UnknownCreator => item.Creator is null,
         ScopeKind.Problems => item.HasProblem,
         ScopeKind.Duplicates => item.IsDuplicate,
+        ScopeKind.Disabled => item.IsDisabled,
+        ScopeKind.History => false,
         _ => true,
     };
 }

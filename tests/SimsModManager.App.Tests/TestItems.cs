@@ -2,6 +2,7 @@ using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Classification;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Files;
+using SimsModManager.Core.Game;
 using SimsModManager.Core.Scanning;
 
 namespace SimsModManager.App.Tests;
@@ -25,15 +26,16 @@ internal static class TestItems
         FileProblems problems = FileProblems.None,
         bool duplicate = false,
         string mods = Mods,
-        string? contentHash = null)
+        string? contentHash = null,
+        bool disabled = false)
     {
         var kind = relativePath.EndsWith(".ts4script", StringComparison.OrdinalIgnoreCase) ? FileKind.Script : FileKind.Package;
         CasSubcategory? sub = category == Category.CreateASim ? subcategory ?? CasSubcategory.Hair : null;
         var file = new IndexedFile(
             Interlocked.Increment(ref _nextId), relativePath, size, modified ?? FirstScan, kind, relativePath.Count(c => c == '\\'),
             contentHash, new FileClassification(category, sub, ClassificationHints.None), problems, Error: null, CreatorId: null,
-            firstSeen ?? FirstScan);
-        return new LibraryItem(file, mods, duplicate);
+            firstSeen ?? FirstScan, disabled);
+        return new LibraryItem(file, GamePaths.FromUserSelection(mods), duplicate);
     }
 
     /// <summary>

@@ -6,6 +6,7 @@ using SimsModManager.App.Services;
 using SimsModManager.Core;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Operations;
 using SimsModManager.Core.Scanning;
 
 namespace SimsModManager.App.ViewModels;
@@ -13,18 +14,22 @@ namespace SimsModManager.App.ViewModels;
 /// <summary>
 /// The shell: top bar, status bar, and the overlay (first run, scan progress) on top of the three panes.
 /// On start it opens the most recently scanned library, or shows the first-run screen if there is none.
+/// File operations (disable, enable, delete, undo, History) are in MainWindowViewModel.Operations.cs.
 /// </summary>
 public sealed partial class MainWindowViewModel(
     Database database,
     LibraryRepository libraries,
     FileRepository files,
     LibraryIndexer indexer,
+    OperationJournal journal,
+    OperationRepository operations,
     GameProcessWatcher game,
     IDialogService dialogs,
     Func<GamePaths?> findDefaultGameFolder,
     SidebarViewModel sidebar,
     LibraryViewModel library,
     DetailsViewModel details,
+    HistoryViewModel history,
     TimeProvider time,
     ILogger<MainWindowViewModel> logger) : ViewModelBase, IDisposable
 {
@@ -42,6 +47,7 @@ public sealed partial class MainWindowViewModel(
     public SidebarViewModel Sidebar { get; } = sidebar;
     public LibraryViewModel Library { get; } = library;
     public DetailsViewModel Details { get; } = details;
+    public HistoryViewModel History { get; } = history;
 
     /// <summary>"3 selected" in the status bar; empty when nothing is.</summary>
     [ObservableProperty]
@@ -112,8 +118,11 @@ public sealed partial class MainWindowViewModel(
     {
         // The panes talk through the shell: the sidebar picks what the library shows, the library's selection
         // fills the details pane.
-        Sidebar.ScopeSelected += (_, scope) => Library.ShowScope(scope);
+        Sidebar.ScopeSelected += (_, scope) => OnScopeSelected(scope);
         Library.SelectionChanged += (_, _) => OnSelectionChanged();
+        Library.ActionRequested += (_, request) => RequestFileAction(request);
+        Details.ActionRequested += (_, request) => RequestFileAction(request);
+        History.ActionRequested += (_, request) => RequestHistoryAction(request);
 
         _gameWatch = WatchGameAsync(_lifetime.Token);
         try
@@ -142,6 +151,15 @@ public sealed partial class MainWindowViewModel(
         }
     }
 
+    private void OnScopeSelected(LibraryScope scope)
+    {
+        ShowHistory = scope.Kind == ScopeKind.History;
+        if (!ShowHistory)
+        {
+            Library.ShowScope(scope);
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanRescan))]
     private async Task RescanAsync()
     {
@@ -151,7 +169,7 @@ public sealed partial class MainWindowViewModel(
         }
     }
 
-    private bool CanRescan() => CurrentLibrary is not null && Overlay is null;
+    private bool CanRescan() => CurrentLibrary is not null && Overlay is null && !IsWorking;
 
     private void ShowFirstRun(string? folder, string? notice, string? error) =>
         Overlay = new FirstRunViewModel(dialogs, ScanAsync)
@@ -213,11 +231,11 @@ public sealed partial class MainWindowViewModel(
         var listed = await files.ListAsync(library.Id, _lifetime.Token);
         var duplicates = await files.GetDuplicatesAsync(library.Id, _lifetime.Token);
         var duplicateIds = duplicates.SelectMany(g => g.Files).Select(f => f.Id).ToHashSet();
-        var mods = new GamePaths(library.RootPath).Mods;
+        var paths = new GamePaths(library.RootPath);
 
         // Creator guesses and readable names for every file: a few milliseconds per thousand, but off the UI thread.
         var items = await Task.Run(
-            () => (IReadOnlyList<LibraryItem>)[.. listed.Select(f => new LibraryItem(f, mods, duplicateIds.Contains(f.Id)))],
+            () => (IReadOnlyList<LibraryItem>)[.. listed.Select(f => new LibraryItem(f, paths, duplicateIds.Contains(f.Id)))],
             _lifetime.Token);
 
         CurrentLibrary = library;
@@ -229,6 +247,7 @@ public sealed partial class MainWindowViewModel(
             ? "Last scan " + Formatting.When(scanned, time.GetUtcNow(), time.LocalTimeZone, CultureInfo.CurrentCulture)
             : "";
         Overlay = null;
+        await RefreshJournalAsync(library);
     }
 
     private void OnSelectionChanged()

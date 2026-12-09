@@ -4,6 +4,7 @@ using SimsModManager.App.Services;
 using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Operations;
 using SimsModManager.Core.Scanning;
 using SimsModManager.TestKit;
 
@@ -17,14 +18,21 @@ internal sealed class ShellHarness : IDisposable
 {
     private readonly TempDirectory _temp = new();
     private readonly List<MainWindowViewModel> _created = [];
+    private readonly List<OperationJournal> _journals = [];
 
     public ShellHarness(string? databasePath = null)
     {
         Database = new Database(databasePath ?? _temp.Combine("index.db"));
         Libraries = new LibraryRepository(Database);
         Files = new FileRepository(Database);
+        Operations = new OperationRepository(Database);
         Game = new GamePaths(_temp.Combine("The Sims 4"));
     }
+
+    public OperationRepository Operations { get; }
+
+    /// <summary>The app's trash, inside the temp folder.</summary>
+    public string TrashRoot => _temp.Combine("trash");
 
     public Database Database { get; }
     public LibraryRepository Libraries { get; }
@@ -64,17 +72,23 @@ internal sealed class ShellHarness : IDisposable
     {
         var library = new LibraryViewModel(Thumbnails, SystemShell, TimeProvider.System) { SearchDelay = TimeSpan.FromMilliseconds(1) };
         var details = new DetailsViewModel(Files, Thumbnails, SystemShell, TimeProvider.System, NullLogger<DetailsViewModel>.Instance);
+        var watcher = new GameProcessWatcher(() => GameCheck());
+        var journal = new OperationJournal(Operations, watcher, new JournalOptions(TrashRoot), TimeProvider.System);
+        _journals.Add(journal);
         var shell = new MainWindowViewModel(
             Database,
             Libraries,
             Files,
             new LibraryIndexer(Libraries, Files),
-            new GameProcessWatcher(() => GameCheck()),
+            journal,
+            Operations,
+            watcher,
             Dialogs,
             () => DefaultGameFolder,
             new SidebarViewModel(),
             library,
             details,
+            new HistoryViewModel(TimeProvider.System),
             TimeProvider.System,
             NullLogger<MainWindowViewModel>.Instance)
         {
@@ -89,6 +103,11 @@ internal sealed class ShellHarness : IDisposable
         foreach (var shell in _created)
         {
             shell.Dispose();
+        }
+
+        foreach (var journal in _journals)
+        {
+            journal.Dispose();
         }
 
         Database.Dispose();

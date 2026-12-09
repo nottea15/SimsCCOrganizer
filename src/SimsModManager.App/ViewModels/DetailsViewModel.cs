@@ -37,7 +37,7 @@ public sealed partial class DetailsViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSingle), nameof(IsNone))]
-    [NotifyCanExecuteChangedFor(nameof(RevealInExplorerCommand), nameof(CopyPathCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RevealInExplorerCommand), nameof(CopyPathCommand), nameof(ToggleDisabledCommand))]
     public partial LibraryItem? Item { get; private set; }
 
     [ObservableProperty]
@@ -91,8 +91,15 @@ public sealed partial class DetailsViewModel(
     public IReadOnlyList<string> Problems => Item is null ? [] : Labels.ProblemTexts(Item.File.Problems);
     public bool HasProblems => Problems.Count > 0;
     public bool IsDuplicate => Item?.IsDuplicate == true;
+    public bool IsDisabled => Item?.IsDisabled == true;
 
-    public string PathText => Item is null ? "" : @"Mods\" + Item.File.RelativePath;
+    /// <summary>The action button: "Disable" for a file the game loads, "Enable" for one in Mods_Disabled.</summary>
+    public string ToggleDisabledText => IsDisabled ? "Enable" : "Disable";
+
+    /// <summary>Disable / Enable from the action bar.</summary>
+    public event EventHandler<FileActionRequest>? ActionRequested;
+
+    public string PathText => Item?.RootRelativePath ?? "";
     public string SizeText => Item is null ? "" : Formatting.FileSize(Item.File.SizeBytes, CultureInfo.CurrentCulture);
     public string ModifiedText => Item is null ? "" : When(Item.File.LastWriteUtc);
     public string AddedText => Item is null ? "" : When(Item.File.FirstSeenUtc);
@@ -143,6 +150,15 @@ public sealed partial class DetailsViewModel(
         if (Item is { } item)
         {
             shell.RevealInExplorer(item.FullPath);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsSingle))]
+    private void ToggleDisabled()
+    {
+        if (Item is { } item)
+        {
+            ActionRequested?.Invoke(this, new FileActionRequest(item.IsDisabled ? FileAction.Enable : FileAction.Disable, [item]));
         }
     }
 

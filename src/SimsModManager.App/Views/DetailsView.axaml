@@ -21,6 +21,8 @@
         <!-- One selected -->
         <DockPanel IsVisible="{Binding IsSingle}">
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="16,12">
+                <Button Classes="secondary sm" Content="{Binding ToggleDisabledText}" Command="{Binding ToggleDisabledCommand}"
+                        ToolTip.Tip="Disabled files move to Mods_Disabled, where the game doesn't load them." />
                 <Button Classes="secondary sm" Content="Show in Explorer" Command="{Binding RevealInExplorerCommand}" />
                 <Button Classes="secondary sm" Content="Copy path" Command="{Binding CopyPathCommand}" />
             </StackPanel>
@@ -53,6 +55,9 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </Border>
+                    <Border Classes="banner" IsVisible="{Binding IsDisabled}">
+                        <TextBlock TextWrapping="Wrap" Text="Disabled: this file is in Mods_Disabled, so the game doesn't load it. Enable puts it back." />
                     </Border>
                     <Border Classes="banner" IsVisible="{Binding IsDuplicate}">
                         <TextBlock TextWrapping="Wrap" Text="An identical copy of this file is somewhere else in Mods. Pick Duplicates in the sidebar to see them." />

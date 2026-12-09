@@ -7,7 +7,8 @@ namespace SimsModManager.Core.Data;
 
 /// <summary>
 /// A file as stored in the index (the DB counterpart of <see cref="ModFile"/>, without the resource list).
-/// <c>FirstSeenUtc</c> is when a scan first found it: the "date added" the library sorts by.
+/// <c>FirstSeenUtc</c> is when a scan first found it: the "date added" the library sorts by. A <c>Disabled</c>
+/// file is in Mods_Disabled, and <c>RelativePath</c> is relative to that folder.
 /// </summary>
 public sealed record IndexedFile(
     long Id,
@@ -21,7 +22,8 @@ public sealed record IndexedFile(
     FileProblems Problems,
     string? Error,
     long? CreatorId,
-    DateTime FirstSeenUtc);
+    DateTime FirstSeenUtc,
+    bool Disabled = false);
 
 /// <summary>How many resources of one type a package holds (the details panel's "package contents").</summary>
 public sealed record ResourceTypeCount(uint Type, int Count);
@@ -40,3 +42,9 @@ public sealed record LibraryInfo(long Id, string RootPath, int MaxPackageDepth, 
 
 /// <summary>What the incremental scan needs to decide whether a file changed since it was last inspected.</summary>
 internal sealed record KnownFile(long SizeBytes, DateTime LastWriteUtc, string? ContentHash, FileProblems Problems);
+
+/// <summary>Identity of a file row: which folder (Mods or Mods_Disabled) and the <see cref="IdentityKey"/> of its path.</summary>
+internal readonly record struct FileKey(bool Disabled, string PathKey)
+{
+    public static FileKey Of(ModPath path) => new(path.Disabled, IdentityKey.Of(path.RelativePath));
+}

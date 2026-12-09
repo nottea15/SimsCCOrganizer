@@ -28,8 +28,9 @@ public sealed partial class CardViewModel(LibraryItem item, LibraryViewModel own
     public string SizeText => Formatting.FileSize(Item.File.SizeBytes, CultureInfo.CurrentCulture);
     public bool IsDuplicate => Item.IsDuplicate;
     public bool HasProblem => Item.HasProblem;
+    public bool IsDisabled => Item.IsDisabled;
     public bool IsScript => Item.File.Classification.Category == Category.ScriptMod;
-    public string ToolTip => Item.File.RelativePath;
+    public string ToolTip => Item.RootRelativePath;
 
     [ObservableProperty]
     public partial bool IsSelected { get; internal set; }

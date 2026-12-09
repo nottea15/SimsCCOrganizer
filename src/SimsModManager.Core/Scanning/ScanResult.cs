@@ -23,11 +23,14 @@ public sealed record ScanOptions
     public int ProgressInterval { get; init; } = 25;
 
     /// <summary>
-    /// Optional filter for incremental scans: called with each file and its path relative to Mods; return false
-    /// to skip inspecting it (it's listed in <see cref="ScanResult.SkippedPaths"/> instead). Called concurrently.
+    /// Optional filter for incremental scans: called with each file and where it is; return false to skip
+    /// inspecting it (it's listed in <see cref="ScanResult.SkippedPaths"/> instead). Called concurrently.
     /// </summary>
-    public Func<FileInfo, string, bool>? ShouldInspect { get; init; }
+    public Func<FileInfo, ModPath, bool>? ShouldInspect { get; init; }
 }
+
+/// <summary>Where a scanned file is: its path relative to Mods, or to Mods_Disabled when <paramref name="Disabled"/>.</summary>
+public readonly record struct ModPath(string RelativePath, bool Disabled);
 
 /// <summary>
 /// The outcome of a scan. <see cref="Duplicates"/> and <see cref="Conflicts"/> only consider inspected
@@ -40,4 +43,4 @@ public sealed record ScanResult(
     IReadOnlyList<DuplicateGroup> Duplicates,
     IReadOnlyList<TgiConflict> Conflicts,
     TimeSpan Elapsed,
-    IReadOnlyList<string> SkippedPaths);
+    IReadOnlyList<ModPath> SkippedPaths);
