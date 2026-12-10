@@ -13,6 +13,7 @@ Plan (OperationPlanner / OrganizePlanner) → Validate (PlanValidator) → Previ
 → OperationJournal.RunAsync: game not running → Preflight → persist batch + steps as Running → execute (record each) → batch Done
 ```
 - `File.Move`, `File.Delete`, `Directory.Delete` and `File.WriteAll*` on user paths appear **only** in `Core/Operations/StepExecutor`. A grep for them elsewhere in Core is a review failure.
+  - The one owner-approved exception (CLAUDE.md rule 3): `Core/Backups/ModsBackup` renames and deletes its own `Mods backup ….zip.partial`, only directly inside the app's backups folder (checked by `OwnFile`), never in the game folder. Any other hit is still a failure.
 - There are no "quick" moves outside the journal, not even for a single file.
 
 ## Steps

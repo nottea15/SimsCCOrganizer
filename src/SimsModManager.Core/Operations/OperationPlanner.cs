@@ -41,7 +41,7 @@ public static class OperationPlanner
     public static OperationPlan Undo(GamePaths paths, OperationRecord record, IReadOnlyList<JournalStep> steps)
     {
         var inverses = steps.Where(s => s.Status == StepStatus.Done).OrderByDescending(s => s.Seq).Select(s => s.Inverse()).ToList();
-        var folders = new Folders(paths);
+        var folders = FolderSteps.OnDisk(paths);
         foreach (var step in inverses.Where(s => s.Action == StepAction.Move && s.Target is not null && !Path.IsPathRooted(s.Target)))
         {
             folders.Ensure(Path.GetDirectoryName(step.Target));
@@ -55,7 +55,7 @@ public static class OperationPlanner
     private static OperationPlan Mirror(GamePaths paths, IReadOnlyList<IndexedFile> files, OperationKind kind, string verb)
     {
         var toDisabled = kind == OperationKind.Disable;
-        var folders = new Folders(paths);
+        var folders = FolderSteps.OnDisk(paths);
         var moves = new List<PlannedStep>();
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -114,24 +114,4 @@ public static class OperationPlanner
         1 => $"{verb} {Path.GetFileName(files[0].RelativePath)}{suffix}",
         _ => $"{verb} {files.Count:N0} items{suffix}",
     };
-
-    /// <summary>CreateDirectory steps for folders that don't exist yet, parents before children, each once.</summary>
-    private sealed class Folders(GamePaths paths)
-    {
-        private readonly HashSet<string> _planned = new(StringComparer.OrdinalIgnoreCase);
-
-        public List<PlannedStep> Steps { get; } = [];
-
-        public void Ensure(string? folder)
-        {
-            if (string.IsNullOrEmpty(folder) || _planned.Contains(folder) || Directory.Exists(Path.Combine(paths.Root, folder)))
-            {
-                return;
-            }
-
-            Ensure(Path.GetDirectoryName(folder));
-            _planned.Add(folder);
-            Steps.Add(new PlannedStep(StepAction.CreateDirectory, folder));
-        }
-    }
 }

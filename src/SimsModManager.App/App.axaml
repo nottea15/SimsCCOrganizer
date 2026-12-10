@@ -29,5 +29,6 @@
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Library.axaml" />
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Details.axaml" />
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/History.axaml" />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Organize.axaml" />
     </Application.Styles>
 </Application>

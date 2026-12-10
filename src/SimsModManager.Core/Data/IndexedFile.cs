@@ -8,7 +8,8 @@ namespace SimsModManager.Core.Data;
 /// <summary>
 /// A file as stored in the index (the DB counterpart of <see cref="ModFile"/>, without the resource list).
 /// <c>FirstSeenUtc</c> is when a scan first found it: the "date added" the library sorts by. A <c>Disabled</c>
-/// file is in Mods_Disabled, and <c>RelativePath</c> is relative to that folder.
+/// file is in Mods_Disabled, and <c>RelativePath</c> is relative to that folder. <c>Zone</c> is where it was
+/// downloaded or extracted from (creator detection reads it).
 /// </summary>
 public sealed record IndexedFile(
     long Id,
@@ -23,7 +24,8 @@ public sealed record IndexedFile(
     string? Error,
     long? CreatorId,
     DateTime FirstSeenUtc,
-    bool Disabled = false);
+    bool Disabled = false,
+    ZoneInfo? Zone = null);
 
 /// <summary>How many resources of one type a package holds (the details panel's "package contents").</summary>
 public sealed record ResourceTypeCount(uint Type, int Count);

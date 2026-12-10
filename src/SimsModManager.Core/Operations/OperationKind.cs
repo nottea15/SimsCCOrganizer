@@ -15,6 +15,9 @@ public enum OperationKind
     /// <summary>The game's localthumbcache.package moved into the app's trash, so the game rebuilds it.</summary>
     ClearThumbnailCache,
 
+    /// <summary>Files moved into folders by a template (the Organize wizard), tray files into Tray.</summary>
+    Organize,
+
     /// <summary>The inverse of an earlier batch (<see cref="OperationRecord.UndoOf"/>).</summary>
     Undo,
 }

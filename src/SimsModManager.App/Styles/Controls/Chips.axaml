@@ -78,6 +78,22 @@
     <Style Selector="Border.tag.default TextBlock"><Setter Property="Foreground" Value="{StaticResource DefaultBrush}" /></Style>
     <Style Selector="Border.tag.danger"><Setter Property="Background" Value="{StaticResource Danger50Brush}" /></Style>
     <Style Selector="Border.tag.danger TextBlock"><Setter Property="Foreground" Value="{StaticResource Danger700Brush}" /></Style>
+    <!-- Confidence pill (mockup .conf / .conf.mid): green when sure, amber below 85%. -->
+    <Style Selector="Border.conf">
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Padding" Value="7,0" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Background" Value="{StaticResource Primary50Brush}" />
+    </Style>
+    <Style Selector="Border.conf TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{StaticResource Primary600Brush}" />
+    </Style>
+    <Style Selector="Border.conf.mid"><Setter Property="Background" Value="{StaticResource Tuning50Brush}" /></Style>
+    <Style Selector="Border.conf.mid TextBlock"><Setter Property="Foreground" Value="{StaticResource Tuning700Brush}" /></Style>
+
     <Style Selector="Border.tag.green"><Setter Property="Background" Value="{StaticResource Primary50Brush}" /></Style>
     <Style Selector="Border.tag.green TextBlock"><Setter Property="Foreground" Value="{StaticResource Primary600Brush}" /></Style>
 

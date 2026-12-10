@@ -16,7 +16,7 @@ public sealed partial class MainWindowViewModel
 {
     /// <summary>A batch is running: other file actions and the rescan wait.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RescanCommand), nameof(UndoLastCommand), nameof(ClearThumbnailCacheCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RescanCommand), nameof(OrganizeCommand), nameof(UndoLastCommand), nameof(ClearThumbnailCacheCommand))]
     public partial bool IsWorking { get; private set; }
 
     /// <summary>"Disabling 3 items… 2 / 5" in the status bar while a batch runs.</summary>

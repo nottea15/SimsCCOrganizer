@@ -1,10 +1,11 @@
 using SimsModManager.Core.Creators;
+using SimsModManager.Core.Files;
 using SimsModManager.Core.Packages;
 
 namespace SimsModManager.ScanCli;
 
 /// <summary>
-/// For each .package under a path: the creator guess, the in-game name and the thumbnail format. Used to check the
+/// For each .package under a path: the detected creator (with confidence and evidence), the in-game name and the thumbnail format. Used to check the
 /// on-demand readers against real CC; reads only, never writes.
 /// </summary>
 internal static class DetailsReport
@@ -23,9 +24,14 @@ internal static class DetailsReport
             return 2;
         }
 
+        // Detected over all the files at once, as the library does: shared names and same-zip groups need them all.
+        var root = File.Exists(path) ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? "" : path;
+        var creators = CreatorDetector.Detect([.. files.Select(f => new CreatorInput(Path.GetRelativePath(root, f), ZoneIdentifierReader.TryRead(f)))]);
+
         int named = 0, withThumbnail = 0;
-        foreach (var file in files)
+        for (var i = 0; i < files.Count; i++)
         {
+            var file = files[i];
             string title, thumbnail;
             try
             {
@@ -43,7 +49,9 @@ internal static class DetailsReport
                 thumbnail = "-";
             }
 
-            var creator = CreatorGuesser.Guess(Path.GetFileName(file))?.Name ?? "?";
+            var creator = creators[i] is { } c
+                ? $"{c.Name} {c.Percent}%{(c.IsConfident ? "" : " (suggestion)")} from {string.Join(", ", c.Evidence.Select(e => $"{e.Signal}: {e.Detail}"))}"
+                : "?";
             await output.WriteLineAsync($"{Path.GetFileName(file)}\n    name: {title}\n    creator: {creator}\n    thumbnail: {thumbnail}");
         }
 

@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SimsModManager.App.Services;
 using SimsModManager.App.ViewModels;
+using SimsModManager.Core.Backups;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
 using SimsModManager.Core.Operations;
@@ -23,7 +24,7 @@ namespace SimsModManager.App;
 public static class AppServices
 {
     public static IServiceCollection AddCcOrganizer(
-        this IServiceCollection services, string databasePath, Func<TopLevel?> mainWindow, string? thumbnailFolder = null, string? trashFolder = null)
+        this IServiceCollection services, string databasePath, Func<TopLevel?> mainWindow, string? thumbnailFolder = null, string? trashFolder = null, string? backupFolder = null)
     {
         // Logging providers (the Serilog file) are added by the caller; tests run without any.
         services.AddLogging();
@@ -36,7 +37,9 @@ public static class AppServices
         services.AddSingleton<LibraryIndexer>();
         services.AddSingleton(_ => new GameProcessWatcher());
         services.AddSingleton<OperationRepository>();
+        services.AddSingleton<CreatorRepository>();
         services.AddSingleton(trashFolder is null ? JournalOptions.Default() : new JournalOptions(trashFolder));
+        services.AddSingleton(backupFolder is null ? BackupOptions.Default() : new BackupOptions(backupFolder));
         services.AddSingleton<OperationJournal>(); // one journal, so its one-batch-at-a-time gate covers the whole app
         services.AddSingleton(sp => new ThumbnailStore(thumbnailFolder ?? ThumbnailStore.DefaultFolder(), sp.GetRequiredService<ILogger<ThumbnailStore>>()));
 

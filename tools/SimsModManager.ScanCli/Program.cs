@@ -6,18 +6,21 @@ using SimsModManager.ScanCli;
 
 // scancli scan <Sims4-or-Mods-folder> [--all] [--db <index.db>]
 // scancli details <file-or-folder>
+// scancli organize <Sims4-or-Mods-folder> [--template "{Category}/{Creator}"]
 // Read-only towards the Mods folder: it scans and prints a report, never changes a game file.
 // With --db, the scan is incremental: results go into that SQLite index and unchanged files are skipped.
 // "details" prints what the library's details panel reads on demand (in-game name, thumbnail) for each package.
+// "organize" is a dry run: it prints what organizing would move, and whether the plan keeps the rules; it moves nothing.
 if (args.Length >= 2 && args[0] == "details")
 {
     return await DetailsReport.PrintAsync(Console.Out, args[1]);
 }
 
-if (args.Length < 2 || args[0] != "scan")
+if (args.Length < 2 || args[0] is not ("scan" or "organize"))
 {
     Console.Error.WriteLine("usage: scancli scan <path to 'The Sims 4' or its Mods folder> [--all] [--db <index.db>]");
     Console.Error.WriteLine("       scancli details <.package file or folder>");
+    Console.Error.WriteLine("       scancli organize <path to 'The Sims 4' or its Mods folder> [--template \"{Category}/{Creator}\"]");
     return 1;
 }
 
@@ -49,6 +52,13 @@ Console.CancelKeyPress += (_, e) =>
 var progress = new ConsoleProgress();
 try
 {
+    if (args[0] == "organize")
+    {
+        var templateIndex = Array.IndexOf(args, "--template");
+        var pattern = templateIndex >= 0 && templateIndex + 1 < args.Length ? args[templateIndex + 1] : null;
+        return await OrganizeReport.PrintAsync(Console.Out, paths, pattern, progress, cts.Token);
+    }
+
     if (dbPath is null)
     {
         var result = await ModScanner.ScanAsync(paths, progress: progress, ct: cts.Token);

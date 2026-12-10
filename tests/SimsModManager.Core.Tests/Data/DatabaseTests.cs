@@ -20,7 +20,7 @@ public sealed class DatabaseTests
 
         var tables = await db.RunAsync(c => QueryStringsAsync(c, "SELECT name FROM sqlite_master WHERE type = 'table'"), default);
         Assert.Superset(
-            new HashSet<string> { "schema_version", "libraries", "files", "resources", "creators", "creator_rules", "tags", "operations", "operation_steps" },
+            new HashSet<string> { "schema_version", "libraries", "files", "resources", "creators", "creator_rules", "tags", "operations", "operation_steps", "ignored_creator_names" },
             tables.ToHashSet());
         Assert.Equal("wal", (await db.RunAsync(c => QueryStringsAsync(c, "PRAGMA journal_mode"), default)).Single());
     }

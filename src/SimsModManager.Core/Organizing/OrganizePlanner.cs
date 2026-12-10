@@ -1,0 +1,284 @@
+using SimsModManager.Core.Classification;
+using SimsModManager.Core.Creators;
+using SimsModManager.Core.Files;
+using SimsModManager.Core.Game;
+using SimsModManager.Core.Operations;
+using SimsModManager.Core.Scanning;
+
+namespace SimsModManager.Core.Organizing;
+
+/// <summary>
+/// Decides where every file goes for a folder template, and builds the journal batch that puts it there. It decides
+/// everything, final names included, and only reads the disk (names taken, folders present). Every plan is checked
+/// by <see cref="PlanValidator"/> before it is returned.
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>Packages go where the template says, no deeper than Resource.cfg allows.</item>
+/// <item>A script the game already loads (at most one folder under Mods) stays where it is: script mods often
+/// keep settings next to their scripts (MCCC's mc_settings.cfg), and moving only the script would lose them. A
+/// script too deep to load goes to "Script Mods – {Creator}", one level under Mods. Either way a package named
+/// like the script, in the same folder, stays with it.</item>
+/// <item>Tray files go to Tray. Archives, readmes, Resource.cfg and files we can't read stay where they are.</item>
+/// <item>A file already in its folder stays, keeping its name, so organizing twice changes nothing.</item>
+/// <item>Names already taken get " (2)", " (3)"… Every file present now counts as taken, even one that moves away
+/// in the same plan: then the steps never depend on each other's order.</item>
+/// </list>
+/// </remarks>
+public static class OrganizePlanner
+{
+    /// <summary>The folder for scripts; with a creator, "Script Mods – PixelPeach".</summary>
+    public const string ScriptFolderName = "Script Mods";
+
+    private const string Mods = "Mods";
+    private const string Tray = "Tray";
+    private const FileProblems CantMove = FileProblems.Corrupt | FileProblems.Unreadable | FileProblems.EmptyFile;
+
+    public static OrganizePlan Plan(GamePaths paths, IReadOnlyList<OrganizeItem> items, OrganizeOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return Plan(items, options, PlanDisk.For(paths));
+    }
+
+    internal static OrganizePlan Plan(IReadOnlyList<OrganizeItem> items, OrganizeOptions options, PlanDisk disk)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(options);
+        var context = new Context(items, options, disk);
+        var order = Enumerable.Range(0, items.Count).OrderBy(i => items[i].RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
+        var pairs = ScriptPairs(items);
+        var paired = pairs.Values.ToHashSet();
+
+        // Scripts first, so the package named like each one goes with it.
+        foreach (var i in order.Where(i => items[i].Kind == FileKind.Script))
+        {
+            PlanScript(context, i, pairs.TryGetValue(i, out var package) ? package : null);
+        }
+
+        foreach (var i in order.Where(i => items[i].Kind != FileKind.Script && !paired.Contains(i)))
+        {
+            PlanFile(context, i);
+        }
+
+        var folders = new FolderSteps(disk.DirectoryExists);
+        foreach (var move in context.Moves)
+        {
+            folders.Ensure(Path.GetDirectoryName(move.To));
+        }
+
+        List<PlannedStep> steps =
+        [
+            .. folders.Steps,
+            .. context.Moves.Select(m => new PlannedStep(StepAction.Move, m.From, m.To)),
+            .. EmptiedFolders(items, context.Moves).Select(f => new PlannedStep(StepAction.DeleteDirectoryIfEmpty, f)),
+        ];
+        var count = context.Moves.Count;
+        var description = $"Organized {(count == 1 ? "1 file" : $"{count:N0} files")} ({options.Template.DisplayName})";
+        var operation = new OperationPlan(OperationKind.Organize, description, steps);
+        return new OrganizePlan(operation, context.Moves, PlanValidator.Validate(items, steps, options.MaxPackageDepth, disk));
+    }
+
+    private static void PlanScript(Context context, int index, int? package)
+    {
+        var script = context.Items[index];
+        if (!CanMove(script) || (package is { } p && !CanMove(context.Items[p])))
+        {
+            return; // a script and its package stay together, so if one can't move, neither does
+        }
+
+        // Only a script the game can't load is moved; its package is in the same folder, so it stays too. With a
+        // Resource.cfg that allows no folders, the script's package couldn't stay one folder down, so it is not left.
+        if (FolderDepth(script) <= Math.Min(ResourceCfg.MaxScriptDepth, context.MaxDepth))
+        {
+            return;
+        }
+
+        var folder = context.MaxDepth >= 1 ? Path.Combine(Mods, ScriptFolder(context, script)) : Mods;
+
+        if (package is not { } pair)
+        {
+            var (target, renamed) = context.FreeName(folder, [Path.GetFileName(script.RelativePath)]);
+            context.Add(script, target[0], MoveReason.ScriptFolder, renamed);
+            return;
+        }
+
+        var partner = context.Items[pair];
+        var (targets, pairRenamed) = context.FreeName(folder, [Path.GetFileName(script.RelativePath), Path.GetFileName(partner.RelativePath)]);
+        context.Add(script, targets[0], MoveReason.ScriptFolder, pairRenamed);
+        context.Add(partner, targets[1], MoveReason.KeptWithScript, pairRenamed);
+    }
+
+    private static void PlanFile(Context context, int index)
+    {
+        var item = context.Items[index];
+        var name = Path.GetFileName(item.RelativePath);
+        if (item.Kind == FileKind.TrayItem && context.Options.MoveTrayFiles)
+        {
+            // Never renamed: a tray file's name links it to the household's other files, and a name clash in Tray
+            // almost always means the same item is there already.
+            var target = Path.Combine(Tray, name);
+            if (!context.IsTaken(target))
+            {
+                context.Take(target);
+                context.Add(item, target, MoveReason.Tray, renamed: false);
+            }
+
+            return;
+        }
+
+        if (item.Kind != FileKind.Package || !CanMove(item))
+        {
+            return;
+        }
+
+        var levels = context.Options.Template.Render(context.ValuesOf(item)).Take(context.MaxDepth);
+        var folder = Path.Combine([Mods, .. levels]);
+        if (!IsIn(item, folder))
+        {
+            var (targets, renamed) = context.FreeName(folder, [name]);
+            context.Add(item, targets[0], MoveReason.Template, renamed);
+        }
+    }
+
+    /// <summary>"Script Mods – PixelPeach", or "Script Mods" without a creator or for a template that ignores creators.</summary>
+    private static string ScriptFolder(Context context, OrganizeItem script) =>
+        context.Options.Template.Tokens.Contains(FolderToken.Creator) && context.CreatorOf(script) is { } creator
+            ? FolderNameSanitizer.Sanitize($"{ScriptFolderName} – {creator}") ?? ScriptFolderName
+            : ScriptFolderName;
+
+    private static bool CanMove(OrganizeItem item) =>
+        (item.Problems & CantMove) == 0 && item.Classification.Category != Category.Corrupt;
+
+    /// <summary>Folders between Mods and the file: 0 for a file right in Mods.</summary>
+    private static int FolderDepth(OrganizeItem item) => item.RelativePath.Count(c => c == Path.DirectorySeparatorChar);
+
+    private static bool IsIn(OrganizeItem item, string folder) =>
+        string.Equals(Path.GetDirectoryName(ModsPath(item.RelativePath)), folder, StringComparison.OrdinalIgnoreCase);
+
+    internal static string ModsPath(string relativePath) => Path.Combine(Mods, relativePath);
+
+    /// <summary>Script index → the index of the package with the same name in the same folder.</summary>
+    internal static Dictionary<int, int> ScriptPairs(IReadOnlyList<OrganizeItem> items)
+    {
+        var packages = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i].Kind == FileKind.Package)
+            {
+                packages.TryAdd(PairKey(items[i].RelativePath), i);
+            }
+        }
+
+        var pairs = new Dictionary<int, int>();
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i].Kind == FileKind.Script && packages.TryGetValue(PairKey(items[i].RelativePath), out var package))
+            {
+                pairs[i] = package;
+            }
+        }
+
+        return pairs;
+    }
+
+    private static string PairKey(string relativePath) =>
+        Path.Combine(Path.GetDirectoryName(relativePath) ?? "", Path.GetFileNameWithoutExtension(relativePath));
+
+    /// <summary>
+    /// Folders the moves leave without any library file: deepest first, so a parent is tried after its children.
+    /// Only tried: the step removes a folder only if it is really empty (a readme the scan skipped keeps it).
+    /// </summary>
+    private static IEnumerable<string> EmptiedFolders(IReadOnlyList<OrganizeItem> items, IReadOnlyList<OrganizeMove> moves)
+    {
+        var moved = moves.ToDictionary(m => m.From, m => m.To, StringComparer.OrdinalIgnoreCase);
+        var occupied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
+        {
+            var path = moved.TryGetValue(ModsPath(item.RelativePath), out var to) ? to : ModsPath(item.RelativePath);
+            var folder = Path.GetDirectoryName(path);
+            while (!string.IsNullOrEmpty(folder) && occupied.Add(folder))
+            {
+                folder = Path.GetDirectoryName(folder);
+            }
+        }
+
+        var emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var move in moves)
+        {
+            for (var folder = Path.GetDirectoryName(move.From); folder is not null && folder.Contains(Path.DirectorySeparatorChar); folder = Path.GetDirectoryName(folder))
+            {
+                if (!occupied.Contains(folder))
+                {
+                    emptied.Add(folder);
+                }
+            }
+        }
+
+        return emptied
+            .OrderByDescending(f => f.Count(c => c == Path.DirectorySeparatorChar))
+            .ThenBy(f => f, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The state of one planning run.</summary>
+    private sealed class Context(IReadOnlyList<OrganizeItem> items, OrganizeOptions options, PlanDisk disk)
+    {
+        private readonly HashSet<string> _taken = new(items.Select(i => ModsPath(i.RelativePath)), StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _spellings = Spellings(items);
+
+        public IReadOnlyList<OrganizeItem> Items { get; } = items;
+
+        public OrganizeOptions Options { get; } = options;
+
+        public int MaxDepth { get; } = Math.Max(0, options.MaxPackageDepth);
+
+        public List<OrganizeMove> Moves { get; } = [];
+
+        public string? CreatorOf(OrganizeItem item) =>
+            item.Creator is { } creator && _spellings.TryGetValue(CreatorNames.KeyOf(creator), out var spelling) ? spelling : null;
+
+        public FolderValues ValuesOf(OrganizeItem item) => new(
+            item.Classification.Category,
+            item.Classification.CasSubcategory,
+            CreatorOf(item) ?? (Options.UnknownCreatorFolder ? FolderNames.UnknownCreator : null));
+
+        public bool IsTaken(string path) => _taken.Contains(path) || disk.FileExists(path) || disk.DirectoryExists(path);
+
+        public void Take(string path) => _taken.Add(path);
+
+        /// <summary>
+        /// Paths in <paramref name="folder"/> for <paramref name="names"/>, all with the same number when any is
+        /// taken ("physics (2).ts4script" and "physics (2).package"), and reserved for this plan.
+        /// </summary>
+        public (string[] Paths, bool Renamed) FreeName(string folder, string[] names)
+        {
+            for (var n = 1; ; n++)
+            {
+                var paths = names.Select(name => Path.Combine(folder, n == 1 ? name : Numbered(name, n))).ToArray();
+                if (!paths.Any(IsTaken))
+                {
+                    foreach (var path in paths)
+                    {
+                        Take(path);
+                    }
+
+                    return (paths, n > 1);
+                }
+            }
+        }
+
+        public void Add(OrganizeItem item, string target, MoveReason reason, bool renamed) =>
+            Moves.Add(new OrganizeMove(item, ModsPath(item.RelativePath), target, reason, renamed));
+
+        private static string Numbered(string name, int n) =>
+            $"{Path.GetFileNameWithoutExtension(name)} ({n}){Path.GetExtension(name)}";
+
+        /// <summary>One spelling per creator (Windows folders ignore case): the most common, then the first in order.</summary>
+        private static Dictionary<string, string> Spellings(IReadOnlyList<OrganizeItem> items) =>
+            items.Select(i => i.Creator?.Trim()).OfType<string>().Where(c => c.Length > 0)
+                .GroupBy(CreatorNames.KeyOf, StringComparer.Ordinal)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.GroupBy(c => c, StringComparer.Ordinal).OrderByDescending(s => s.Count()).ThenBy(s => s.Key, StringComparer.Ordinal).First().Key,
+                    StringComparer.Ordinal);
+    }
+}

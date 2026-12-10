@@ -7,22 +7,33 @@ namespace SimsModManager.App.ViewModels;
 
 /// <summary>
 /// One file as the library shows it: the indexed data plus what's derived for display (a readable name, the
-/// creator guess, the folder). Immutable; built once per load, off the UI thread.
+/// detected creator, the folder). Immutable; built once per load, off the UI thread.
 /// </summary>
 public sealed class LibraryItem
 {
-    public LibraryItem(IndexedFile file, GamePaths paths, bool isDuplicate)
+    /// <summary>
+    /// Items for a whole library. Creator detection needs every file at once (shared names, same-zip groups),
+    /// so this is the way the shell builds them.
+    /// </summary>
+    public static IReadOnlyList<LibraryItem> BuildAll(
+        IReadOnlyList<IndexedFile> files, GamePaths paths, IReadOnlySet<long> duplicateIds, CreatorRuleSet rules)
+    {
+        var creators = CreatorDetector.Detect([.. files.Select(f => new CreatorInput(f.RelativePath, f.Zone))], rules);
+        return [.. files.Select((f, i) => new LibraryItem(f, paths, duplicateIds.Contains(f.Id), creators[i]))];
+    }
+
+    public LibraryItem(IndexedFile file, GamePaths paths, bool isDuplicate, CreatorMatch? detected)
     {
         File = file;
         FullPath = Path.Combine(paths.FolderFor(file.Disabled), file.RelativePath);
         RootRelativePath = GamePaths.RootRelative(file.RelativePath, file.Disabled);
         IsDuplicate = isDuplicate;
-        Creator = CreatorGuesser.Guess(file.RelativePath);
+        Detected = detected;
 
         var separator = file.RelativePath.LastIndexOfAny(['\\', '/']);
         FileName = file.RelativePath[(separator + 1)..];
         Folder = separator < 0 ? "" : file.RelativePath[..separator];
-        DisplayName = ReadableName(FileName, Creator);
+        DisplayName = ReadableName(FileName, detected);
         Style = CategoryStyle.For(file.Classification.Category, file.Problems);
 
         // Everything search looks at, upper-cased once so each keystroke is a plain ordinal Contains.
@@ -43,7 +54,11 @@ public sealed class LibraryItem
     /// is read on demand by the details panel.</summary>
     public string DisplayName { get; }
 
-    public CreatorGuess? Creator { get; }
+    /// <summary>The detector's best guess, however sure. Below the threshold it is only a suggestion.</summary>
+    public CreatorMatch? Detected { get; }
+
+    /// <summary>The creator the library sorts and groups by: the detected one when it is sure enough.</summary>
+    public CreatorMatch? Creator => Detected is { IsConfident: true } ? Detected : null;
     public bool IsDuplicate { get; }
     public CategoryStyle Style { get; }
     public string SearchKey { get; }
@@ -65,7 +80,7 @@ public sealed class LibraryItem
     /// Drops the extension and the creator prefix, turns separators into spaces and splits camelCase words.
     /// Falls back to the file name if nothing is left.
     /// </summary>
-    internal static string ReadableName(string fileName, CreatorGuess? creator)
+    internal static string ReadableName(string fileName, CreatorMatch? creator)
     {
         var dot = fileName.LastIndexOf('.');
         var name = dot > 0 ? fileName[..dot] : fileName;

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using SimsModManager.App.Services;
 using SimsModManager.App.ViewModels;
+using SimsModManager.Core.Backups;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
 using SimsModManager.Core.Operations;
@@ -33,6 +34,9 @@ internal sealed class ShellHarness : IDisposable
 
     /// <summary>The app's trash, inside the temp folder.</summary>
     public string TrashRoot => _temp.Combine("trash");
+
+    /// <summary>Where Organize puts its backup zips, inside the temp folder.</summary>
+    public string BackupRoot => _temp.Combine("backups");
 
     public Database Database { get; }
     public LibraryRepository Libraries { get; }
@@ -68,6 +72,8 @@ internal sealed class ShellHarness : IDisposable
 
     public ISystemShell SystemShell { get; } = Substitute.For<ISystemShell>();
 
+    public CreatorRepository Creators => new(Database);
+
     public MainWindowViewModel CreateShell()
     {
         var library = new LibraryViewModel(Thumbnails, SystemShell, TimeProvider.System) { SearchDelay = TimeSpan.FromMilliseconds(1) };
@@ -82,6 +88,8 @@ internal sealed class ShellHarness : IDisposable
             new LibraryIndexer(Libraries, Files),
             journal,
             Operations,
+            Creators,
+            new BackupOptions(BackupRoot),
             watcher,
             Dialogs,
             () => DefaultGameFolder,

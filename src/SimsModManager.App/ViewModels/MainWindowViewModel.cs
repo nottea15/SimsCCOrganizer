@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using SimsModManager.App.Services;
 using SimsModManager.Core;
+using SimsModManager.Core.Backups;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
 using SimsModManager.Core.Operations;
@@ -23,6 +24,8 @@ public sealed partial class MainWindowViewModel(
     LibraryIndexer indexer,
     OperationJournal journal,
     OperationRepository operations,
+    CreatorRepository creators,
+    BackupOptions backups,
     GameProcessWatcher game,
     IDialogService dialogs,
     Func<GamePaths?> findDefaultGameFolder,
@@ -57,15 +60,18 @@ public sealed partial class MainWindowViewModel(
     /// <see cref="ScanProgressViewModel"/>), or null. The view picks its look through the ViewLocator.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOverlay))]
-    [NotifyCanExecuteChangedFor(nameof(RescanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RescanCommand), nameof(OrganizeCommand))]
     public partial ViewModelBase? Overlay { get; private set; }
 
     public bool HasOverlay => Overlay is not null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLibrary))]
-    [NotifyCanExecuteChangedFor(nameof(RescanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RescanCommand), nameof(OrganizeCommand))]
     public partial LibraryInfo? CurrentLibrary { get; private set; }
+
+    /// <summary>The library's files as last loaded: the Organize wizard works on these.</summary>
+    private IReadOnlyList<IndexedFile> _files = [];
 
     public bool HasLibrary => CurrentLibrary is not null;
 
@@ -171,6 +177,35 @@ public sealed partial class MainWindowViewModel(
 
     private bool CanRescan() => CurrentLibrary is not null && Overlay is null && !IsWorking;
 
+    /// <summary>Opens the Organize wizard over the library: creator review, preview, apply.</summary>
+    [RelayCommand(CanExecute = nameof(CanRescan))]
+    private async Task OrganizeAsync()
+    {
+        if (CurrentLibrary is not { } current)
+        {
+            return;
+        }
+
+        var paths = new GamePaths(current.RootPath);
+        var review = new CreatorReviewViewModel(creators, _files, time, logger);
+        var preview = new OrganizePreviewViewModel(paths, current, _files, creators, backups, logger);
+        var apply = new OrganizeApplyViewModel(journal, game, current, paths, backups, time, logger, _lifetime.Token);
+        var wizard = new OrganizeWizardViewModel(review, preview, apply) { GameState = GameState };
+        wizard.Closed += (_, _) => WizardClosing = CloseWizardAsync(review, apply);
+        Overlay = wizard;
+
+        try
+        {
+            await review.LoadAsync();
+        }
+        catch (Exception e)
+        {
+            Overlay = null;
+            Problem = $"The creators couldn't be loaded: {e.Message}";
+            LogOrganizeFailed(logger, current.RootPath, e);
+        }
+    }
+
     private void ShowFirstRun(string? folder, string? notice, string? error) =>
         Overlay = new FirstRunViewModel(dialogs, ScanAsync)
         {
@@ -226,6 +261,34 @@ public sealed partial class MainWindowViewModel(
         }
     }
 
+    /// <summary>For tests: the reload after the Organize wizard closed (it never throws).</summary>
+    internal Task WizardClosing { get; private set; } = Task.CompletedTask;
+
+    private async Task CloseWizardAsync(CreatorReviewViewModel review, OrganizeApplyViewModel apply)
+    {
+        Overlay = null;
+        if ((!review.Changed && !apply.Applied) || CurrentLibrary is not { } library)
+        {
+            return;
+        }
+
+        try
+        {
+            // Detect again with the new rules; after organizing, the files' new paths, the Undo link and,
+            // if the batch stopped, the recovery banner.
+            await ShowLibraryAsync(library);
+            if (apply.IsDone)
+            {
+                OfferThumbnailCacheClear = await Task.Run(() => OperationPlanner.ClearThumbnailCache(new GamePaths(library.RootPath)) is not null);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Problem = $"The library couldn't be reloaded: {e.Message}";
+            LogOrganizeFailed(logger, library.RootPath, e);
+        }
+    }
+
     private async Task ShowLibraryAsync(LibraryInfo library)
     {
         var listed = await files.ListAsync(library.Id, _lifetime.Token);
@@ -233,10 +296,12 @@ public sealed partial class MainWindowViewModel(
         var duplicateIds = duplicates.SelectMany(g => g.Files).Select(f => f.Id).ToHashSet();
         var paths = new GamePaths(library.RootPath);
 
-        // Creator guesses and readable names for every file: a few milliseconds per thousand, but off the UI thread.
+        // Creator detection (with the rules saved in the creator review) and readable names for every file:
+        // a few milliseconds per thousand, but off the UI thread.
+        var rules = await creators.GetRuleSetAsync(_lifetime.Token);
         var items = await Task.Run(
-            () => (IReadOnlyList<LibraryItem>)[.. listed.Select(f => new LibraryItem(f, paths, duplicateIds.Contains(f.Id)))],
-            _lifetime.Token);
+            () => LibraryItem.BuildAll(listed, paths, duplicateIds, rules), _lifetime.Token);
+        _files = listed;
 
         CurrentLibrary = library;
         Sidebar.Load(items, LibraryQuery.RecentSince(items, time.GetUtcNow()));
@@ -248,6 +313,15 @@ public sealed partial class MainWindowViewModel(
             : "";
         Overlay = null;
         await RefreshJournalAsync(library);
+    }
+
+    // The wizard's Apply button waits while the game runs, so it follows the same check as the top-bar pill.
+    partial void OnGameStateChanged(GameState value)
+    {
+        if (Overlay is OrganizeWizardViewModel wizard)
+        {
+            wizard.GameState = value;
+        }
     }
 
     private void OnSelectionChanged()
@@ -304,6 +378,9 @@ public sealed partial class MainWindowViewModel(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Scan of {Root} failed")]
     private static partial void LogScanFailed(ILogger logger, string root, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Organizing {Root} failed")]
+    private static partial void LogOrganizeFailed(ILogger logger, string root, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't check whether the game is running; will keep trying")]
     private static partial void LogGameCheckFailed(ILogger logger);

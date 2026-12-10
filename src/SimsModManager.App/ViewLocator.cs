@@ -16,6 +16,10 @@ public sealed class ViewLocator : IDataTemplate
     {
         FirstRunViewModel => new FirstRunView(),
         ScanProgressViewModel => new ScanProgressView(),
+        OrganizeWizardViewModel => new OrganizeWizardView(),
+        CreatorReviewViewModel => new CreatorReviewView(),
+        OrganizePreviewViewModel => new OrganizePreviewView(),
+        OrganizeApplyViewModel => new OrganizeApplyView(),
         _ => new TextBlock { Text = $"No view registered for {param?.GetType().Name}" },
     };
 

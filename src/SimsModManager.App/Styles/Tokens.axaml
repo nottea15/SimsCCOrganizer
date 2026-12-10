@@ -55,6 +55,9 @@
     <Color x:Key="Danger700">#B42323</Color>
     <Color x:Key="Conflict">#F59E0B</Color>
     <Color x:Key="Conflict50">#FEF5E1</Color>
+    <!-- Organize preview: a file that moves (the mockup's "moved" colour) -->
+    <Color x:Key="Moved">#3B82F6</Color>
+    <Color x:Key="Moved50">#EAF2FE</Color>
 
     <!-- The dimmed layer behind modals: rgba(26,31,44,.38) -->
     <Color x:Key="Scrim">#611A1F2C</Color>
@@ -96,6 +99,8 @@
     <SolidColorBrush x:Key="Danger700Brush" Color="{StaticResource Danger700}" />
     <SolidColorBrush x:Key="ConflictBrush" Color="{StaticResource Conflict}" />
     <SolidColorBrush x:Key="Conflict50Brush" Color="{StaticResource Conflict50}" />
+    <SolidColorBrush x:Key="MovedBrush" Color="{StaticResource Moved}" />
+    <SolidColorBrush x:Key="Moved50Brush" Color="{StaticResource Moved50}" />
     <SolidColorBrush x:Key="ScrimBrush" Color="{StaticResource Scrim}" />
 
     <LinearGradientBrush x:Key="BrandMarkBrush" StartPoint="0%,0%" EndPoint="100%,100%">
@@ -109,7 +114,7 @@
     <CornerRadius x:Key="Radius">8</CornerRadius>
     <CornerRadius x:Key="RadiusLg">12</CornerRadius>
     <CornerRadius x:Key="RadiusXl">16</CornerRadius>
-    <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+    <CornerRadius x:Key="RadiusPill">16</CornerRadius>
 
     <!-- Shadows: CSS sh-1 / sh-2 / sh-3 (x y blur spread color; rgba(20,28,45,a) as #AA141C2D) -->
     <BoxShadows x:Key="Shadow1">0 1 2 0 #0F141C2D, 0 1 1 0 #0A141C2D</BoxShadows>

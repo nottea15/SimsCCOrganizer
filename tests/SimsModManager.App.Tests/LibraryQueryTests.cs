@@ -16,7 +16,7 @@ public sealed class LibraryQueryTests
     [InlineData("simsTrouble_.package", "simsTrouble", "simsTrouble_.package")] // nothing left: keep the file name
     public void ReadableName(string fileName, string? creator, string expected)
     {
-        var guess = creator is null ? null : new Core.Creators.CreatorGuess(creator, Core.Creators.CreatorEvidence.FileNamePrefix);
+        var guess = creator is null ? null : new Core.Creators.CreatorMatch(creator, 0.6, [new(Core.Creators.CreatorSignal.FileNamePrefix, creator + "_")]);
         Assert.Equal(expected, LibraryItem.ReadableName(fileName, guess));
     }
 

@@ -23,6 +23,7 @@ The owner is an experienced developer who is **new to .NET and Avalonia**. See "
    - Only an explicit user "Purge" action may delete permanently, and it needs its own confirmation.
 3. **Every file mutation (move, rename, disable, merge, delete) goes through `OperationJournal`.**
    - No `File.Move` or `File.Delete` calls anywhere else in the codebase.
+   - The one exception: `Core/Backups/ModsBackup` renames or deletes its own unfinished `Mods backup ….zip.partial`, only inside the app's backups folder (path-checked). It never touches the game folder.
    - Plan the batch → write it to the journal → execute → mark done.
    - Every batch must be undoable.
 4. **Never mutate files while the game is running.** Check `GameProcessWatcher` (`TS4_x64.exe`) before any batch, and refuse with a clear message.

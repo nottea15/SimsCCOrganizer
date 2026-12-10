@@ -28,7 +28,7 @@ public enum FileProblems
 /// One scanned file. Immutable: a rescan produces new instances.
 /// <c>RelativePath</c> is relative to the Mods folder. <c>Depth</c> counts folders between Mods and the
 /// file: Mods\a.package = 0, Mods\X\a.package = 1. A <c>Disabled</c> file is in Mods_Disabled, and its path and
-/// depth are relative to that folder instead.
+/// depth are relative to that folder instead. <c>Zone</c> is the file's Zone.Identifier (download source), if any.
 /// </summary>
 public sealed record ModFile(
     string FullPath,
@@ -43,4 +43,5 @@ public sealed record ModFile(
     PackageSummary? Package,
     ScriptSummary? Script,
     string? Error,
-    bool Disabled = false);
+    bool Disabled = false,
+    ZoneInfo? Zone = null);

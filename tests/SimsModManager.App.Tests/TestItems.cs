@@ -1,5 +1,6 @@
 using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Classification;
+using SimsModManager.Core.Creators;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Files;
 using SimsModManager.Core.Game;
@@ -35,7 +36,7 @@ internal static class TestItems
             Interlocked.Increment(ref _nextId), relativePath, size, modified ?? FirstScan, kind, relativePath.Count(c => c == '\\'),
             contentHash, new FileClassification(category, sub, ClassificationHints.None), problems, Error: null, CreatorId: null,
             firstSeen ?? FirstScan, disabled);
-        return new LibraryItem(file, GamePaths.FromUserSelection(mods), duplicate);
+        return new LibraryItem(file, GamePaths.FromUserSelection(mods), duplicate, CreatorDetector.Detect([new CreatorInput(relativePath)])[0]);
     }
 
     /// <summary>

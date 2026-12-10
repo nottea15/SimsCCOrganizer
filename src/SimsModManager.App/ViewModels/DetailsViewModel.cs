@@ -5,7 +5,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using SimsModManager.App.Services;
-using SimsModManager.Core.Creators;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Packages;
 
@@ -81,11 +80,13 @@ public sealed partial class DetailsViewModel(
     public string CreatorName => Item?.Creator?.Name ?? "Unknown creator";
     public string CreatorInitials => Item?.Creator is { } c ? Labels.Initials(c.Name) : "?";
     public Color CreatorColor => Item?.Creator is { } c ? Labels.AvatarColor(c.Key) : Labels.UnknownCreatorColor;
-    public string EvidenceText => Item?.Creator?.Evidence switch
+    public string? ConfidenceText => Item?.Creator is { } c ? $"{c.Percent}%" : null;
+    public bool IsMidConfidence => Item?.Creator is { Percent: < Labels.HighConfidencePercent };
+    public string EvidenceText => Item?.Detected switch
     {
-        CreatorEvidence.BracketTag => "Guessed from the [tag] in the file name",
-        CreatorEvidence.FileNamePrefix => "Guessed from the start of the file name",
-        _ => "The file name doesn't say. Creator detection arrives with Organize.",
+        { IsConfident: true } c => $"Detected from: {Labels.EvidenceList(c)}",
+        { } maybe => $"Maybe {maybe.Name} ({maybe.Percent}%, from {Labels.EvidenceList(maybe)}): not sure enough to sort by.",
+        null => "Nothing in the file name, folder or download source says who made it.",
     };
 
     public IReadOnlyList<string> Problems => Item is null ? [] : Labels.ProblemTexts(Item.File.Problems);

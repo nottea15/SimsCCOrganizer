@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Avalonia.Media;
 using SimsModManager.Core.Classification;
+using SimsModManager.Core.Creators;
 using SimsModManager.Core.Packages;
 using SimsModManager.Core.Scanning;
 
@@ -130,6 +131,45 @@ public static partial class Labels
         Color.Parse("#F06BA8"), Color.Parse("#F59E0B"), Color.Parse("#8B5CF6"), Color.Parse("#4C8DF6"),
         Color.Parse("#14B8C4"), Color.Parse("#16B47E"), Color.Parse("#E4572E"), Color.Parse("#64748B"),
     ];
+
+    /// <summary>"file name + patreon.com/simstrouble": the clues behind a creator, for "Detected from: …".</summary>
+    public static string EvidenceList(CreatorMatch match) =>
+        string.Join(" + ", match.Evidence.Select(EvidenceName).Distinct());
+
+    public static string EvidenceName(CreatorEvidence evidence) => evidence.Signal switch
+    {
+        CreatorSignal.UserRule => $"your rule ({evidence.Detail})",
+        CreatorSignal.Assigned => "set by you",
+        CreatorSignal.SourceUrl => evidence.Detail,
+        CreatorSignal.BracketTag or CreatorSignal.FileNamePrefix or CreatorSignal.ByLine or CreatorSignal.GluedName => "file name",
+        CreatorSignal.KnownCreator => "a confirmed creator",
+        CreatorSignal.SharedName => $"{evidence.Detail} share the name",
+        CreatorSignal.Folder => $"folder “{evidence.Detail}”",
+        CreatorSignal.ArchiveName => $"zip “{evidence.Detail}”",
+        CreatorSignal.SameArchive => "other files from the same zip",
+        _ => evidence.Detail,
+    };
+
+    /// <summary>Short chip names for download sites, as the mockup writes them ("TSR", "Curse").</summary>
+    public static string SiteName(string site) => site switch
+    {
+        DownloadSites.TheSimsResource => "TSR",
+        DownloadSites.CurseForge => "Curse",
+        _ => site,
+    };
+
+    /// <summary>The chip's color square (mockup .src-patreon, .src-tsr, …); grey for other sites and folders.</summary>
+    public static Color SiteColor(string site) => site switch
+    {
+        DownloadSites.Patreon => Color.Parse("#FF5A4E"),
+        DownloadSites.TheSimsResource => Color.Parse("#3A9BDC"),
+        DownloadSites.Tumblr => Color.Parse("#36465D"),
+        DownloadSites.CurseForge => Color.Parse("#F16436"),
+        _ => Color.Parse("#A0A7B6"),
+    };
+
+    /// <summary>Below this a confidence pill is amber (the review screen's "Confirm all ≥ 85%").</summary>
+    public const int HighConfidencePercent = 85;
 
     /// <summary>A stable color per creator. FNV-1a, because string.GetHashCode changes on every run.</summary>
     public static Color AvatarColor(string key)

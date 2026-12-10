@@ -36,8 +36,13 @@ public sealed class GroupHeaderRow(LibraryGroup group, LibraryViewModel owner, b
     public string Initials => IsUnknownCreator ? "?" : Labels.Initials(Group.Title);
     public Color AvatarColor => IsUnknownCreator ? Labels.UnknownCreatorColor : Labels.AvatarColor(Group.Key);
 
-    /// <summary>Creator groups say the name is guessed until Phase 7's detection can say how sure it is.</summary>
-    public string? Note => IsCreatorGroup && !IsUnknownCreator ? "guessed from file names" : null;
+    /// <summary>How sure the detector is about this creator: the average over the group's files ("● 92% confident").</summary>
+    public int? ConfidencePercent { get; } = group.Kind == GroupBy.Creator && group.Key.Length > 0 && group.Items.Count > 0
+        ? (int)Math.Round(group.Items.Average(i => i.Creator?.Confidence ?? 0) * 100, MidpointRounding.AwayFromZero)
+        : null;
+
+    public string? ConfidenceText => ConfidencePercent is { } p ? $"● {p}% confident" : null;
+    public bool IsMidConfidence => ConfidencePercent < Labels.HighConfidencePercent;
 }
 
 public sealed class CardRow(IReadOnlyList<CardViewModel> cards, int columns) : LibraryRow

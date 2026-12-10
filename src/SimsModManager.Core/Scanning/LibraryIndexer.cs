@@ -29,7 +29,7 @@ public sealed partial class LibraryIndexer(LibraryRepository libraries, FileRepo
     /// Bump whenever inspection or classification logic changes what gets stored: every library's next
     /// scan then re-inspects all files instead of trusting results computed by the old code.
     /// </summary>
-    public const int IndexVersion = 1;
+    public const int IndexVersion = 2; // 2: Zone.Identifier (download source) stored for creator detection
 
     public async Task<IndexResult> IndexAsync(
         GamePaths paths,

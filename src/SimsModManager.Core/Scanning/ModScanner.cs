@@ -217,8 +217,11 @@ public static class ModScanner
 
         problems |= PlacementProblems(kind, depth, maxPackageDepth, disabled);
 
+        // Read separately from the content: a missing or odd stream says nothing about the file itself.
+        var zone = ZoneIdentifierReader.TryRead(file.FullName);
+
         return new ModFile(file.FullName, relative, file.Length, file.LastWriteTimeUtc, kind, depth,
-            hash, classification, problems, package, script, error, disabled);
+            hash, classification, problems, package, script, error, disabled, zone);
     }
 
     /// <summary>The problems that depend only on where a file is, not on its content.</summary>

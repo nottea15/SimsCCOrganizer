@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
@@ -9,6 +10,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SimsModManager.App.Services;
 using SimsModManager.App.ViewModels;
 using SimsModManager.App.Views;
+using SimsModManager.Core.Backups;
+using SimsModManager.Core.Data;
+using SimsModManager.Core.Game;
+using SimsModManager.Core.Operations;
 using SimsModManager.Core.Scanning;
 using SimsModManager.Core.Thumbnails;
 
@@ -213,6 +218,221 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         return Task.CompletedTask;
     });
 
+    private static readonly string[] ReviewSandboxFiles =
+    [
+        @"Peacemaker\[Peacemaker] Velvet Sofa.package", @"Peacemaker\[Peacemaker] Oak Table.package",
+        @"PC-TS4-Armchair.package", @"PC-TS4-Pendant.package", @"PC-TS4-Lamp.package",
+        @"iStudy\CreativeBook.package", @"iStudy\Desk.package", @"chair.package",
+    ];
+
+    [Fact]
+    public Task CreatorReview_TicksUnconfirmedCreators_ForConfirmN() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        foreach (var name in ReviewSandboxFiles)
+        {
+            await new TestKit.PackageBuilder().AddObject().SaveAsync(Path.Combine(harness.Game.Mods, name));
+        }
+
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+        await shell.OrganizeCommand.ExecuteAsync(null);
+        var review = Assert.IsType<OrganizeWizardViewModel>(shell.Overlay).Review;
+
+        await review.Rows.Single(r => r.Name == "Peacemaker").ToggleConfirmCommand.ExecuteAsync(null);
+        review.Rows.Single(r => r.Name == "simsTrouble").IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+
+        var view = Assert.Single(window.GetVisualDescendants().OfType<CreatorReviewView>());
+        var ticks = view.GetVisualDescendants().OfType<ToggleButton>().Where(b => b.Classes.Contains("rowTick")).ToList();
+        Assert.Equal(1, ticks.Count(b => b.IsEffectivelyVisible)); // the confirmed creator has none
+        Assert.True(Assert.Single(ticks, b => b.IsEffectivelyVisible).IsChecked);
+        var borders = view.GetVisualDescendants().OfType<Border>().ToList();
+        Assert.Single(borders, b => b.Classes.Contains("reviewRow") && b.Classes.Contains("ticked"));
+        Assert.Contains(borders, b => b.Classes.Contains("selBar") && b.IsEffectivelyVisible);
+        Assert.Contains("✓ Confirm 1", view.GetLogicalDescendants().OfType<Button>().Select(b => b.Content as string));
+        Assert.DoesNotContain(borders, b => b.Classes.Contains("busyVeil") && b.Classes.Contains("on"));
+        Snapshot(window, "12-creator-ticks");
+        window.Close();
+    });
+
+    [Fact]
+    public Task CreatorReview_ShowsTheLoader_UntilTheFirstDetection() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        await harness.CreateShell().StartAsync(); // creates the database
+        var review = new CreatorReviewViewModel(harness.Creators, [], TimeProvider.System, NullLogger.Instance);
+        var window = new Window { Content = new CreatorReviewView { DataContext = review }, Width = 1340, Height = 700 };
+        window.Show();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(30); // past the fade-in
+
+        var veil = Assert.Single(window.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("busyVeil"));
+        Assert.True(veil.Classes.Contains("on") && veil.IsHitTestVisible);
+        Assert.Contains("Looking for creators in 0 files…", window.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Snapshot(window, "13-creator-loader");
+
+        await review.LoadAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(veil.Classes.Contains("on") || veil.IsHitTestVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public Task OrganizeButton_OpensTheCreatorReview() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        foreach (var name in ReviewSandboxFiles)
+        {
+            await new TestKit.PackageBuilder().AddObject().SaveAsync(Path.Combine(harness.Game.Mods, name));
+        }
+
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+
+        await shell.OrganizeCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        var review = Assert.Single(window.GetVisualDescendants().OfType<CreatorReviewView>());
+        Assert.Equal(2, review.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("reviewRow")));
+        Assert.Equal(2, review.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("cluster")));
+        var texts = window.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("Peacemaker", texts);
+        Assert.Contains("Folder", texts); // the site chip for a folder clue
+        Assert.Contains("chair.package", texts);
+        Snapshot(window, "06-creator-review");
+
+        var wizard = Assert.IsType<OrganizeWizardViewModel>(shell.Overlay);
+        wizard.CloseCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(window.GetVisualDescendants().OfType<CreatorReviewView>());
+        window.Close();
+    });
+
+    [Fact]
+    public Task CreatorReview_FilesPickerAndNotACreator() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        foreach (var name in ReviewSandboxFiles)
+        {
+            await new TestKit.PackageBuilder().AddObject().SaveAsync(Path.Combine(harness.Game.Mods, name));
+        }
+
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+        await shell.OrganizeCommand.ExecuteAsync(null);
+        var review = Assert.IsType<OrganizeWizardViewModel>(shell.Overlay).Review;
+
+        var simsTrouble = review.Rows.Single(r => r.Name == "simsTrouble");
+        simsTrouble.ToggleFilesCommand.Execute(null);
+        simsTrouble.VisibleFiles[0].IsSelected = true;
+        review.LooseFiles.Single(f => f.FileName == "chair.package").IsSelected = true;
+        review.MoveSelectedCommand.Execute(null);
+        review.Picker!.SearchText = "Bella"; // opened just above
+        Dispatcher.UIThread.RunJobs();
+
+        var view = Assert.Single(window.GetVisualDescendants().OfType<CreatorReviewView>());
+        var borders = view.GetVisualDescendants().OfType<Border>().ToList();
+        Assert.Contains(borders, b => b.Classes.Contains("filesPane") && b.IsEffectivelyVisible);
+        Assert.Contains(borders, b => b.Classes.Contains("selBar") && b.IsEffectivelyVisible);
+        Assert.Contains(borders, b => b.Classes.Contains("looseSel") && b.IsEffectivelyVisible);
+        Assert.Single(borders, b => b.Classes.Contains("picker"));
+        var texts = view.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("2 files selected", texts);
+        Assert.Contains("New creator “Bella”", texts);
+        Snapshot(window, "10-creator-move");
+
+        await review.Picker.CreateCommand.ExecuteAsync(null);
+        await review.Rows.Single(r => r.Name == "Peacemaker").NotACreatorCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        borders = [.. view.GetVisualDescendants().OfType<Border>()];
+        Assert.Contains(borders, b => b.Classes.Contains("undoBar") && b.IsEffectivelyVisible);
+        Assert.Single(borders, b => b.Classes.Contains("ign"));
+        Assert.DoesNotContain(borders, b => b.Classes.Contains("picker"));
+        Assert.Contains(review.Rows, r => r.Name == "Bella" && r.FilesText == "2");
+        Snapshot(window, "11-creator-not-a-creator");
+        window.Close();
+    });
+
+    [Fact]
+    public Task OrganizePreview_ShowsTemplatesTreesAndApply() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        foreach (var name in ReviewSandboxFiles)
+        {
+            await new TestKit.PackageBuilder().AddObject().SaveAsync(Path.Combine(harness.Game.Mods, name));
+        }
+
+        await new TestKit.PackageBuilder().AddObject().SaveAsync(Path.Combine(harness.Game.Mods, @"more\sofa.package")); // a name conflict
+
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+        await shell.OrganizeCommand.ExecuteAsync(null);
+        var wizard = Assert.IsType<OrganizeWizardViewModel>(shell.Overlay);
+
+        wizard.ContinueCommand.Execute(null);
+        await wizard.Working;
+        Dispatcher.UIThread.RunJobs();
+
+        var preview = Assert.Single(window.GetVisualDescendants().OfType<OrganizePreviewView>());
+        var buttons = preview.GetVisualDescendants().OfType<Button>().ToList();
+        Assert.Equal(3, buttons.Count(b => b.Classes.Contains("tpl")));
+        Assert.Single(buttons, b => b.Classes.Contains("tpl") && b.Classes.Contains("on"));
+        Assert.Contains(buttons, b => b.Classes.Contains("treeRow") && b.Classes.Contains("mv"));
+        Assert.Contains(buttons, b => b.Classes.Contains("treeRow") && b.Classes.Contains("out"));
+        var texts = window.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("Create-a-Sim", texts);
+        Assert.Contains("Peacemaker", texts); // a creator folder, under Build-Buy
+        Assert.Contains(window.GetVisualDescendants().OfType<Button>(), b => b.Content is string s && s.StartsWith("Apply organize · ", StringComparison.Ordinal));
+        Snapshot(window, "07-organize-preview");
+
+        wizard.Preview.ToggleReviewCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(preview.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("treeRow") && b.Classes.Contains("cf"));
+        Snapshot(window, "08-organize-conflicts");
+
+        wizard.Preview.BackupFirst = false;
+        wizard.ApplyPlanCommand.Execute(null);
+        await wizard.Working;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Single(window.GetVisualDescendants().OfType<OrganizeApplyView>());
+        Assert.Contains("Your Mods folder is organized", window.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Snapshot(window, "09-organize-done");
+
+        wizard.CloseCommand.Execute(null);
+        await shell.WizardClosing;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(window.GetVisualDescendants().OfType<OrganizeWizardView>());
+        window.Close();
+    });
+
     [Fact]
     public Task ViewLocator_MapsEveryOverlay() => avalonia.RunAsync(() =>
     {
@@ -224,6 +444,18 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         Assert.False(locator.Match("not a view model"));
         Assert.IsType<FirstRunView>(locator.Build(firstRun));
         Assert.IsType<ScanProgressView>(locator.Build(scan));
+        using var harness = new ShellHarness();
+        var review = new CreatorReviewViewModel(harness.Creators, [], TimeProvider.System, NullLogger.Instance);
+        var library = new LibraryInfo(1, harness.Game.Root, 5, 0, null);
+        var backups = new BackupOptions(harness.BackupRoot);
+        var preview = new OrganizePreviewViewModel(harness.Game, library, [], harness.Creators, backups, NullLogger.Instance);
+        var watcher = new GameProcessWatcher(() => false);
+        using var journal = new OperationJournal(harness.Operations, watcher, new JournalOptions(harness.TrashRoot), TimeProvider.System);
+        var apply = new OrganizeApplyViewModel(journal, watcher, library, harness.Game, backups, TimeProvider.System, NullLogger.Instance, CancellationToken.None);
+        Assert.IsType<OrganizeWizardView>(locator.Build(new OrganizeWizardViewModel(review, preview, apply)));
+        Assert.IsType<CreatorReviewView>(locator.Build(review));
+        Assert.IsType<OrganizePreviewView>(locator.Build(preview));
+        Assert.IsType<OrganizeApplyView>(locator.Build(apply));
         return Task.CompletedTask;
     });
 

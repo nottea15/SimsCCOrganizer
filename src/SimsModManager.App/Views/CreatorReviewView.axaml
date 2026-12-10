@@ -1,0 +1,429 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             xmlns:creators="using:SimsModManager.Core.Creators"
+             x:Class="SimsModManager.App.Views.CreatorReviewView"
+             x:DataType="vm:CreatorReviewViewModel">
+    <!--
+      "Review detected creators" (Figma frame 03; the ⋯ menu, file lists, Move to… and "Not a creator" follow
+      design/creator-actions.html): toolbar, notice with Undo, creator table, Unknown panel.
+    -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Escape" Command="{Binding EscapeCommand}" />
+    </UserControl.KeyBindings>
+
+    <DockPanel Margin="24,20">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,0,0,14">
+            <TextBox Classes="search" Width="280" PlaceholderText="Filter creators…" Text="{Binding SearchText}" />
+            <Border Grid.Column="1" Classes="segment">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Button Classes="seg" Classes.on="{Binding IsAll}" Content="{Binding AllText}" Command="{Binding ShowAllCommand}" />
+                    <Button Classes="seg" Classes.on="{Binding IsNeedsReview}" Content="{Binding NeedsReviewText}" Command="{Binding ShowNeedsReviewCommand}" />
+                    <Button Classes="seg" Classes.on="{Binding IsConfirmedFilter}" Content="{Binding ConfirmedText}" Command="{Binding ShowConfirmedCommand}" />
+                </StackPanel>
+            </Border>
+            <Button Grid.Column="3" Classes="ghost sm" Content="{Binding SortText, StringFormat='{}{0} ▾'}">
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuItem Header="Most files first" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:CreatorSort.Files}" />
+                        <MenuItem Header="Least sure first" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:CreatorSort.LeastSure}" />
+                        <MenuItem Header="Most sure first" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:CreatorSort.MostSure}" />
+                        <MenuItem Header="Name (A–Z)" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:CreatorSort.Name}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Button Grid.Column="4" Classes="secondary sm" Content="✓ Confirm all ≥ 85%" Command="{Binding ConfirmAllHighCommand}" />
+        </Grid>
+
+        <Border DockPanel.Dock="Top" Classes="banner warn" Margin="0,0,0,12"
+                IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- What the last correction did, with Undo -->
+        <Border DockPanel.Dock="Top" Classes="undoBar" Margin="0,0,0,12" IsVisible="{Binding HasNotice}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="link" Content="Undo" Command="{Binding UndoCommand}" FontSize="12" />
+                <Path Classes="noticeIcon" DockPanel.Dock="Left" />
+                <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,360" ColumnSpacing="16">
+            <!-- Creators -->
+            <Border Classes="reviewTable">
+                <DockPanel>
+                    <Border Classes="reviewHeader" DockPanel.Dock="Top">
+                        <Grid ColumnDefinitions="28,172,48,120,112,*,212" ColumnSpacing="10">
+                            <Button Classes="cbButton" Command="{Binding ToggleAllCreatorsCommand}" IsVisible="{Binding HasCheckableRows}"
+                                    ToolTip.Tip="Tick every unconfirmed creator shown">
+                                <Border Classes="cb lg" Classes.on="{Binding AllCreatorsOn}" Classes.mixed="{Binding AllCreatorsMixed}">
+                                    <Panel>
+                                        <Path Classes="tick" />
+                                        <Border Classes="dash" />
+                                    </Panel>
+                                </Border>
+                            </Button>
+                            <TextBlock Grid.Column="1" Text="CREATOR" />
+                            <TextBlock Grid.Column="2" Text="FILES" />
+                            <TextBlock Grid.Column="3" Text="SOURCES" />
+                            <TextBlock Grid.Column="4" Text="CONFIDENCE" />
+                            <TextBlock Grid.Column="5" Text="SAMPLE FILENAMES" />
+                            <TextBlock Grid.Column="6" Text="ACTION" HorizontalAlignment="Right" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Ticked creators: confirm them at once -->
+                    <Border Classes="selBar" DockPanel.Dock="Bottom" IsVisible="{Binding HasCheckedCreators}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Classes="selClear" Content="Clear selection · Esc" Command="{Binding ClearCheckedCommand}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Classes="selCount" Text="{Binding CheckedText}" />
+                                <Button Classes="primary sm" Content="{Binding ConfirmCheckedText}" Command="{Binding ConfirmCheckedCommand}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Ticked files: Move to… -->
+                    <Border Classes="selBar" DockPanel.Dock="Bottom" IsVisible="{Binding HasSelection}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Classes="selClear" Content="Clear selection · Esc" Command="{Binding ClearSelectionCommand}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Classes="selCount" Text="{Binding SelectionText}" />
+                                <Button Classes="primary sm" Content="Move to… ▾" Command="{Binding MoveSelectedCommand}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Rows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:CreatorRowViewModel">
+                                    <StackPanel>
+                                        <Border Classes="reviewRow" Classes.open="{Binding IsExpanded}" Classes.ticked="{Binding IsChecked}">
+                                            <Grid ColumnDefinitions="28,172,48,120,112,*,212" ColumnSpacing="10">
+                                                <ToggleButton Classes="check rowTick" IsChecked="{Binding IsChecked}" IsVisible="{Binding CanCheck}"
+                                                              ToolTip.Tip="Tick to confirm several creators at once">
+                                                    <Border Classes="cb lg" Classes.on="{Binding IsChecked}"><Path Classes="tick" /></Border>
+                                                </ToggleButton>
+
+                                                <DockPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <Border Classes="avatar lg" DockPanel.Dock="Left" Margin="0,0,10,0">
+                                                        <Border.Background>
+                                                            <SolidColorBrush Color="{Binding AvatarColor}" />
+                                                        </Border.Background>
+                                                        <TextBlock Text="{Binding Initials}" />
+                                                    </Border>
+                                                    <Panel>
+                                                        <StackPanel IsVisible="{Binding !IsRenaming}">
+                                                            <TextBlock Classes="creatorName" Text="{Binding Name}" />
+                                                            <TextBlock Classes="basis" Text="{Binding Basis}" ToolTip.Tip="{Binding Basis}" />
+                                                        </StackPanel>
+                                                        <TextBox Classes="field" IsVisible="{Binding IsRenaming}" Text="{Binding RenameText}"
+                                                                 ToolTip.Tip="Enter to save. Use an existing creator's name to merge them.">
+                                                            <TextBox.KeyBindings>
+                                                                <KeyBinding Gesture="Enter" Command="{Binding CommitRenameCommand}" />
+                                                                <KeyBinding Gesture="Escape" Command="{Binding CancelRenameCommand}" />
+                                                            </TextBox.KeyBindings>
+                                                        </TextBox>
+                                                    </Panel>
+                                                </DockPanel>
+
+                                                <TextBlock Grid.Column="2" Text="{Binding FilesText}" FontWeight="SemiBold" />
+
+                                                <ItemsControl Grid.Column="3" ItemsSource="{Binding Sites}" VerticalAlignment="Center">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel ItemSpacing="4" LineSpacing="4" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:SiteChip">
+                                                            <Border Classes="src">
+                                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                    <Border Width="8" Height="8" CornerRadius="2" VerticalAlignment="Center">
+                                                                        <Border.Background>
+                                                                            <SolidColorBrush Color="{Binding Color}" />
+                                                                        </Border.Background>
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+
+                                                <DockPanel Grid.Column="4" VerticalAlignment="Center">
+                                                    <TextBlock Classes="pct" DockPanel.Dock="Right" Text="{Binding PercentText}" />
+                                                    <ProgressBar Classes="confidence" Classes.mid="{Binding IsMid}" Classes.low="{Binding IsLow}"
+                                                                 Minimum="0" Maximum="100" Value="{Binding Percent}" Margin="0,0,8,0" />
+                                                </DockPanel>
+
+                                                <ItemsControl Grid.Column="5" ItemsSource="{Binding Samples}" VerticalAlignment="Center">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="creators:CreatorSample">
+                                                            <TextBlock Classes="sample">
+                                                                <Run Text="{Binding Before}" /><Run Text="{Binding Bold}" FontWeight="SemiBold" Foreground="{StaticResource Primary600Brush}" /><Run Text="{Binding After}" />
+                                                            </TextBlock>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+
+                                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <Button Classes="secondary sm ok" Classes.done="{Binding IsConfirmed}" Content="{Binding ConfirmText}"
+                                                            Command="{Binding ToggleConfirmCommand}" IsVisible="{Binding !CanMerge}" />
+                                                    <Button Classes="secondary sm" Content="{Binding MergeText}" Command="{Binding MergeCommand}"
+                                                            IsVisible="{Binding CanMerge}" />
+                                                    <Button Classes="ghost sm" Content="Rename" Command="{Binding StartRenameCommand}" />
+                                                    <Button Classes="ghost sm more" Content="⋯" ToolTip.Tip="More">
+                                                        <Button.Flyout>
+                                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                                <MenuItem Header="{Binding ShowFilesText}" Command="{Binding ToggleFilesCommand}" />
+                                                                <MenuItem Header="Move files to…" Command="{Binding MoveFilesCommand}" />
+                                                                <MenuItem Header="Merge into…" Command="{Binding MergeIntoCommand}" />
+                                                                <Separator />
+                                                                <MenuItem Header="Unconfirm" Command="{Binding ToggleConfirmCommand}" IsVisible="{Binding IsConfirmed}" />
+                                                                <MenuItem Classes="danger" Header="Not a creator" Command="{Binding NotACreatorCommand}" IsVisible="{Binding CanIgnore}"
+                                                                          ToolTip.Tip="Forget this name. Its files go to their next clue (a folder, a zip) or to Unknown." />
+                                                            </MenuFlyout>
+                                                        </Button.Flyout>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- The creator's files, to tick for Move to… -->
+                                        <Border Classes="filesPane" IsVisible="{Binding IsExpanded}">
+                                            <StackPanel Spacing="2">
+                                                <DockPanel Height="34">
+                                                    <Button DockPanel.Dock="Right" Classes="link" Content="Hide files" Command="{Binding ToggleFilesCommand}" FontSize="12" VerticalAlignment="Center" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                        <Button Classes="cbButton" Command="{Binding ToggleAllCommand}" ToolTip.Tip="Tick every file shown by the filter">
+                                                            <Border Classes="cb" Classes.on="{Binding AllOn}" Classes.mixed="{Binding AllMixed}">
+                                                                <Panel>
+                                                                    <Path Classes="tick" />
+                                                                    <Border Classes="dash" />
+                                                                </Panel>
+                                                            </Border>
+                                                        </Button>
+                                                        <TextBox Classes="field fileFilter" Width="220" PlaceholderText="Filter files…" Text="{Binding FileFilter}" />
+                                                        <TextBlock Classes="muted" FontSize="12" VerticalAlignment="Center" Text="{Binding FilesInfoText}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <ItemsControl ItemsSource="{Binding VisibleFiles}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:CreatorFileViewModel">
+                                                            <Border Classes="fileRow" Classes.on="{Binding IsSelected}">
+                                                                <Grid ColumnDefinitions="*,130,190,150" ColumnSpacing="10">
+                                                                    <ToggleButton Classes="check fileTick" IsChecked="{Binding IsSelected}">
+                                                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                                                            <Border Classes="cb" Classes.on="{Binding IsSelected}"><Path Classes="tick" /></Border>
+                                                                            <TextBlock Classes="fileName" Text="{Binding FileName}" ToolTip.Tip="{Binding FileName}" />
+                                                                        </StackPanel>
+                                                                    </ToggleButton>
+                                                                    <Border Grid.Column="1" Classes="tag default" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding KindText}" />
+                                                                    </Border>
+                                                                    <TextBlock Grid.Column="2" Classes="fileFolder" Text="{Binding Folder}" ToolTip.Tip="{Binding Folder}" />
+                                                                    <TextBlock Grid.Column="3" Classes="fileWhy" Text="{Binding Why}" ToolTip.Tip="{Binding Why}" IsVisible="{Binding IsDetected}" />
+                                                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsSetByYou}">
+                                                                        <Border Classes="byYou"><TextBlock Text="↳ set by you" /></Border>
+                                                                        <Button Classes="link" Content="Reset" Command="{Binding ResetCommand}" VerticalAlignment="Center"
+                                                                                ToolTip.Tip="Let the detector decide about this file again" />
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock Classes="muted" FontSize="11.5" Margin="8,4,0,0" Text="{Binding MoreFilesText}" IsVisible="{Binding HasMoreFiles}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- The picker: a click outside closes it -->
+            <Button Grid.ColumnSpan="2" Classes="pickerScrim" IsVisible="{Binding IsPickerOpen}" Command="{Binding ClosePickerCommand}" />
+            <ContentControl Content="{Binding Picker}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="150,0,0,56">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:CreatorPickerViewModel">
+                        <Border Classes="picker">
+                            <StackPanel>
+                                <TextBlock Classes="pickerTitle" Text="{Binding Title}" />
+                                <TextBox Classes="pickerSearch" PlaceholderText="Find or type a new creator" Text="{Binding SearchText}"
+                                         AttachedToVisualTree="OnPickerSearchAttached">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
+                                    </TextBox.KeyBindings>
+                                </TextBox>
+                                <TextBlock Classes="sectionLabel" Text="CREATORS" Margin="14,2,0,4" IsVisible="{Binding HasMatches}" />
+                                <ItemsControl ItemsSource="{Binding Matches}" Margin="6,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:PickerItem">
+                                            <Button Classes="pickerItem" Command="{Binding ChooseCommand}">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Classes="muted" FontSize="11.5" VerticalAlignment="Center" Text="{Binding CountText}" />
+                                                    <Border Classes="avatar md" DockPanel.Dock="Left" Margin="0,0,10,0">
+                                                        <Border.Background>
+                                                            <SolidColorBrush Color="{Binding AvatarColor}" />
+                                                        </Border.Background>
+                                                        <TextBlock Text="{Binding Initials}" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Classes="pickerNew" Command="{Binding CreateCommand}" IsVisible="{Binding CanCreate}" Margin="6,4,6,6">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Border Classes="plus"><TextBlock Text="+" /></Border>
+                                        <TextBlock Text="{Binding CreateText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                                    </StackPanel>
+                                </Button>
+                                <Border Classes="pickerNote">
+                                    <TextBlock Text="{Binding Note}" TextWrapping="Wrap" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+
+            <!-- Unknown creator -->
+            <Border Grid.Column="1" Classes="unknownPanel">
+                <DockPanel>
+                    <Border Classes="unknownHead" DockPanel.Dock="Top">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Border Classes="unknownIcon"><TextBlock Text="?" /></Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{Binding UnknownTitle}" FontSize="15" FontWeight="Bold" />
+                                <TextBlock FontSize="12" Foreground="#8A5309" TextWrapping="Wrap" MaxWidth="260">
+                                    <Run Text="Under 50% sure · goes to " /><Run Text="_Unknown Creator" FontFamily="{StaticResource MonoFont}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Names marked "Not a creator"; ↺ restores one -->
+                    <Border Classes="ignored" DockPanel.Dock="Bottom" IsVisible="{Binding HasIgnoredNames}">
+                        <StackPanel Spacing="7">
+                            <TextBlock>
+                                <Run Text="NOT CREATORS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" /><Run Text="  · never used as a creator name again" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                            </TextBlock>
+                            <ItemsControl ItemsSource="{Binding IgnoredNames}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:IgnoredName">
+                                        <Border Classes="ign">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                <Button Classes="restore" Content="↺" Command="{Binding RestoreCommand}" ToolTip.Tip="It's a creator after all: restore" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="16,12" Spacing="10">
+                            <TextBlock Classes="sectionLabel" Text="SUGGESTED MATCHES" IsVisible="{Binding Clusters.Count}" />
+                            <ItemsControl ItemsSource="{Binding Clusters}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:UnknownClusterViewModel">
+                                        <Border Classes="cluster">
+                                            <StackPanel Spacing="8">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Border Classes="pfx"><TextBlock Text="{Binding Label}" /></Border>
+                                                    <TextBlock Classes="muted" FontSize="11.5" VerticalAlignment="Center" Text="{Binding CountText}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSuggestion}">
+                                                    <TextBlock Text="↳" Foreground="{StaticResource FaintBrush}" />
+                                                    <TextBlock FontSize="12" Foreground="{StaticResource Text2Brush}" Text="{Binding SuggestionText}" TextWrapping="Wrap" MaxWidth="280" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Button Classes="secondary sm ok" Content="{Binding AssignText}" Command="{Binding AssignCommand}" IsVisible="{Binding HasSuggestion}" />
+                                                    <Button Classes="secondary sm" Content="New creator…" Command="{Binding StartRuleCommand}" IsVisible="{Binding CanCreateRule}" />
+                                                </StackPanel>
+                                                <Border Classes="ruleBox" IsVisible="{Binding IsCreatingRule}">
+                                                    <StackPanel Spacing="8">
+                                                        <TextBlock FontSize="12.5">
+                                                            <Run Text="✦ Create rule" FontWeight="Bold" /><Run Text="  applies now and to future scans" Foreground="{StaticResource MutedBrush}" />
+                                                        </TextBlock>
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <TextBlock FontSize="12.5" VerticalAlignment="Center" Text="{Binding RuleLabel}" />
+                                                            <Border Classes="pfx"><TextBlock Text="{Binding Cluster.RulePattern}" /></Border>
+                                                            <TextBlock FontSize="12.5" VerticalAlignment="Center" Text="→" />
+                                                            <TextBox Classes="field" Width="130" PlaceholderText="Creator name" Text="{Binding NewCreatorName}">
+                                                                <TextBox.KeyBindings>
+                                                                    <KeyBinding Gesture="Enter" Command="{Binding CreateRuleCommand}" />
+                                                                </TextBox.KeyBindings>
+                                                            </TextBox>
+                                                        </StackPanel>
+                                                        <Button Classes="primary sm" HorizontalAlignment="Left" Content="{Binding CreateRuleText}" Command="{Binding CreateRuleCommand}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Classes="sectionLabel" Text="LOOSE FILES" Margin="0,2,0,0" IsVisible="{Binding LooseFiles.Count}" />
+                            <ItemsControl ItemsSource="{Binding LooseFiles}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CreatorFileViewModel">
+                                        <ToggleButton Classes="check looseTick" Classes.on="{Binding IsSelected}" IsChecked="{Binding IsSelected}">
+                                            <DockPanel Height="22">
+                                                <TextBlock DockPanel.Dock="Right" Classes="muted" FontSize="11" VerticalAlignment="Center" Text="{Binding KindText}" Margin="8,0,0,0" />
+                                                <Border Classes="cb small" Classes.on="{Binding IsSelected}" DockPanel.Dock="Left" Margin="0,0,8,0"><Path Classes="tick" /></Border>
+                                                <TextBlock Classes="loose" VerticalAlignment="Center" Text="{Binding FileName}" ToolTip.Tip="{Binding FileName}" />
+                                            </DockPanel>
+                                        </ToggleButton>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Classes="muted" FontSize="11.5" Text="{Binding MoreLooseText}"
+                                       IsVisible="{Binding MoreLooseText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <Border Classes="looseSel" IsVisible="{Binding HasLooseSelection}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Classes="secondary sm ok" Content="Assign to… ▾" Command="{Binding MoveSelectedCommand}" />
+                                    <TextBlock Text="{Binding LooseSelectionText}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- Loading or saving: a veil that takes the clicks, and a spinner -->
+            <Border Grid.ColumnSpan="2" Classes="busyVeil" Classes.on="{Binding IsWorking}" IsHitTestVisible="{Binding IsWorking}">
+                <Grid ColumnDefinitions="*,360" ColumnSpacing="16">
+                    <Border Classes="loaderPill">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Panel Width="18" Height="18" VerticalAlignment="Center">
+                                <Ellipse Classes="spinnerTrack" />
+                                <Path Classes="spinner">
+                                    <Path.RenderTransform>
+                                        <RotateTransform />
+                                    </Path.RenderTransform>
+                                </Path>
+                            </Panel>
+                            <TextBlock Text="{Binding LoaderText}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

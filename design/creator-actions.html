@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CC Organizer – Creator actions (proposal)</title>
+<style>
+:root{
+  --bg:#F7F8FB; --panel:#FFFFFF; --panel-2:#FBFCFE; --line:#E6E9F0; --line-2:#EEF0F5;
+  --text:#1A1F2C; --text-2:#4A5163; --muted:#8A91A3; --faint:#B5BBC9;
+  --primary:#16B47E; --primary-600:#0F9A6A; --primary-50:#E7F8F1; --primary-100:#C9F0E0;
+  --cas:#F06BA8; --cas-50:#FDEBF3; --cas-700:#B8336F;
+  --bb:#4C8DF6; --bb-50:#EAF2FE; --bb-700:#2A62C2;
+  --script:#8B5CF6; --script-50:#F1ECFE; --script-700:#6236C9;
+  --tuning:#F5A524; --tuning-50:#FEF4E2; --tuning-700:#A86A06;
+  --pose:#14B8C4; --pose-50:#E4F8F9; --pose-700:#0B7F88;
+  --default:#64748B; --default-50:#EEF1F5;
+  --danger:#EF4444; --danger-50:#FDECEC; --danger-700:#B42323;
+  --moved:#3B82F6; --moved-50:#EAF2FE; --renamed:#8B5CF6; --renamed-50:#F1ECFE; --conflict:#F59E0B; --conflict-50:#FEF5E1;
+  --r-sm:6px; --r:8px; --r-lg:12px; --r-xl:16px;
+  --sh-1:0 1px 2px rgba(20,28,45,.06),0 1px 1px rgba(20,28,45,.04);
+  --sh-2:0 4px 12px rgba(20,28,45,.06),0 1px 3px rgba(20,28,45,.05);
+  --sh-3:0 24px 64px rgba(20,28,45,.18),0 4px 16px rgba(20,28,45,.08);
+  --font:"Segoe UI Variable","Segoe UI",Inter,-apple-system,system-ui,Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#DCE0E8;font-family:var(--font);color:var(--text);font-size:13px;line-height:1.4;display:flex;flex-direction:column;align-items:center;gap:80px;padding:80px 0}
+.frame{width:1440px;height:900px;background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column;border-radius:10px;box-shadow:var(--sh-3)}
+svg{display:block;flex-shrink:0}
+.row{display:flex;align-items:center}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)}
+.mono{font-family:"Cascadia Code",Consolas,"SF Mono",monospace;font-size:12px}
+
+/* ---------- window chrome ---------- */
+.titlebar{height:32px;background:var(--panel);display:flex;align-items:center;padding:0 0 0 16px;border-bottom:1px solid var(--line-2);font-size:12px;color:var(--muted);gap:8px}
+.titlebar .win-ctrls{margin-left:auto;display:flex;height:100%}
+.titlebar .win-ctrl{width:46px;display:flex;align-items:center;justify-content:center;color:var(--text-2)}
+
+/* ---------- buttons / chips ---------- */
+.btn{height:32px;padding:0 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--text);box-shadow:var(--sh-1);white-space:nowrap}
+.btn-primary{background:var(--primary);border-color:var(--primary-600);color:#fff;box-shadow:0 1px 2px rgba(15,154,106,.3),inset 0 1px 0 rgba(255,255,255,.18)}
+.btn-ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--text-2)}
+.btn-sm{height:28px;padding:0 10px;font-size:12px}
+.btn-lg{height:40px;padding:0 20px;font-size:14px;font-weight:600}
+.btn-danger-ghost{color:var(--danger-700)}
+.kbd{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px;background:var(--panel-2)}
+.chip{height:32px;padding:0 10px 0 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2);white-space:nowrap}
+.chip .caret{color:var(--faint);font-size:10px}
+.chip.active{background:var(--primary-50);border-color:var(--primary-100);color:var(--primary-600);font-weight:600}
+.chip .count{background:var(--primary);color:#fff;font-size:10.5px;font-weight:700;border-radius:999px;padding:0 6px;line-height:16px}
+.tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.tag-cas{background:var(--cas-50);color:var(--cas-700)}
+.tag-bb{background:var(--bb-50);color:var(--bb-700)}
+.tag-script{background:var(--script-50);color:var(--script-700)}
+.tag-tuning{background:var(--tuning-50);color:var(--tuning-700)}
+.tag-pose{background:var(--pose-50);color:var(--pose-700)}
+.tag-default{background:var(--default-50);color:var(--default)}
+.tag-danger{background:var(--danger-50);color:var(--danger-700)}
+.tag-green{background:var(--primary-50);color:var(--primary-600)}
+.tag-neutral{background:#F0F2F6;color:var(--text-2)}
+.badge{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.src{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:5px;font-size:11px;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--text-2)}
+.src i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.src-patreon i{background:#FF5A4E}.src-tsr i{background:#3A9BDC}.src-tumblr i{background:#36465D}.src-curse i{background:#F16436}.src-local i{background:#A0A7B6}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
+
+/* ---------- top bar ---------- */
+.topbar{height:64px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 16px;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;width:232px}
+.brand-mark{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#2BD49A,#12A3A0);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,180,126,.35)}
+.brand-name{font-weight:700;font-size:15px;letter-spacing:-.01em}
+.brand-sub{font-size:11px;color:var(--muted);margin-top:-2px}
+.search{height:40px;width:380px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 12px;color:var(--muted);font-size:13.5px}
+.search .kbd{margin-left:auto}
+.filters{display:flex;gap:8px}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.game-pill{height:32px;border-radius:999px;padding:0 12px 0 10px;background:var(--primary-50);color:var(--primary-600);display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border:1px solid var(--primary-100)}
+.game-pill .pulse{width:8px;height:8px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.2)}
+.vsep{width:1px;height:24px;background:var(--line)}
+
+/* ---------- three pane ---------- */
+.body{flex:1;display:flex;min-height:0}
+.sidebar{width:264px;background:var(--panel);border-right:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.side-sec{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--muted);padding:12px 10px 6px;display:flex;align-items:center;justify-content:space-between}
+.side-sec .act{font-size:11px;letter-spacing:0;font-weight:600;color:var(--primary-600);text-transform:none}
+.nav{height:28px;border-radius:var(--r-sm);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;color:var(--text-2)}
+.nav .n{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.nav.active{background:var(--primary-50);color:var(--primary-600);font-weight:600}
+.nav.active .n{color:var(--primary-600)}
+.nav.parent{font-weight:600;color:var(--text)}
+.nav.child{padding-left:34px;height:26px;font-size:12.5px}
+.nav .tw{width:10px;color:var(--faint);font-size:9px}
+.nav .sw{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.nav.warn{color:var(--danger-700)}
+.nav.warn .n{background:var(--danger);color:#fff;border-radius:999px;padding:0 6px;font-weight:700;line-height:17px}
+.nav.unknown{background:var(--tuning-50);color:var(--tuning-700);font-weight:600}
+.nav.unknown .n{color:var(--tuning-700);font-weight:700}
+.avatar{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff;flex-shrink:0}
+.avatar.lg{width:32px;height:32px;font-size:12px}
+.avatar.md{width:28px;height:28px;font-size:11px}
+.side-divider{height:1px;background:var(--line-2);margin:8px 6px}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.toolbar{height:52px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--panel-2)}
+.crumb{display:flex;align-items:baseline;gap:8px;white-space:nowrap;font-size:15px;font-weight:700}
+.crumb small{font-size:12px;color:var(--muted);font-weight:500}
+.seg{display:flex;background:#EEF0F5;border-radius:var(--r);padding:3px;gap:2px}
+.seg span{height:26px;padding:0 12px;border-radius:6px;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2);font-weight:500}
+.seg span.on{background:var(--panel);color:var(--text);font-weight:600;box-shadow:var(--sh-1)}
+.seg.icon span{padding:0 8px}
+.seg-label{font-size:12px;color:var(--muted);white-space:nowrap}
+.content{flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:18px}
+.group-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.group-head .gname{font-weight:700;font-size:14px}
+.group-head .gcount{font-size:12px;color:var(--muted)}
+.group-head .line{flex:1;height:1px;background:var(--line)}
+.conf{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;background:var(--primary-50);color:var(--primary-600)}
+.conf.mid{background:var(--tuning-50);color:var(--tuning-700)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--sh-1);display:flex;flex-direction:column;position:relative}
+.card.selected{border-color:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.22),var(--sh-2)}
+.card.disabled .thumb{filter:grayscale(.85);opacity:.6}
+.thumb{height:104px;display:flex;align-items:center;justify-content:center;font-size:40px;position:relative}
+.thumb .badges{position:absolute;top:8px;left:8px;display:flex;gap:4px}
+.thumb .check{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:6px;background:var(--primary);display:flex;align-items:center;justify-content:center}
+.thumb .sw-count{position:absolute;bottom:6px;right:8px;font-size:10px;font-weight:600;color:var(--text-2);background:rgba(255,255,255,.85);border-radius:4px;padding:1px 5px}
+.card-body{padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px}
+.card-name{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-meta{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.card-meta .size{font-size:11px;color:var(--muted)}
+.b-script{background:var(--script);color:#fff}.b-merged{background:#0EA5E9;color:#fff}.b-dup{background:var(--conflict);color:#fff}.b-dis{background:#6B7280;color:#fff}
+
+/* gradients */
+.g-pink{background:linear-gradient(135deg,#FFE0EE,#FBC7DF)}
+.g-peach{background:linear-gradient(135deg,#FFE9DC,#FFD0B8)}
+.g-rose{background:linear-gradient(135deg,#FCE3F1,#E9D5FF)}
+.g-blue{background:linear-gradient(135deg,#DDEBFF,#C5DBFD)}
+.g-sky{background:linear-gradient(135deg,#E0F4FF,#C9E6FA)}
+.g-violet{background:linear-gradient(135deg,#ECE4FF,#D9CBFE)}
+.g-amber{background:linear-gradient(135deg,#FFF3D6,#FDE2A6)}
+.g-mint{background:linear-gradient(135deg,#DDF7EC,#BFEEDA)}
+.g-teal{background:linear-gradient(135deg,#D9F6F7,#B5EBEE)}
+.g-gray{background:linear-gradient(135deg,#EEF1F5,#DDE2EA)}
+
+/* ---------- details panel ---------- */
+.details{width:340px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.details-scroll{flex:1;padding:16px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.hero{height:150px;flex-shrink:0;border-radius:var(--r-lg);display:flex;align-items:center;justify-content:center;font-size:80px;position:relative}
+.hero .swatches{position:absolute;bottom:10px;left:10px;display:flex;gap:4px}
+.hero .swatches i{width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:var(--sh-1);display:block}
+.hero .swatches span{font-size:11px;font-weight:600;color:var(--text-2);background:rgba(255,255,255,.85);border-radius:999px;padding:0 6px;line-height:16px;margin-left:2px}
+.d-title{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.d-file{font-size:11.5px;color:var(--muted);margin-top:2px}
+.prop{display:flex;flex-direction:column;gap:6px}
+.prop-label{font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--muted);text-transform:uppercase}
+.creator-box{border:1px solid var(--line);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--panel-2)}
+.creator-box .who{display:flex;align-items:center;gap:8px}
+.creator-box .who b{font-size:13.5px}
+.creator-box .from{font-size:11.5px;color:var(--text-2);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ev{display:inline-flex;align-items:center;gap:4px;font-size:11px;background:#F0F2F6;border-radius:4px;padding:1px 6px;color:var(--text-2)}
+.link{color:var(--primary-600);font-weight:600;font-size:12px}
+.catpath{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.catpath .sep{color:var(--faint)}
+.restable{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.restable .rr{display:flex;align-items:center;height:26px;padding:0 10px;font-size:12px;border-top:1px solid var(--line-2);gap:8px}
+.restable .rr:first-child{border-top:none}
+.restable .rr.h{background:var(--panel-2);font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.restable .rr .t{color:var(--muted);font-size:11px;width:80px}
+.restable .rr .c{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.kv{display:grid;grid-template-columns:84px 1fr;row-gap:6px;font-size:12px}
+.kv dt{color:var(--muted)}
+.kv dd{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-actions{padding:12px 16px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.d-actions .btn{justify-content:center}
+
+.statusbar{height:30px;background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;padding:0 16px;gap:16px;font-size:11.5px;color:var(--text-2)}
+.statusbar .sep{color:var(--faint)}
+.statusbar .right{margin-left:auto;display:flex;gap:16px;align-items:center}
+
+/* ---------- wizard ---------- */
+.dim-bg{position:absolute;inset:0;display:flex;flex-direction:column;filter:blur(1.5px);opacity:.55}
+.scrim{position:absolute;inset:0;background:rgba(26,31,44,.38)}
+.modal{position:absolute;left:48px;top:48px;width:1344px;height:804px;background:var(--bg);border-radius:var(--r-xl);box-shadow:var(--sh-3);display:flex;flex-direction:column;overflow:hidden}
+.m-head{height:72px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:24px}
+.m-title{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.m-sub{font-size:12px;color:var(--muted)}
+.stepper{display:flex;align-items:center;gap:8px;margin-left:auto;margin-right:auto}
+.step{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);font-weight:500}
+.step .num{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:var(--panel)}
+.step.done{color:var(--text-2)}
+.step.done .num{background:var(--primary-50);border-color:var(--primary-100);color:var(--primary-600)}
+.step.cur{color:var(--text);font-weight:700}
+.step.cur .num{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 0 0 4px rgba(22,180,126,.18)}
+.step-line{width:40px;height:2px;background:var(--line);border-radius:2px}
+.step-line.done{background:var(--primary)}
+.close-x{width:32px;height:32px;border-radius:var(--r);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.m-body{flex:1;display:flex;min-height:0}
+.m-left{width:380px;border-right:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:12px;background:var(--panel-2)}
+.h-sec{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.tpl{border:1px solid var(--line);background:var(--panel);border-radius:var(--r-lg);padding:12px 14px;display:flex;gap:12px;align-items:flex-start;box-shadow:var(--sh-1)}
+.tpl.on{border-color:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.18)}
+.radio{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--faint);margin-top:2px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.tpl.on .radio{border-color:var(--primary)}
+.tpl.on .radio::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--primary)}
+.tpl-name{font-weight:700;font-size:13.5px;display:flex;gap:8px;align-items:center}
+.tpl-desc{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.pattern{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;background:#F2F4F8;border-radius:6px;padding:5px 8px;color:var(--text-2);display:inline-block}
+.pattern b{color:var(--primary-600);font-weight:600}
+.pattern em{color:var(--cas-700);font-style:normal;font-weight:600}
+.rules{border:1px solid var(--line);background:var(--panel);border-radius:var(--r-lg);padding:6px 0}
+.rule{display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:12.5px;color:var(--text-2)}
+.cbox{width:18px;height:18px;border-radius:5px;background:var(--primary);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cbox.off{background:var(--panel);border:1.5px solid var(--faint)}
+.rule .lock{margin-left:auto;font-size:10.5px;color:var(--muted)}
+.m-right{flex:1;min-width:0;padding:20px 24px;display:flex;flex-direction:column;gap:14px}
+.summary{display:flex;gap:12px}
+.stat{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--sh-1)}
+.stat .v{font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .l{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.stat.safe{background:var(--primary-50);border-color:var(--primary-100)}
+.stat.safe .v{color:var(--primary-600)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--text-2);align-items:center}
+.legend .lg{display:flex;align-items:center;gap:6px}
+.legend .lg i{width:10px;height:10px;border-radius:3px;display:block}
+.trees{flex:1;display:flex;gap:12px;min-height:0}
+.tree-col{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--sh-1)}
+.tree-head{height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);font-weight:700;font-size:13px}
+.tree-head .pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px}
+.tree-head .path{margin-left:auto;font-weight:400}
+.tree{padding:6px 0;display:flex;flex-direction:column;overflow:hidden;flex:1}
+.tn{height:25px;display:flex;align-items:center;gap:6px;font-size:12.5px;padding-right:12px;color:var(--text-2);border-left:3px solid transparent;white-space:nowrap}
+.tn .ic{width:16px;text-align:center;font-size:12px;flex-shrink:0}
+.tn .nm{overflow:hidden;text-overflow:ellipsis}
+.tn .meta{margin-left:auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tn.folder{color:var(--text);font-weight:600}
+.tn.mv{background:var(--moved-50);border-left-color:var(--moved)}
+.tn.mv .meta{color:var(--moved);font-weight:600}
+.tn.rn{background:var(--renamed-50);border-left-color:var(--renamed)}
+.tn.rn .meta{color:var(--renamed);font-weight:600}
+.tn.cf{background:var(--conflict-50);border-left-color:var(--conflict)}
+.tn.cf .meta{color:#B4690E;font-weight:600}
+.tn.newf .nm::after{content:"NEW";font-size:9px;font-weight:800;color:var(--primary-600);background:var(--primary-50);border-radius:3px;padding:1px 4px;margin-left:6px;letter-spacing:.04em}
+.tn.out{opacity:.45;text-decoration:line-through}
+.m-foot{height:72px;background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:16px}
+.m-foot .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2)}
+.m-foot .right{margin-left:auto;display:flex;gap:10px;align-items:center}
+.notice{display:flex;align-items:center;gap:8px;background:var(--conflict-50);border:1px solid #FBE2B0;color:#8A5309;border-radius:var(--r);padding:8px 12px;font-size:12px}
+
+/* ---------- creator review ---------- */
+.cr-body{flex:1;display:flex;flex-direction:column;padding:20px 24px;gap:14px;min-height:0}
+.cr-toolbar{display:flex;align-items:center;gap:10px}
+.cr-search{height:34px;width:280px;border-radius:var(--r);background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:13px}
+.cr-split{flex:1;display:flex;gap:16px;min-height:0}
+.table{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--sh-1)}
+.tr{display:grid;grid-template-columns:28px 172px 48px 120px 112px minmax(0,1fr) 212px;align-items:center;gap:10px;padding:0 16px;height:52px;border-top:1px solid var(--line-2);font-size:12.5px}
+.tr.th{height:36px;border-top:none;background:var(--panel-2);font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--line)}
+.tr.sel{background:#F5FBF8}
+.tr .name{display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px}
+.tr .name>div{min-width:0}.tr .name small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--muted);font-size:11px}
+.tr .files{font-variant-numeric:tabular-nums;font-weight:600}
+.srcs{display:flex;gap:4px;flex-wrap:wrap}
+.bar{display:flex;align-items:center;gap:8px}
+.bar .track{flex:1;height:6px;border-radius:999px;background:#EEF0F5;overflow:hidden}
+.bar .fill{height:100%;border-radius:999px;background:var(--primary)}
+.bar .fill.mid{background:var(--conflict)}
+.bar .fill.low{background:var(--danger)}
+.bar .pct{font-size:11.5px;font-weight:700;width:32px;text-align:right;font-variant-numeric:tabular-nums}
+.samples{display:flex;flex-direction:column;gap:2px;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--text-2);overflow:hidden}
+.samples span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.samples span b{color:var(--primary-600);font-weight:600}
+.acts{display:flex;gap:4px;justify-content:flex-end;flex-wrap:nowrap;min-width:0}
+.acts .btn{flex-shrink:0}
+.btn-ok{background:var(--primary-50);border-color:var(--primary-100);color:var(--primary-600);box-shadow:none}
+.btn-ok.done{background:var(--primary);color:#fff;border-color:var(--primary-600)}
+.unknown-panel{width:360px;background:var(--panel);border:1px solid #FBE2B0;border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--sh-1)}
+.up-head{padding:14px 16px;background:linear-gradient(180deg,#FFF7E8,#FFFDF8);border-bottom:1px solid #FBE2B0;display:flex;gap:12px;align-items:center}
+.up-icon{width:40px;height:40px;border-radius:12px;background:var(--tuning);display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:800}
+.up-title{font-size:15px;font-weight:700}
+.up-sub{font-size:12px;color:#8A5309}
+.up-body{padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:hidden}
+.cluster{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.cluster-top{display:flex;align-items:center;gap:8px}
+.cluster-top .pfx{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;font-weight:700;background:#F2F4F8;border-radius:4px;padding:1px 6px}
+.cluster-top .cnt{font-size:11.5px;color:var(--muted)}
+.suggest{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
+.suggest .arrow{color:var(--faint)}
+.rule-box{border:1.5px dashed var(--primary-100);background:var(--primary-50);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.rule-box .rl{font-size:12.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.input{height:28px;border:1px solid var(--line);border-radius:6px;background:#fff;display:inline-flex;align-items:center;padding:0 8px;font-size:12px;gap:6px}
+.loose{display:flex;flex-direction:column;gap:4px}
+.loose .lf{display:flex;align-items:center;gap:8px;font-size:11.5px;font-family:"Cascadia Code",Consolas,monospace;color:var(--text-2);height:22px}
+.loose .lf .q{margin-left:auto;font-family:var(--font);font-size:11px;color:var(--muted)}
+
+/* ---------- creator actions (proposal) ---------- */
+.pop{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-3);z-index:5;overflow:hidden}
+.menu{width:264px;padding:6px}
+.mi{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:6px;font-size:13px;color:var(--text)}
+.mi.hover{background:#F2F4F8}
+.mi svg{color:var(--muted)}
+.mi .k{margin-left:auto;font-size:11px;color:var(--muted)}
+.mi.danger{color:var(--danger-700)}
+.mi.danger svg{color:var(--danger-700)}
+.mi-sub{font-size:11px;color:var(--muted);padding:0 10px 6px 38px;margin-top:-6px}
+.msep{height:1px;background:var(--line-2);margin:5px 4px}
+.btn.open{background:#F2F4F8;color:var(--text)}
+.undo-bar{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--text-2);border-radius:var(--r);padding:9px 14px;font-size:12.5px;color:var(--text-2);box-shadow:var(--sh-1)}
+.undo-bar b{color:var(--text)}
+.undo-bar .link{margin-left:auto}
+.link{color:var(--primary-600);font-weight:600;font-size:12px}
+.ignored{border-top:1px solid var(--line-2);padding:10px 16px 12px;display:flex;flex-direction:column;gap:7px}
+.ignored .h{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:flex;gap:6px;align-items:center}
+.ignored .h span{font-weight:400;text-transform:none;letter-spacing:0}
+.ign{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 4px 0 9px;border-radius:999px;background:#F0F2F6;color:var(--text-2);font-size:12px;text-decoration:line-through;text-decoration-color:var(--faint)}
+.ign i{font-style:normal;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--primary-600);font-size:11px;font-weight:700;border:1px solid var(--line)}
+.cb{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--faint);background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.cb.on{background:var(--primary);border-color:var(--primary)}
+.cb.mixed{background:var(--primary);border-color:var(--primary)}
+.cb.mixed::after{content:"";width:8px;height:2px;background:#fff;border-radius:1px}
+.files-pane{background:#FAFBFD;border-top:1px solid var(--line-2);padding:8px 16px 10px 54px;display:flex;flex-direction:column;gap:2px}
+.fp-tools{display:flex;align-items:center;gap:10px;height:34px}
+.fp-search{height:28px;width:220px;border:1px solid var(--line);border-radius:6px;background:#fff;display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--muted);font-size:12px}
+.fr{display:grid;grid-template-columns:22px minmax(0,1fr) 120px 190px 150px;align-items:center;gap:10px;height:28px;padding:0 8px;border-radius:6px;font-size:12px}
+.fr.on{background:var(--primary-50)}
+.fr .fn{font-family:"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .fn b{color:var(--primary-600);font-weight:600}
+.fr .fo{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .why{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.byyou{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:999px;background:var(--moved-50);color:#2A62C2;font-size:10.5px;font-weight:700}
+.selbar{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;background:var(--text);color:#fff;font-size:13px;margin-top:auto}
+.selbar .n{font-weight:700}
+.selbar .btn{background:#2B3243;border-color:#3A4256;color:#fff;box-shadow:none}
+.selbar .btn.primary{background:var(--primary);border-color:var(--primary-600)}
+.selbar .x{margin-left:auto;color:#B5BBC9;font-size:12.5px}
+.picker{width:340px}
+.pk-head{padding:12px 14px 8px;font-size:12px;color:var(--muted)}
+.pk-head b{color:var(--text);font-size:13px}
+.pk-search{margin:0 12px 8px;height:34px;border:1.5px solid var(--primary);border-radius:var(--r);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;box-shadow:0 0 0 3px rgba(22,180,126,.15)}
+.pk-search .caret{width:1px;height:16px;background:var(--text);margin-left:-6px}
+.pk-list{padding:0 6px 6px;display:flex;flex-direction:column;gap:1px}
+.pk-sec{font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;padding:6px 8px 4px}
+.pk-item{display:flex;align-items:center;gap:10px;height:38px;padding:0 8px;border-radius:6px;font-size:13px}
+.pk-item.hover{background:var(--primary-50)}
+.pk-item .c{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.pk-item .ok{font-size:11px;color:var(--primary-600);font-weight:600}
+.pk-new{display:flex;align-items:center;gap:10px;height:40px;padding:0 8px;border-radius:6px;font-size:13px;color:var(--primary-600);font-weight:600;border-top:1px solid var(--line-2);margin:4px 0 0;border-radius:0 0 6px 6px}
+.pk-new .plus{width:28px;height:28px;border-radius:50%;border:1.5px dashed var(--primary);display:flex;align-items:center;justify-content:center;font-size:15px}
+.pk-foot{background:var(--panel-2);border-top:1px solid var(--line-2);padding:9px 14px;font-size:11.5px;color:var(--muted);display:flex;gap:6px}
+.lf .cb{width:14px;height:14px}
+.lf.on{background:var(--primary-50);border-radius:4px}
+.up-sel{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--r);background:var(--primary-50);border:1px solid var(--primary-100);font-size:12px;color:var(--primary-600);font-weight:600}
+.notes{width:1440px;background:var(--panel);border-radius:10px;box-shadow:var(--sh-2);padding:28px 36px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;font-size:13px;color:var(--text-2);line-height:1.55}
+.notes h2{grid-column:1/-1;font-size:18px;color:var(--text)}
+.notes h3{font-size:13.5px;color:var(--text);margin-bottom:6px}
+.notes ul{padding-left:18px;display:flex;flex-direction:column;gap:5px}
+.notes .q{grid-column:1/-1;background:var(--tuning-50);border:1px solid #FBE2B0;border-radius:var(--r);padding:12px 16px;color:#7A4A06}
+.notes .q b{color:#5C3700}
+.frame-label{width:1440px;font-size:15px;font-weight:700;color:#4A5163;margin-bottom:-64px}
+</style>
+</head>
+<body>
+
+<div class="frame-label">03a · Creator review: the ⋯ menu and “Not a creator”</div>
+<section class="frame frame-creators" data-name="Creator review – row menu">
+  <div class="dim-bg">
+    <div class="titlebar"><span>CC Organizer — Library</span></div>
+    <div class="topbar"><div class="brand"><div class="brand-mark"></div><div class="brand-name">CC Organizer</div></div><div class="search">Search…</div></div>
+    <div class="body"><div class="sidebar"></div><div class="main"></div><div class="details"></div></div>
+  </div>
+  <div class="scrim"></div>
+
+  <div class="modal">
+    <div class="m-head">
+      <div>
+        <div class="m-title">Review detected creators</div>
+        <div class="m-sub">141 creators found · 8 need a look · corrections become reusable rules</div>
+      </div>
+      <div class="stepper">
+        <div class="step done"><span class="num">✓</span>Template</div><span class="step-line done"></span>
+        <div class="step cur"><span class="num">2</span>Review creators</div><span class="step-line"></span>
+        <div class="step"><span class="num">3</span>Preview</div><span class="step-line"></span>
+        <div class="step"><span class="num">4</span>Apply</div>
+      </div>
+      <span class="close-x">✕</span>
+    </div>
+
+    <div class="cr-body">
+      <div class="cr-toolbar">
+        <div class="cr-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#8A91A3" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="#8A91A3" stroke-width="2" stroke-linecap="round"/></svg>Filter creators…</div>
+        <div class="seg"><span class="on">All 141</span><span>Needs review 8</span><span>Confirmed 118</span></div>
+        <span class="btn btn-sm btn-ghost" style="margin-left:auto">Sort: Files ▾</span>
+        <span class="btn btn-sm">✓ Confirm all ≥ 85%</span>
+      </div>
+
+      <div class="undo-bar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="m6 6 12 12" stroke="currentColor" stroke-width="2"/></svg>
+        <span><b>“Hair”</b> is no longer treated as a creator. Its 31 files: 4 matched another creator, 27 are now unknown.</span>
+        <span class="link">Undo</span>
+      </div>
+
+      <div class="cr-split" style="position:relative">
+        <div class="table">
+          <div class="tr th"><span></span><span>Creator</span><span>Files</span><span>Sources</span><span>Confidence</span><span>Sample filenames</span><span style="text-align:right">Action</span></div>
+
+          <div class="tr">
+            <span class="cbox"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <div class="name"><span class="avatar lg" style="background:#F06BA8">ST</span><div>simsTrouble<small>patreon.com/simstrouble</small></div></div>
+            <span class="files">1,340</span>
+            <div class="srcs"><span class="src src-patreon"><i></i>Patreon</span></div>
+            <div class="bar"><div class="track"><div class="fill" style="width:92%"></div></div><span class="pct">92%</span></div>
+            <div class="samples"><span><b>simsTrouble_</b>WavyBob_Hair.package</span><span><b>simsTrouble_</b>CargoPants_F.package</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok done">✓ Confirmed</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost">⋯</span></div>
+          </div>
+
+          <div class="tr">
+            <span class="cbox off"></span>
+            <div class="name"><span class="avatar lg" style="background:#F59E0B">PP</span><div>PixelPeach<small>prefix PP_, pixelpeach_</small></div></div>
+            <span class="files">986</span>
+            <div class="srcs"><span class="src src-tumblr"><i></i>Tumblr</span><span class="src src-curse"><i></i>Curse</span></div>
+            <div class="bar"><div class="track"><div class="fill" style="width:88%"></div></div><span class="pct">88%</span></div>
+            <div class="samples"><span><b>PP_</b>ribbon_ponytail.package</span><span><b>pp_</b>hairphysics.ts4script</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok">Confirm</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost">⋯</span></div>
+          </div>
+
+          <div class="tr sel">
+            <span class="cbox off"></span>
+            <div class="name"><span class="avatar lg" style="background:#64748B">TO</span><div>Top<small>prefix Top_</small></div></div>
+            <span class="files">58</span>
+            <div class="srcs"><span class="src src-local"><i></i>Folder</span></div>
+            <div class="bar"><div class="track"><div class="fill mid" style="width:56%"></div></div><span class="pct">56%</span></div>
+            <div class="samples"><span><b>Top_</b>cropped_knit.package</span><span><b>Top_</b>oversized_tee_v2.package</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok">Confirm</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost open">⋯</span></div>
+          </div>
+
+          <div class="tr">
+            <span class="cbox off"></span>
+            <div class="name"><span class="avatar lg" style="background:#8B5CF6">LA</span><div>luxeAtelier<small>thesimsresource.com/artists/…</small></div></div>
+            <span class="files">712</span>
+            <div class="srcs"><span class="src src-tsr"><i></i>TSR</span></div>
+            <div class="bar"><div class="track"><div class="fill mid" style="width:74%"></div></div><span class="pct">74%</span></div>
+            <div class="samples"><span><b>luxe_</b>chignon_paris.package</span><span>TSR_<b>luxeAtelier</b>_Gown07.package</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok">Confirm</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost">⋯</span></div>
+          </div>
+
+          <div class="tr">
+            <span class="cbox"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <div class="name"><span class="avatar lg" style="background:#4C8DF6">MB</span><div>MoonlitBuilds<small>folder “moonlitbuilds stuff”</small></div></div>
+            <span class="files">655</span>
+            <div class="srcs"><span class="src src-patreon"><i></i>Patreon</span><span class="src src-local"><i></i>Folder</span></div>
+            <div class="bar"><div class="track"><div class="fill" style="width:96%"></div></div><span class="pct">96%</span></div>
+            <div class="samples"><span><b>moonlit_</b>kitchen_set_v2.package</span><span><b>mb_</b>rattan_chair.package</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok done">✓ Confirmed</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost">⋯</span></div>
+          </div>
+
+          <div class="tr">
+            <span class="cbox off"></span>
+            <div class="name"><span class="avatar lg" style="background:#14B8C4">VC</span><div>Velvet CC<small>filename + STBL strings</small></div></div>
+            <span class="files">431</span>
+            <div class="srcs"><span class="src src-patreon"><i></i>Patreon</span></div>
+            <div class="bar"><div class="track"><div class="fill mid" style="width:68%"></div></div><span class="pct">68%</span></div>
+            <div class="samples"><span><b>VelvetCC_</b>satin_gown.package</span><span><b>velvet_</b>heels_01.package</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok">Confirm</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost">⋯</span></div>
+          </div>
+
+          <div class="tr">
+            <span class="cbox off"></span>
+            <div class="name"><span class="avatar lg" style="background:#EC4899">CB</span><div>cozyBunnySims<small>tuning instance “cozybunny:…”</small></div></div>
+            <span class="files">214</span>
+            <div class="srcs"><span class="src src-curse"><i></i>Curse</span></div>
+            <div class="bar"><div class="track"><div class="fill" style="width:90%"></div></div><span class="pct">90%</span></div>
+            <div class="samples"><span><b>cozybunny_</b>BetterBakery.package</span><span><b>cozybunny_</b>core.ts4script</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok">Confirm</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost">⋯</span></div>
+          </div>
+
+          <div class="tr" style="color:var(--muted);height:40px"><span></span><span>… 134 more creators</span></div>
+        </div>
+
+        <!-- the ⋯ menu of the "Top" row -->
+        <div class="pop menu" style="right:392px;top:142px">
+          <div class="mi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 3h8l4 4v14H6V3Zm8 0v4h4" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Show its 58 files</div>
+          <div class="mi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 12h13m-4-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Move files to…</div>
+          <div class="mi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 4v6a6 6 0 0 0 6 6h6m-4-4 4 4-4 4M6 20v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Merge into…</div>
+          <div class="msep"></div>
+          <div class="mi danger hover"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="m6 6 12 12" stroke="currentColor" stroke-width="1.8"/></svg>Not a creator</div>
+          <div class="mi-sub">Forget “Top” as a name. Its files go to another clue or to Unknown.</div>
+        </div>
+
+        <div class="unknown-panel">
+          <div class="up-head">
+            <div class="up-icon">?</div>
+            <div class="grow">
+              <div class="up-title">Unknown creator – 115 files</div>
+              <div class="up-sub">Below 50% confidence · will go to <span class="mono">_Unknown Creator</span></div>
+            </div>
+          </div>
+          <div class="up-body">
+            <div class="h-sec">Suggested matches</div>
+            <div class="cluster">
+              <div class="cluster-top"><span class="pfx">xyz_*</span><span class="cnt">31 files · CAS Hair, Tops</span><span class="conf mid" style="margin-left:auto">looks like 1 creator</span></div>
+              <div class="suggest"><span class="arrow">↳</span>Same zip as <b>PixelPeach</b> files? <span class="ev">Nov 12 · 14:02</span></div>
+              <div class="row" style="gap:6px"><span class="btn btn-sm btn-ok">Assign to PixelPeach</span><span class="btn btn-sm">New creator…</span></div>
+            </div>
+            <div class="h-sec" style="margin-top:2px">Loose files · 72</div>
+            <div class="loose">
+              <div class="lf">📄 Hair_messy_bun.package<span class="q">CAS · Hair</span></div>
+              <div class="lf">📄 Hair_long_waves_v3.package<span class="q">CAS · Hair</span></div>
+              <div class="lf">📄 untitled(3).package<span class="q">CAS · Shoes</span></div>
+              <div class="lf">📄 newhair_final_FINAL.package<span class="q">CAS · Hair</span></div>
+            </div>
+          </div>
+          <div class="ignored">
+            <div class="h">Not creators <span>· never used as a creator name again</span></div>
+            <div class="row" style="gap:6px;flex-wrap:wrap"><span class="ign">Hair <i title="Restore">↺</i></span><span class="ign">Final <i title="Restore">↺</i></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="m-foot">
+      <span class="btn">← Back</span>
+      <span class="chk muted">118 confirmed · 23 pending · 115 unknown → _Unknown Creator</span>
+      <div class="right">
+        <span class="btn btn-ghost">Cancel</span>
+        <span class="btn btn-primary btn-lg">Continue to preview →</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="frame-label">03b · Creator review: a creator's files, “Move to…” and a new creator</div>
+<section class="frame frame-creators" data-name="Creator review – move files">
+  <div class="dim-bg">
+    <div class="titlebar"><span>CC Organizer — Library</span></div>
+    <div class="topbar"><div class="brand"><div class="brand-mark"></div><div class="brand-name">CC Organizer</div></div><div class="search">Search…</div></div>
+    <div class="body"><div class="sidebar"></div><div class="main"></div><div class="details"></div></div>
+  </div>
+  <div class="scrim"></div>
+
+  <div class="modal">
+    <div class="m-head">
+      <div>
+        <div class="m-title">Review detected creators</div>
+        <div class="m-sub">141 creators found · 8 need a look · corrections become reusable rules</div>
+      </div>
+      <div class="stepper">
+        <div class="step done"><span class="num">✓</span>Template</div><span class="step-line done"></span>
+        <div class="step cur"><span class="num">2</span>Review creators</div><span class="step-line"></span>
+        <div class="step"><span class="num">3</span>Preview</div><span class="step-line"></span>
+        <div class="step"><span class="num">4</span>Apply</div>
+      </div>
+      <span class="close-x">✕</span>
+    </div>
+
+    <div class="cr-body">
+      <div class="cr-toolbar">
+        <div class="cr-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#8A91A3" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="#8A91A3" stroke-width="2" stroke-linecap="round"/></svg>Filter creators…</div>
+        <div class="seg"><span class="on">All 141</span><span>Needs review 8</span><span>Confirmed 118</span></div>
+        <span class="btn btn-sm btn-ghost" style="margin-left:auto">Sort: Files ▾</span>
+        <span class="btn btn-sm">✓ Confirm all ≥ 85%</span>
+      </div>
+
+      <div class="cr-split" style="position:relative">
+        <div class="table">
+          <div class="tr th"><span></span><span>Creator</span><span>Files</span><span>Sources</span><span>Confidence</span><span>Sample filenames</span><span style="text-align:right">Action</span></div>
+
+          <div class="tr">
+            <span class="cbox"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <div class="name"><span class="avatar lg" style="background:#F06BA8">ST</span><div>simsTrouble<small>patreon.com/simstrouble</small></div></div>
+            <span class="files">1,340</span>
+            <div class="srcs"><span class="src src-patreon"><i></i>Patreon</span></div>
+            <div class="bar"><div class="track"><div class="fill" style="width:92%"></div></div><span class="pct">92%</span></div>
+            <div class="samples"><span><b>simsTrouble_</b>WavyBob_Hair.package</span><span><b>simsTrouble_</b>CargoPants_F.package</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok done">✓ Confirmed</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost">⋯</span></div>
+          </div>
+
+          <div class="tr sel">
+            <span class="cbox off"></span>
+            <div class="name"><span class="avatar lg" style="background:#F59E0B">PP</span><div>PixelPeach<small>prefix PP_, pixelpeach_</small></div></div>
+            <span class="files">986</span>
+            <div class="srcs"><span class="src src-tumblr"><i></i>Tumblr</span><span class="src src-curse"><i></i>Curse</span></div>
+            <div class="bar"><div class="track"><div class="fill" style="width:88%"></div></div><span class="pct">88%</span></div>
+            <div class="samples"><span><b>PP_</b>ribbon_ponytail.package</span><span><b>pp_</b>hairphysics.ts4script</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok">Confirm</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost">▴ Files</span></div>
+          </div>
+
+          <div class="files-pane">
+            <div class="fp-tools">
+              <span class="cb mixed"></span>
+              <div class="fp-search"><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#8A91A3" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="#8A91A3" stroke-width="2" stroke-linecap="round"/></svg>bella</div>
+              <span class="muted" style="font-size:12px">3 of 986 files match</span>
+              <span class="link" style="margin-left:auto">Clear filter</span>
+            </div>
+            <div class="fr on"><span class="cb on"><svg width="10" height="10" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="fn">PP_x_<b>bella</b>_lace_dress.package</span><span><span class="tag tag-cas">CAS · Full body</span></span><span class="fo">Mods\PixelPeach\Collab\</span><span class="why">prefix PP_</span></div>
+            <div class="fr on"><span class="cb on"><svg width="10" height="10" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="fn">PP_x_<b>bella</b>_pearl_earrings.package</span><span><span class="tag tag-cas">CAS · Accessory</span></span><span class="fo">Mods\PixelPeach\Collab\</span><span class="why">prefix PP_</span></div>
+            <div class="fr on"><span class="cb on"><svg width="10" height="10" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="fn"><b>Bella</b>Rose_updo.package</span><span><span class="tag tag-cas">CAS · Hair</span></span><span class="fo">Mods\PixelPeach\</span><span class="why">folder “PixelPeach”</span></div>
+            <div class="fr" style="margin-top:6px;border-top:1px dashed var(--line);border-radius:0;padding-top:6px;height:34px"><span></span><span class="fn" style="color:var(--text-2)">PP_ribbon_ponytail.package</span><span><span class="tag tag-cas">CAS · Hair</span></span><span class="fo">Mods\PixelPeach\</span><span><span class="byyou">↳ set by you</span> <span class="link" style="font-size:11px">Reset</span></span></div>
+          </div>
+
+          <div class="tr">
+            <span class="cbox off"></span>
+            <div class="name"><span class="avatar lg" style="background:#8B5CF6">LA</span><div>luxeAtelier<small>thesimsresource.com/artists/…</small></div></div>
+            <span class="files">712</span>
+            <div class="srcs"><span class="src src-tsr"><i></i>TSR</span></div>
+            <div class="bar"><div class="track"><div class="fill mid" style="width:74%"></div></div><span class="pct">74%</span></div>
+            <div class="samples"><span><b>luxe_</b>chignon_paris.package</span><span>TSR_<b>luxeAtelier</b>_Gown07.package</span></div>
+            <div class="acts"><span class="btn btn-sm btn-ok">Confirm</span><span class="btn btn-sm btn-ghost">Rename</span><span class="btn btn-sm btn-ghost">⋯</span></div>
+          </div>
+
+          <div class="selbar">
+            <span class="n">3 files selected</span>
+            <span class="btn btn-sm primary">Move to… ▾</span>
+            <span class="x">Clear selection · Esc</span>
+          </div>
+        </div>
+
+        <!-- the Move to picker -->
+        <div class="pop picker" style="left:150px;bottom:56px">
+          <div class="pk-head"><b>Move 3 files to</b></div>
+          <div class="pk-search">Bella<span class="caret"></span></div>
+          <div class="pk-list">
+            <div class="pk-sec">Creators</div>
+            <div class="pk-item hover"><span class="avatar md" style="background:#E11D74">BR</span>BellaRose Sims<span class="c">42 files</span><span class="ok">✓</span></div>
+            <div class="pk-item"><span class="avatar md" style="background:#0EA5E9">IB</span>Isabella Builds<span class="c">7 files</span></div>
+            <div class="pk-new"><span class="plus">+</span>New creator “Bella”</div>
+          </div>
+          <div class="pk-foot">ⓘ Remembered for these file names, so they stay with the new creator after rescans and moves.</div>
+        </div>
+
+        <div class="unknown-panel">
+          <div class="up-head">
+            <div class="up-icon">?</div>
+            <div class="grow">
+              <div class="up-title">Unknown creator – 88 files</div>
+              <div class="up-sub">Below 50% confidence · will go to <span class="mono">_Unknown Creator</span></div>
+            </div>
+          </div>
+          <div class="up-body">
+            <div class="h-sec">Suggested matches</div>
+            <div class="cluster">
+              <div class="cluster-top"><span class="pfx">[ab] *</span><span class="cnt">12 files · Build/Buy Decor</span></div>
+              <div class="suggest"><span class="arrow">↳</span>Matches <b>MoonlitBuilds</b> naming 61% <span class="link" style="margin-left:auto">Assign</span></div>
+            </div>
+            <div class="h-sec" style="margin-top:2px">Loose files · 45</div>
+            <div class="loose">
+              <div class="lf on"><span class="cb on"><svg width="9" height="9" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>untitled(3).package<span class="q">CAS · Shoes</span></div>
+              <div class="lf on"><span class="cb on"><svg width="9" height="9" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>newhair_final_FINAL.package<span class="q">CAS · Hair</span></div>
+              <div class="lf"><span class="cb"></span>sofa_green.package<span class="q">BB · Seating</span></div>
+              <div class="lf"><span class="cb"></span>mirror2.package<span class="q">BB · Decor</span></div>
+            </div>
+            <div class="up-sel">2 selected<span class="btn btn-sm btn-ok" style="margin-left:auto">Assign to… ▾</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="m-foot">
+      <span class="btn">← Back</span>
+      <span class="chk muted">118 confirmed · 23 pending · 88 unknown → _Unknown Creator</span>
+      <div class="right">
+        <span class="btn btn-ghost">Cancel</span>
+        <span class="btn btn-primary btn-lg">Continue to preview →</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="notes">
+  <h2>How it behaves</h2>
+  <div>
+    <h3>Not a creator (03a)</h3>
+    <ul>
+      <li>In the ⋯ menu of a creator you haven't confirmed. For a confirmed one the menu offers “Unconfirm” first, so a creator you trusted can't vanish by one mis-click.</li>
+      <li>The name is forgotten: the detector never uses it again, in this library or others. Each of its files falls back to its next clue (a folder, a zip, a prefix) or to Unknown.</li>
+      <li>The bar under the toolbar says what happened and offers Undo. Later, the “Not creators” chips at the bottom of the Unknown panel bring a name back.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>A creator's files (03b)</h3>
+    <ul>
+      <li>“Show its files” (or ▾ Files) opens the row: every file with its kind, folder and the clue that put it here, filterable by name.</li>
+      <li>Tick files, then <b>Move to…</b> in the dark bar at the bottom. Shift-click ticks a range, the header box ticks all shown.</li>
+      <li>Files you placed yourself say “set by you”, with Reset to hand them back to the detector.</li>
+      <li>Moving a whole creator stays “Merge into…” (it's the same as Rename to an existing name).</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Move to… and new creators</h3>
+    <ul>
+      <li>One picker everywhere: Move files, Merge into, Assign loose Unknown files, and the cluster's “New creator…”.</li>
+      <li>Type to filter existing creators. A name that doesn't exist yet shows “+ New creator “…””: that's how you make a custom creator. It's confirmed straight away.</li>
+      <li>The choice is remembered by file name, not by path, so it survives rescans, organizing and moving folders by hand. Nothing moves on disk here: the Preview step shows where files go.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Table tweaks (after the build)</h3>
+    <ul>
+      <li>The first column is a real tick box, only for creators you haven't confirmed; a confirmed one has none, its “✓ Confirmed” button says it. The header box ticks every unconfirmed creator shown. Ticked rows turn light green, and the dark bar at the bottom says “3 creators selected · ✓ Confirm 3” (with Undo after).</li>
+      <li>While the screen detects (right after Organize) or saves a correction, a white veil fades over the table and the Unknown panel, with a spinner pill: “Looking for creators in N files…” / “Updating creators…”. It takes the clicks, and “Continue to preview” waits for it.</li>
+      <li>“Sort: Most files ▾” opens a menu, like the library's: Most files first, Least sure first, Most sure first, Name (A–Z).</li>
+    </ul>
+  </div>
+  <div class="q"><b>Left out on purpose:</b> a stand-alone “+ New creator” button. The review lists creators by their files, so an empty creator would have no row; you create one by moving files to it. Easy to add if you want a place to set up names before organizing.</div>
+</div>
+
+</body>
+</html>

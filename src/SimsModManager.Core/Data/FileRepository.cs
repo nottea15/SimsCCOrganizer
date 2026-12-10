@@ -20,23 +20,25 @@ public sealed class FileRepository(Database database)
         f.id AS Id, f.relative_path AS RelativePath, f.size_bytes AS SizeBytes, f.last_write_utc AS LastWriteUtc,
         f.kind AS Kind, f.depth AS Depth, f.content_hash AS ContentHash, f.category AS Category,
         f.cas_subcategory AS CasSubcategory, f.hints AS Hints, f.problems AS Problems, f.error AS Error,
-        f.creator_id AS CreatorId, f.first_seen_utc AS FirstSeenUtc, f.disabled AS Disabled
+        f.creator_id AS CreatorId, f.first_seen_utc AS FirstSeenUtc, f.disabled AS Disabled,
+        f.zone_host_url AS ZoneHostUrl, f.zone_referrer_url AS ZoneReferrerUrl
         """;
 
     private const string UpsertFileSql = """
         INSERT INTO files (library_id, relative_path, path_key, disabled, size_bytes, last_write_utc, kind, depth, content_hash,
                            category, cas_subcategory, hints, problems, error, resource_count, script_modules,
-                           first_seen_utc, last_seen_utc, removed_utc)
+                           zone_host_url, zone_referrer_url, first_seen_utc, last_seen_utc, removed_utc)
         VALUES (@libraryId, @path, @key, @disabled, @size, @mtime, @kind, @depth, @hash,
                 @category, @subcategory, @hints, @problems, @error, @resources, @modules,
-                @seen, @seen, NULL)
+                @zoneHost, @zoneReferrer, @seen, @seen, NULL)
         ON CONFLICT (library_id, disabled, path_key) DO UPDATE SET
             relative_path = excluded.relative_path, size_bytes = excluded.size_bytes,
             last_write_utc = excluded.last_write_utc, kind = excluded.kind, depth = excluded.depth,
             content_hash = excluded.content_hash, category = excluded.category,
             cas_subcategory = excluded.cas_subcategory, hints = excluded.hints, problems = excluded.problems,
             error = excluded.error, resource_count = excluded.resource_count,
-            script_modules = excluded.script_modules, last_seen_utc = excluded.last_seen_utc, removed_utc = NULL
+            script_modules = excluded.script_modules, zone_host_url = excluded.zone_host_url,
+            zone_referrer_url = excluded.zone_referrer_url, last_seen_utc = excluded.last_seen_utc, removed_utc = NULL
         RETURNING id
         """;
 
@@ -313,6 +315,8 @@ public sealed class FileRepository(Database database)
         error = file.Error,
         resources = file.Package?.ResourceCount,
         modules = file.Script is null ? null : string.Join(',', file.Script.TopLevelModules),
+        zoneHost = file.Zone?.HostUrl,
+        zoneReferrer = file.Zone?.ReferrerUrl,
         seen = seenUtc.Ticks,
     };
 
@@ -353,12 +357,14 @@ public sealed class FileRepository(Database database)
 
     private sealed record FileRow(
         long Id, string RelativePath, long SizeBytes, long LastWriteUtc, string Kind, long Depth, string? ContentHash,
-        string Category, string? CasSubcategory, long Hints, long Problems, string? Error, long? CreatorId, long FirstSeenUtc, long Disabled)
+        string Category, string? CasSubcategory, long Hints, long Problems, string? Error, long? CreatorId, long FirstSeenUtc, long Disabled,
+        string? ZoneHostUrl, string? ZoneReferrerUrl)
     {
         public IndexedFile ToIndexedFile() => new(
             Id, RelativePath, SizeBytes, new DateTime(LastWriteUtc, DateTimeKind.Utc),
             ParseEnum(Kind, FileKind.Other), (int)Depth, ContentHash,
             new FileClassification(ParseEnum(Category, Classification.Category.Unknown), ParseNullableEnum<CasSubcategory>(CasSubcategory), (ClassificationHints)Hints),
-            (FileProblems)Problems, Error, CreatorId, new DateTime(FirstSeenUtc, DateTimeKind.Utc), Disabled != 0);
+            (FileProblems)Problems, Error, CreatorId, new DateTime(FirstSeenUtc, DateTimeKind.Utc), Disabled != 0,
+            ZoneHostUrl is null && ZoneReferrerUrl is null ? null : new ZoneInfo(ZoneHostUrl, ZoneReferrerUrl));
     }
 }

@@ -1,0 +1,213 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             xmlns:views="using:SimsModManager.App.Views"
+             x:Class="SimsModManager.App.Views.OrganizePreviewView"
+             x:DataType="vm:OrganizePreviewViewModel">
+    <UserControl.DataTemplates>
+        <!-- One tree line (mockup .tn): indent, chevron, icon, name, NEW badge, note; coloured by state. -->
+        <DataTemplate DataType="vm:PlanTreeRow">
+            <Button Classes="treeRow" Classes.mv="{Binding IsMoved}" Classes.cf="{Binding IsConflict}" Classes.out="{Binding IsRemoved}"
+                    Classes.folder="{Binding IsFolder}" Command="{Binding ToggleCommand}" IsHitTestVisible="{Binding CanExpand}">
+                <Grid ColumnDefinitions="Auto,*,Auto" Margin="{Binding Depth, Converter={x:Static views:WizardConverters.Indent}}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="chevron" Text="{Binding Chevron}" />
+                        <Path Classes="treeIcon" Data="{Binding Icon, Converter={x:Static views:WizardConverters.Icon}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="6,0,8,0">
+                        <TextBlock Classes="nm" Text="{Binding Name}" />
+                        <Border Classes="newBadge" IsVisible="{Binding IsNew}"><TextBlock Text="NEW" /></Border>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Classes="meta" Text="{Binding Meta}" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <Grid ColumnDefinitions="380,*">
+        <!-- Left: templates and rules (mockup .m-left) -->
+        <Border Classes="mLeft">
+            <ScrollViewer>
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="sectionLabel" Text="FOLDER TEMPLATE" />
+                    <ItemsControl ItemsSource="{Binding Templates}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TemplateCardViewModel">
+                                <Button Classes="tpl" Classes.on="{Binding IsSelected}" Command="{Binding SelectCommand}">
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <Border Classes="radio" Classes.on="{Binding IsSelected}" VerticalAlignment="Top" Margin="0,2,12,0">
+                                            <Ellipse Classes="radioDot" IsVisible="{Binding IsSelected}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Classes="tplName" Text="{Binding Name}" />
+                                                <Border Classes="tag green" IsVisible="{Binding IsRecommended}"><TextBlock Text="Recommended" /></Border>
+                                            </StackPanel>
+                                            <TextBlock Classes="tplDesc" Text="{Binding Description}" />
+                                            <Border Classes="pattern" HorizontalAlignment="Left">
+                                                <ItemsControl ItemsSource="{Binding Parts}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:PatternPart">
+                                                            <TextBlock Classes="part" Classes.token="{Binding IsToken}" Classes.creator="{Binding IsCreator}" Text="{Binding Text}" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Button Classes="link" Content="+ Custom pattern…" Command="{Binding StartCustomCommand}" Margin="4,0,0,0"
+                            IsVisible="{Binding !IsEditingCustom}" />
+                    <Border Classes="customBox" IsVisible="{Binding IsEditingCustom}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                       Text="Folders under Mods, separated by /. Use {Category}, {Subcategory} and {Creator}." />
+                            <TextBox Classes="mono" Text="{Binding CustomPattern}" PlaceholderText="{}{Category}/{Creator}" />
+                            <TextBlock Classes="error" Text="{Binding CustomError}" IsVisible="{Binding CustomError, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Classes="primary" Content="Use pattern" Command="{Binding UseCustomCommand}" />
+                                <Button Classes="ghost" Content="Cancel" Command="{Binding CancelCustomCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Classes="sectionLabel" Text="SAFETY RULES" Margin="0,6,0,0" />
+                    <Border Classes="rules">
+                        <StackPanel>
+                            <Border Classes="rule">
+                                <DockPanel>
+                                    <TextBlock Classes="lock" Text="required" DockPanel.Dock="Right" />
+                                    <Border Classes="cbox on"><Path Classes="tick" /></Border>
+                                    <TextBlock Text="Script mods kept ≤ 1 folder deep" />
+                                </DockPanel>
+                            </Border>
+                            <Border Classes="rule">
+                                <DockPanel>
+                                    <TextBlock Classes="lock" Text="required" DockPanel.Dock="Right" />
+                                    <Border Classes="cbox on"><Path Classes="tick" /></Border>
+                                    <TextBlock Text="Script + package kept together" />
+                                </DockPanel>
+                            </Border>
+                            <Border Classes="rule">
+                                <DockPanel>
+                                    <TextBlock Classes="lock" Text="required" DockPanel.Dock="Right" />
+                                    <Border Classes="cbox on"><Path Classes="tick" /></Border>
+                                    <TextBlock Text="{Binding DepthRuleText}" />
+                                </DockPanel>
+                            </Border>
+                            <ToggleButton Classes="check rule" IsChecked="{Binding MoveTrayFiles}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Classes="cbox" Classes.on="{Binding MoveTrayFiles}"><Path Classes="tick" /></Border>
+                                    <TextBlock Text="Tray files moved to Tray\" />
+                                </StackPanel>
+                            </ToggleButton>
+                            <ToggleButton Classes="check rule" IsChecked="{Binding UnknownCreatorFolder}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Classes="cbox" Classes.on="{Binding UnknownCreatorFolder}"><Path Classes="tick" /></Border>
+                                    <TextBlock Text="Unknown creators → _Unknown Creator" />
+                                </StackPanel>
+                            </ToggleButton>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Right: summary, notice, trees (mockup .m-right) -->
+        <DockPanel Grid.Column="1" Margin="24,20">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,12,*,12,*,12,*">
+                <Border Classes="stat">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="statValue moved" Text="{Binding MoveCountText}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot moved" /><TextBlock Classes="statLabel" Text="files will move" /></StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="stat">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="statValue new" Text="{Binding NewFolderCountText}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot new" /><TextBlock Classes="statLabel" Text="new folders" /></StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="4" Classes="stat">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="statValue conflict" Text="{Binding ConflictCountText}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot conflict" /><TextBlock Classes="statLabel" Text="name conflicts" /></StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="6" Classes="stat safe">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="statValue" Text="0 deleted" />
+                        <TextBlock Classes="statLabel" Text="✓ fully undoable · 1 batch" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <DockPanel DockPanel.Dock="Top" Margin="0,14,0,0" MinHeight="34">
+                <Border Classes="notice" DockPanel.Dock="Right" IsVisible="{Binding HasConflicts}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding NoticeText}" VerticalAlignment="Center" />
+                        <Button Classes="link" Content="{Binding ReviewText}" Command="{Binding ToggleReviewCommand}" />
+                    </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><Border Classes="legend moved" /><TextBlock Classes="legendText" Text="Moved" /></StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6"><Border Classes="legend conflict" /><TextBlock Classes="legendText" Text="Name conflict" /></StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6"><Border Classes="legend new" /><TextBlock Classes="legendText" Text="New folder" /></StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6"><Border Classes="legend out" /><TextBlock Classes="legendText" Text="Emptied, removed" /></StackPanel>
+                    <TextBlock Classes="muted" FontSize="12" Text="Working out the new layout…" IsVisible="{Binding IsPlanning}" />
+                </StackPanel>
+            </DockPanel>
+
+            <Border DockPanel.Dock="Top" Classes="banner danger" Margin="0,12,0,0" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+            </Border>
+            <Border DockPanel.Dock="Top" Classes="banner danger" Margin="0,12,0,0" IsVisible="{Binding HasViolations}">
+                <TextBlock Text="{Binding ViolationText}" TextWrapping="Wrap" />
+            </Border>
+            <Border DockPanel.Dock="Top" Classes="banner" Margin="0,12,0,0" IsVisible="{Binding IsNothingToDo}">
+                <TextBlock Text="Everything is already where this template puts it: there is nothing to move." TextWrapping="Wrap" />
+            </Border>
+
+            <Grid ColumnDefinitions="*,12,*" Margin="0,14,0,0">
+                <Border Classes="treeCol">
+                    <DockPanel>
+                        <Border Classes="treeHead" DockPanel.Dock="Top">
+                            <DockPanel>
+                                <TextBlock Classes="muted mono" FontSize="11.5" Text="{Binding BeforePath}" DockPanel.Dock="Right" TextTrimming="PathSegmentEllipsis" MaxWidth="260" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Classes="treeTitle" Text="Before" />
+                                    <Border Classes="pill current"><TextBlock Text="current" /></Border>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <ListBox Classes="tree" ItemsSource="{Binding Before.Rows}" />
+                    </DockPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="treeCol">
+                    <DockPanel>
+                        <Border Classes="treeHead" DockPanel.Dock="Top">
+                            <DockPanel>
+                                <TextBlock Classes="muted mono" FontSize="11.5" Text="{Binding AfterPath}" DockPanel.Dock="Right" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Classes="treeTitle" Text="After" />
+                                    <Border Classes="pill preview"><TextBlock Text="preview" /></Border>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <ListBox Classes="tree" ItemsSource="{Binding After.Rows}" />
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </Grid>
+</UserControl>

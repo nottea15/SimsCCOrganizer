@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             x:Class="SimsModManager.App.Views.OrganizeApplyView"
+             x:DataType="vm:OrganizeApplyViewModel">
+    <!-- The Apply step: what is happening, a bar while it runs, and the outcome. The footer holds the buttons. -->
+    <Border Classes="applyCard" HorizontalAlignment="Center" VerticalAlignment="Center" Width="560">
+        <StackPanel Spacing="12">
+            <Border Classes="applyIcon" Classes.done="{Binding IsDone}" HorizontalAlignment="Left">
+                <Path Classes="applyGlyph" Data="M3 7h7l2 2h9v10H3V7Z" />
+            </Border>
+            <TextBlock Classes="applyHeading" Text="{Binding Heading}" TextWrapping="Wrap" />
+            <TextBlock Classes="applyMessage" Text="{Binding Message}" TextWrapping="Wrap" />
+            <StackPanel Spacing="6" IsVisible="{Binding IsRunning}">
+                <ProgressBar Classes="apply" Value="{Binding Progress}" Minimum="0" Maximum="1" />
+                <TextBlock Classes="muted" FontSize="12" Text="{Binding ProgressText}" />
+            </StackPanel>
+            <TextBlock Classes="muted mono" FontSize="11.5" TextWrapping="Wrap"
+                       Text="{Binding BackupPath, StringFormat='Backup: {0}'}"
+                       IsVisible="{Binding BackupPath, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+    </Border>
+</UserControl>

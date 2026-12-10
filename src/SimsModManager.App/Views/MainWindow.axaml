@@ -59,8 +59,7 @@
                                 <TextBlock Text="Scan" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <!-- Organizing arrives with the Organize wizard; shown disabled so the layout is final. -->
-                        <Button Classes="primary" IsEnabled="False">
+                        <Button Classes="primary" Command="{Binding OrganizeCommand}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Viewbox Width="15" Height="15">
                                     <Canvas Width="24" Height="24">

@@ -92,8 +92,10 @@
                                     </Border>
                                     <TextBlock Classes="groupName" Text="{Binding Title}" />
                                     <TextBlock Classes="groupCount" Text="{Binding CountText}" />
-                                    <TextBlock Classes="groupCount" FontStyle="Italic" Text="{Binding Note, StringFormat='· {0}'}"
-                                               IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    <Border Classes="conf" Classes.mid="{Binding IsMidConfidence}" VerticalAlignment="Center"
+                                            IsVisible="{Binding ConfidenceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <TextBlock Text="{Binding ConfidenceText}" />
+                                    </Border>
                                 </StackPanel>
                                 <Border Classes="hairline" />
                             </DockPanel>

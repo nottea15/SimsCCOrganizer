@@ -26,7 +26,7 @@ Any warning, test failure or format diff is a **Blocker**. If a command can't ru
 ## 3. Grep checks (each hit gets reviewed, not auto-reported)
 | Search (regex) | Where | Problem if found |
 |---|---|---|
-| `File\.(Move\|Delete\|Copy\|Replace\|WriteAll)\|Directory\.(Delete\|Move)` | `src/` outside `Operations/` | File mutation bypassing `OperationJournal` (rule 3). Reads/temp files in Core are OK: check intent. |
+| `File\.(Move\|Delete\|Copy\|Replace\|WriteAll)\|Directory\.(Delete\|Move)` | `src/` outside `Operations/` | File mutation bypassing `OperationJournal` (rule 3). Reads/temp files in Core are OK: check intent. The one allowed exception is `Core/Backups/ModsBackup` on its own `.zip.partial` (path-checked by `OwnFile`). Note: ripgrep honours `.gitignore`; search with `--no-ignore` so an ignored folder can't hide a hit. |
 | `Electronic Arts` | `src/`, `tests/`, `tools/` (outside `GamePaths` and the SandboxGen guard) | Hard-coded real game path (rule 1) |
 | `\.Result\b\|\.Wait\(\)\|GetAwaiter\(\)\.GetResult` | everywhere | Blocking on async (rule 13) |
 | `async void` | everywhere except event handlers | Unobservable exceptions |

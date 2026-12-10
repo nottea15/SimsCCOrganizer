@@ -52,7 +52,7 @@ description: Use before writing or changing code that reads, classifies, hashes,
 A ZIP of `.pyc` files. Use `ZipArchive` to **list** entry names only: they give the top-level module names, which are useful for creator detection and "keep together" grouping. **Never extract or execute the contents.**
 
 ## Creator detection signals (scored; see docs/TECHNICAL.md §3.4)
-- `path + ":Zone.Identifier"` (an NTFS ADS, INI-like): the `HostUrl=` and `ReferrerUrl=` lines. A missing stream is normal; handle `FileNotFoundException` and IO errors quietly.
+- `path + ":Zone.Identifier"` (an NTFS ADS, INI-like): the `HostUrl=` and `ReferrerUrl=` lines. A missing stream is normal; handle `FileNotFoundException` and IO errors quietly. Files Explorer extracted from a zip carry only `ReferrerUrl=<local zip path>` (no web URL): seen on every file of the owner's real CC, where whole folders had been zipped to move PCs. So the zip name and same-zip grouping are the usual clues, and a zip's creator may only spread when it clearly dominates.
 - Filename regexes: `^\[(?<c>[^\]]+)\]`, `^(?<c>[A-Za-z0-9]+)[_-]`, and known prefixes. Normalize case and strip `cc`, `sims`, `ts4` noise words.
 - Parent folder name (if it isn't a generic word like "hair", "cc", "new folder", "mods").
 - Tuning instance names with a `creator:` prefix.

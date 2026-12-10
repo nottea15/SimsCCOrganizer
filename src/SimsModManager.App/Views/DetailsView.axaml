@@ -75,9 +75,13 @@
                                         <TextBlock Text="{Binding CreatorInitials}" />
                                     </Border>
                                     <TextBlock Text="{Binding CreatorName}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
+                                    <Border Classes="conf" Classes.mid="{Binding IsMidConfidence}" VerticalAlignment="Center"
+                                            IsVisible="{Binding ConfidenceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <TextBlock Text="{Binding ConfidenceText}" />
+                                    </Border>
                                 </StackPanel>
                                 <Border Classes="evidence">
-                                    <TextBlock Text="{Binding EvidenceText}" />
+                                    <TextBlock Text="{Binding EvidenceText}" TextWrapping="Wrap" />
                                 </Border>
                             </StackPanel>
                         </Border>
