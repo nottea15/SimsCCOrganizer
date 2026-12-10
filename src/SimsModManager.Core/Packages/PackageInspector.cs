@@ -22,9 +22,10 @@ public static class PackageInspector
     public static async Task<PackageSummary> InspectAsync(string path, CancellationToken ct = default)
     {
         // `await using` = deterministic async cleanup (like try-with-resources); closes the file handle.
-        var package = await DataBasePackedFile.FromPathAsync(path, forReadOnly: true).ConfigureAwait(false);
-        await using (package.ConfigureAwait(false))
+        var opened = await PackageFile.OpenReadAsync(path, ct).ConfigureAwait(false);
+        await using (opened.ConfigureAwait(false))
         {
+            var package = opened.Package;
             var keys = await package.GetKeysAsync(cancellationToken: ct).ConfigureAwait(false);
 
             var counts = new Dictionary<uint, int>();

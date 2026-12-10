@@ -251,6 +251,66 @@ public sealed class FileRepository(Database database)
         }, ct);
 
     /// <summary>
+    /// Live packages (enabled or disabled) that hold exactly the same set of resource keys, grouped: the raw material
+    /// for "same item, different version" (<see cref="Duplicates.DuplicateFinder"/>). Groups can include identical
+    /// copies; the finder decides what they are. Tool metadata (<see cref="ResourceTypes.S4sMergedPackageManifest"/>)
+    /// doesn't count: it says nothing about the item.
+    /// </summary>
+    /// <remarks>
+    /// SQL narrows the candidates cheaply (same count and the same sums of types, groups and instances); the exact key
+    /// lists of those few are then compared here. TOTAL() is a float sum, so it can't overflow, and a rounding clash
+    /// only adds a candidate that the exact check drops.
+    /// </remarks>
+    public Task<IReadOnlyList<IReadOnlyList<IndexedFile>>> GetSameResourceGroupsAsync(long libraryId, CancellationToken ct = default) =>
+        database.RunAsync(async connection =>
+        {
+            const string Candidates = """
+                WITH live AS (
+                    SELECT id FROM files
+                    WHERE library_id = @libraryId AND removed_utc IS NULL AND kind = 'Package'
+                      AND content_hash IS NOT NULL AND size_bytes > 0
+                ),
+                sig AS (
+                    SELECT r.file_id, COUNT(*) AS n, TOTAL(r.type) AS st, TOTAL(r.grp) AS sg, TOTAL(r.instance) AS si
+                    FROM resources r JOIN live l ON l.id = r.file_id
+                    WHERE r.type <> @manifest
+                    GROUP BY r.file_id
+                ),
+                shared AS (SELECT n, st, sg, si FROM sig GROUP BY n, st, sg, si HAVING COUNT(*) > 1)
+                SELECT s.file_id FROM sig s JOIN shared USING (n, st, sg, si)
+                """;
+            var parameters = new { libraryId, manifest = (long)ResourceTypes.S4sMergedPackageManifest };
+
+            var rows = await connection.QueryAsync<FileRow>(new CommandDefinition(
+                $"SELECT {FileColumns} FROM files f WHERE f.id IN ({Candidates})",
+                parameters, cancellationToken: ct)).ConfigureAwait(false);
+            var candidates = rows.Select(r => r.ToIndexedFile()).ToDictionary(f => f.Id);
+            if (candidates.Count == 0)
+            {
+                return (IReadOnlyList<IReadOnlyList<IndexedFile>>)[];
+            }
+
+            var keys = await connection.QueryAsync<FileTgiRow>(new CommandDefinition(
+                $"""
+                SELECT file_id AS FileId, type AS Type, grp AS Grp, instance AS Instance FROM resources
+                WHERE type <> @manifest AND file_id IN ({Candidates})
+                ORDER BY file_id, type, grp, instance
+                """,
+                parameters, cancellationToken: ct)).ConfigureAwait(false);
+
+            // The ordered key list, as text, is the exact signature.
+            var signatures = keys
+                .GroupBy(k => k.FileId)
+                .ToDictionary(g => g.Key, g => string.Join(';', g.Select(k => $"{k.Type:X}:{k.Grp:X}:{k.Instance:X}")));
+
+            return (IReadOnlyList<IReadOnlyList<IndexedFile>>)[.. candidates.Values
+                .Where(f => signatures.ContainsKey(f.Id))
+                .GroupBy(f => signatures[f.Id], StringComparer.Ordinal)
+                .Where(g => g.Count() > 1)
+                .Select(g => (IReadOnlyList<IndexedFile>)[.. g.OrderBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase)])];
+        }, ct);
+
+    /// <summary>
     /// Same TGI in two or more live, loadable packages whose contents differ. <see cref="ResourceTypes.IgnoredForConflicts"/>
     /// (string tables, tool metadata) are skipped, and too-deep or disabled packages can't conflict because the game never loads them. Mirrors
     /// <see cref="ModScanner"/>'s in-memory rules.
@@ -354,6 +414,8 @@ public sealed class FileRepository(Database database)
     }
 
     private sealed record TgiRow(long Type, long Grp, long Instance);
+
+    private sealed record FileTgiRow(long FileId, long Type, long Grp, long Instance);
 
     private sealed record FileRow(
         long Id, string RelativePath, long SizeBytes, long LastWriteUtc, string Kind, long Depth, string? ContentHash,

@@ -47,6 +47,8 @@ public sealed class OperationsShellTests
         Select(shell, Hair);
         shell.Details.ToggleDisabledCommand.Execute(null);
         await shell.LastOperation;
+        Assert.Null(shell.Problem);
+        Assert.True(File.Exists(Path.Combine(harness.Game.ModsDisabled, Hair)));
         Assert.Equal("Enable", shell.Details.ToggleDisabledText);
         Assert.True(shell.Details.IsDisabled);
 
@@ -81,9 +83,11 @@ public sealed class OperationsShellTests
         var shell = await StartAsync(harness);
         await File.WriteAllTextAsync(harness.Game.LocalThumbCache, "stale thumbnails");
         Select(shell, @"BB\sofa.package");
+        Assert.Single(shell.Library.SelectedItems);
 
         shell.Library.TrashCommand.Execute(null);
         await shell.LastOperation;
+        Assert.Null(shell.Problem);
 
         Assert.False(File.Exists(Path.Combine(harness.Game.Mods, @"BB\sofa.package")));
         Assert.Single(Directory.GetFiles(harness.TrashRoot, "sofa.package", SearchOption.AllDirectories));

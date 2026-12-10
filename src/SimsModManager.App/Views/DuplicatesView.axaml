@@ -1,0 +1,174 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             xmlns:dup="using:SimsModManager.Core.Duplicates"
+             x:Class="SimsModManager.App.Views.DuplicatesView"
+             x:DataType="vm:DuplicatesViewModel">
+
+    <!--
+      Duplicates (design/phase8.html 08a): exact copies, where the Keep rule picks the copy that stays, then
+      "same item, different version" groups, which wait for the user's pick. One button trashes every extra copy.
+    -->
+    <DockPanel>
+        <Border Classes="toolbar" DockPanel.Dock="Top">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding !IsEmpty}">
+                    <TextBlock Classes="segLabel" Text="Keep" VerticalAlignment="Center" />
+                    <Button x:Name="KeepRuleButton" Classes="secondary sm" Content="{Binding KeepRuleText, StringFormat='{}{0} ▾'}"
+                            ToolTip.Tip="Which copy of an exact duplicate stays">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Command="{Binding SetKeepRuleCommand}" CommandParameter="{x:Static dup:KeepRule.OriginalName}">
+                                    <MenuItem.Icon>
+                                        <TextBlock Classes="menuTick" Text="✓" IsVisible="{Binding IsOriginalName}" />
+                                    </MenuItem.Icon>
+                                    <MenuItem.Header>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Classes="menuName" Text="Original name" />
+                                            <TextBlock Classes="menuHint" Text="not a “(2)” copy; then the organized folder, then the newest" />
+                                        </StackPanel>
+                                    </MenuItem.Header>
+                                </MenuItem>
+                                <MenuItem Command="{Binding SetKeepRuleCommand}" CommandParameter="{x:Static dup:KeepRule.OrganizedFolder}">
+                                    <MenuItem.Icon>
+                                        <TextBlock Classes="menuTick" Text="✓" IsVisible="{Binding IsOrganizedFolder}" />
+                                    </MenuItem.Icon>
+                                    <MenuItem.Header>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Classes="menuName" Text="In the organized folder" />
+                                            <TextBlock Classes="menuHint" Text="enabled, loaded by the game and in its category's folder; then the original name" />
+                                        </StackPanel>
+                                    </MenuItem.Header>
+                                </MenuItem>
+                                <MenuItem Command="{Binding SetKeepRuleCommand}" CommandParameter="{x:Static dup:KeepRule.Newest}">
+                                    <MenuItem.Icon>
+                                        <TextBlock Classes="menuTick" Text="✓" IsVisible="{Binding IsNewest}" />
+                                    </MenuItem.Icon>
+                                    <MenuItem.Header>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Classes="menuName" Text="Newest" />
+                                            <TextBlock Classes="menuHint" Text="the latest file date" />
+                                        </StackPanel>
+                                    </MenuItem.Header>
+                                </MenuItem>
+                                <Separator />
+                                <MenuItem IsEnabled="False">
+                                    <MenuItem.Header>
+                                        <TextBlock Classes="menuHint" Text="Only for exact copies: a different version is your call." />
+                                    </MenuItem.Header>
+                                </MenuItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Classes="primary sm" Command="{Binding TrashCommand}" Content="{Binding TrashText}"
+                            ToolTip.Tip="Moves them to the app's trash in one batch. Undo puts them back." />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Classes="title" Text="Duplicates" VerticalAlignment="Bottom" />
+                    <TextBlock Classes="muted" FontSize="{StaticResource FontSizeSmall}" FontWeight="Medium"
+                               Text="{Binding SummaryText}" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Panel>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="24,16,24,20" Spacing="10">
+                    <!-- What the last trash did, with Undo -->
+                    <Border Classes="pageNotice" IsVisible="{Binding HasNotice}">
+                        <DockPanel>
+                            <Border Classes="noticeEdge" DockPanel.Dock="Left" />
+                            <Button DockPanel.Dock="Right" Classes="link" Content="Undo" Command="{Binding UndoNoticeCommand}" FontSize="12" />
+                            <TextBlock Text="{Binding NoticeText}" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasExact}">
+                        <TextBlock Classes="sectionCaps" Text="EXACT COPIES" />
+                        <Border Classes="countPill"><TextBlock Text="{Binding ExactCountText}" /></Border>
+                        <TextBlock Classes="sectionHint" Text="same bytes under different names · safe to remove · the rule above picks which one stays" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding ExactGroups}" ItemTemplate="{DynamicResource DuplicateGroupTemplate}" />
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasVersions}">
+                        <TextBlock Classes="sectionCaps" Text="SAME ITEM, DIFFERENT VERSION" />
+                        <Border Classes="countPill warn"><TextBlock Text="{Binding VersionCountText}" /></Border>
+                        <TextBlock Classes="sectionHint" Text="the same resources, but different bytes: usually an old and an updated download · never removed unless you pick" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding VersionGroups}" ItemTemplate="{DynamicResource DuplicateGroupTemplate}" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding IsEmpty}">
+                <TextBlock Classes="heading" HorizontalAlignment="Center" Text="No duplicates" />
+                <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Every file in Mods is one of a kind." />
+            </StackPanel>
+        </Panel>
+    </DockPanel>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="DuplicateGroupTemplate" x:DataType="vm:DuplicateGroupViewModel">
+            <Border Classes="dupGroup" Classes.ver="{Binding IsVersion}">
+                <StackPanel Spacing="8">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button Classes="link" FontSize="12" Content="{Binding ExactLinkText}" Command="{Binding ToggleKeepAllCommand}" IsVisible="{Binding ShowExactLink}" />
+                            <Button Classes="secondary sm" Content="Keep newest" Command="{Binding KeepNewestCommand}" IsVisible="{Binding ShowKeepNewest}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsDecided}">
+                                <TextBlock Classes="muted" FontSize="12" Text="decided by you ·" VerticalAlignment="Center" />
+                                <Button Classes="link" FontSize="12" Content="Undecide" Command="{Binding UndecideCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="tag" VerticalAlignment="Center"
+                                    Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
+                                    Classes.script="{Binding Style.IsScript}" Classes.tuning="{Binding Style.IsTuning}"
+                                    Classes.pose="{Binding Style.IsPose}" Classes.danger="{Binding Style.IsDanger}">
+                                <TextBlock Text="{Binding Tag}" />
+                            </Border>
+                            <TextBlock Classes="dupTitle" Text="{Binding Title}" />
+                            <TextBlock Classes="muted" FontSize="12" Text="{Binding Subtitle}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding Cards}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DuplicateCardViewModel">
+                                <Border Classes="dupCard" Classes.keep="{Binding IsKeep}" Classes.trash="{Binding IsTrash}"
+                                        Classes.open="{Binding IsUndecided}" ToolTip.Tip="{Binding ToolTip}">
+                                    <Grid ColumnDefinitions="64,*">
+                                        <Border Classes="thumb dupThumb"
+                                                Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
+                                                Classes.script="{Binding Style.IsScript}" Classes.tuning="{Binding Style.IsTuning}"
+                                                Classes.pose="{Binding Style.IsPose}" Classes.danger="{Binding Style.IsDanger}">
+                                            <Panel>
+                                                <TextBlock Classes="placeholder" Text="{Binding Tag}" IsVisible="{Binding !HasThumbnail}" />
+                                                <Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="3" />
+                                            </Panel>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="3">
+                                            <TextBlock Classes="dupFile" Text="{Binding FileName}" Margin="0,0,92,0" />
+                                            <TextBlock Classes="dupFolder" Text="{Binding FolderText}" />
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Classes="newer" Text="newer ·" IsVisible="{Binding IsNewer}" />
+                                                <TextBlock Classes="dupMeta" Text="{Binding MetaText}" />
+                                            </StackPanel>
+                                            <TextBlock Classes="dupWhy" Text="{Binding WhyText}" IsVisible="{Binding HasWhy}" />
+                                            <Button Classes="link" FontSize="11.5" HorizontalAlignment="Left" Content="{Binding ActionText}"
+                                                    Command="{Binding KeepCommand}" IsVisible="{Binding HasAction}" />
+                                        </StackPanel>
+                                        <Border Classes="dupBadge" Grid.Column="1">
+                                            <TextBlock Text="{Binding BadgeText}" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+</UserControl>

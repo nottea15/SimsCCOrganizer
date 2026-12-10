@@ -39,6 +39,9 @@ public sealed partial class OperationJournal(
 
     public string TrashRoot => options.TrashRoot;
 
+    /// <summary>The app's merge archives (see <see cref="JournalOptions.MergeRoot"/>).</summary>
+    public string MergeRoot => options.MergeRoot;
+
     /// <summary>Checks, persists and runs a new batch.</summary>
     /// <exception cref="OperationRefusedException">A pre-flight check failed; nothing was persisted or changed.</exception>
     public async Task<OperationResult> RunAsync(
@@ -53,14 +56,7 @@ public sealed partial class OperationJournal(
         try
         {
             var paths = PathsFor(library);
-            await EnsureGameClosedAsync(ct).ConfigureAwait(false);
-
-            // A batch waiting for a decision may still have files "in flight"; a new batch touching them could make
-            // its resume or roll back misread the disk. Settle it first. (An undo is a new batch, so it waits too.)
-            if (await operations.ListNeedingAttentionAsync(library.Id, CancellationToken.None).ConfigureAwait(false) is [var pending, ..])
-            {
-                throw new OperationRefusedException($"\"{pending.Description}\" didn't finish. Resume it, roll it back or keep it as it is first.");
-            }
+            await EnsureCanStartCoreAsync(library, ct).ConfigureAwait(false);
 
             var reasons = Preflight.Check(plan.Steps, paths, options.TrashRoot, SameVolume);
             if (reasons.Count > 0)
@@ -75,6 +71,30 @@ public sealed partial class OperationJournal(
         finally
         {
             Release();
+        }
+    }
+
+    /// <summary>
+    /// Refuses now what <see cref="RunAsync"/> would refuse anyway (the game is running, a batch waits for a decision),
+    /// for work that spends a while preparing its batch first (a merge zips and writes hundreds of MB): the user hears
+    /// at once, and nothing is prepared in vain. <see cref="RunAsync"/> still checks again right before acting.
+    /// </summary>
+    /// <exception cref="OperationRefusedException">A batch couldn't start now.</exception>
+    public Task EnsureCanStartAsync(LibraryInfo library, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        return EnsureCanStartCoreAsync(library, ct);
+    }
+
+    private async Task EnsureCanStartCoreAsync(LibraryInfo library, CancellationToken ct)
+    {
+        await EnsureGameClosedAsync(ct).ConfigureAwait(false);
+
+        // A batch waiting for a decision may still have files "in flight"; a new batch touching them could make
+        // its resume or roll back misread the disk. Settle it first. (An undo is a new batch, so it waits too.)
+        if (await operations.ListNeedingAttentionAsync(library.Id, CancellationToken.None).ConfigureAwait(false) is [var pending, ..])
+        {
+            throw new OperationRefusedException($"\"{pending.Description}\" didn't finish. Resume it, roll it back or keep it as it is first.");
         }
     }
 
@@ -362,7 +382,7 @@ public sealed partial class OperationJournal(
         await operations.GetAsync(operationId, CancellationToken.None).ConfigureAwait(false)
         ?? throw new OperationRefusedException($"Operation {operationId} doesn't exist.");
 
-    private JournalPaths PathsFor(LibraryInfo library) => new(new GamePaths(library.RootPath), options.TrashRoot);
+    private JournalPaths PathsFor(LibraryInfo library) => new(new GamePaths(library.RootPath), options.TrashRoot, options.MergeRoot);
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 

@@ -22,9 +22,10 @@ public static class PackageDetailsReader
     /// </summary>
     public static async Task<string?> ReadTitleAsync(string path, CancellationToken ct = default)
     {
-        var package = await DataBasePackedFile.FromPathAsync(path, forReadOnly: true).ConfigureAwait(false);
-        await using (package.ConfigureAwait(false))
+        var opened = await PackageFile.OpenReadAsync(path, ct).ConfigureAwait(false);
+        await using (opened.ConfigureAwait(false))
         {
+            var package = opened.Package;
             var keys = await package.GetKeysAsync(cancellationToken: ct).ConfigureAwait(false);
             var nameKey = await ReadNameKeyAsync(package, keys, ct).ConfigureAwait(false);
             if (nameKey is null or 0)
@@ -63,9 +64,10 @@ public static class PackageDetailsReader
     /// </summary>
     public static async Task<byte[]?> ReadThumbnailAsync(string path, CancellationToken ct = default)
     {
-        var package = await DataBasePackedFile.FromPathAsync(path, forReadOnly: true).ConfigureAwait(false);
-        await using (package.ConfigureAwait(false))
+        var opened = await PackageFile.OpenReadAsync(path, ct).ConfigureAwait(false);
+        await using (opened.ConfigureAwait(false))
         {
+            var package = opened.Package;
             var keys = await package.GetKeysAsync(cancellationToken: ct).ConfigureAwait(false);
             var thumbnails = keys.Where(k => ResourceTypes.IsThumbnail((uint)k.Type)).ToList();
             if (thumbnails.Count == 0)

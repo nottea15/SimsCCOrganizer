@@ -27,6 +27,8 @@ public sealed partial class CardViewModel(LibraryItem item, LibraryViewModel own
     public CategoryStyle Style => Item.Style;
     public string SizeText => Formatting.FileSize(Item.File.SizeBytes, CultureInfo.CurrentCulture);
     public bool IsDuplicate => Item.IsDuplicate;
+    public bool IsMerged => Item.IsMerged;
+    public string MergedText => $"MERGED · {Item.MergedFrom:N0}";
     public bool HasProblem => Item.HasProblem;
     public bool IsDisabled => Item.IsDisabled;
     public bool IsScript => Item.File.Classification.Category == Category.ScriptMod;

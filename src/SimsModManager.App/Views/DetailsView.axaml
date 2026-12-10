@@ -60,7 +60,7 @@
                         <TextBlock TextWrapping="Wrap" Text="Disabled: this file is in Mods_Disabled, so the game doesn't load it. Enable puts it back." />
                     </Border>
                     <Border Classes="banner" IsVisible="{Binding IsDuplicate}">
-                        <TextBlock TextWrapping="Wrap" Text="An identical copy of this file is somewhere else in Mods. Pick Duplicates in the sidebar to see them." />
+                        <TextBlock TextWrapping="Wrap" Text="Another copy or version of this file is somewhere else in Mods. Pick Duplicates in the sidebar to see them." />
                     </Border>
 
                     <StackPanel Spacing="6">

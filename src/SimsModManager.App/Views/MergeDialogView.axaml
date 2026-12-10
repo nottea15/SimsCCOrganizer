@@ -1,0 +1,109 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             xmlns:mg="using:SimsModManager.Core.Merging"
+             x:Class="SimsModManager.App.Views.MergeDialogView"
+             x:DataType="vm:MergeDialogViewModel">
+
+    <!-- Merge into one package (design/phase8.html 08c): name, checklist, info, then progress in place of the form. -->
+    <Border Classes="dialog" Width="760" VerticalAlignment="Top" Margin="0,84,0,0">
+        <DockPanel>
+            <Border Classes="dialogHead" DockPanel.Dock="Top">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="dialogTitle" Text="{Binding Title}" />
+                    <TextBlock Classes="muted" FontSize="12.5" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="dialogFoot" DockPanel.Dock="Bottom" IsVisible="{Binding IsSetup}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+                        <Button Classes="secondary" Content="Cancel" Command="{Binding CloseCommand}" />
+                        <Button x:Name="MergeButton" Classes="primary" Content="{Binding MergeText}" Command="{Binding MergeCommand}" />
+                    </StackPanel>
+                    <TextBlock Classes="muted" FontSize="12" VerticalAlignment="Center" Text="{Binding FooterText}" />
+                </DockPanel>
+            </Border>
+
+            <!-- While it runs -->
+            <StackPanel Classes="dialogBody" IsVisible="{Binding IsRunning}" Spacing="10">
+                <TextBlock Classes="probTitle" Text="{Binding RunningTitle}" />
+                <ItemsControl ItemsSource="{Binding Stages}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MergeStageRow">
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                <TextBlock Classes="stage" Classes.done="{Binding IsDone}" Classes.now="{Binding IsNow}" Classes.todo="{Binding IsTodo}" Text="{Binding Glyph}" />
+                                <TextBlock Classes="stage" Classes.done="{Binding IsDone}" Classes.now="{Binding IsNow}" Classes.todo="{Binding IsTodo}" Text="{Binding Text}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ProgressBar Classes="mergeBar" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" />
+                <TextBlock Classes="muted" FontSize="11.5" Text="The originals stay where they are until the last step; then one Undo or Unmerge reverses it." TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Classes="dialogBody" Spacing="14" IsVisible="{Binding IsSetup}">
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="fieldLabel" Text="NAME" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBox x:Name="NameBox" Classes="nameBox" Text="{Binding Name}" />
+                        <TextBlock Grid.Column="1" Classes="nameExt" Text=".package" />
+                    </Grid>
+                    <TextBlock Classes="fieldHint" IsVisible="{Binding !HasNameProblem}">
+                        <Run Text="Saved in " /><Run FontFamily="{StaticResource MonoFont}" Text="{Binding FolderText}" /><Run Text=", where these files are now." />
+                    </TextBlock>
+                    <TextBlock Classes="fieldHint warn" Text="{Binding NameProblem}" IsVisible="{Binding HasNameProblem}" />
+                </StackPanel>
+
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="fieldLabel" Text="CHECKS" />
+                    <Border Classes="checkList">
+                        <StackPanel>
+                            <TextBlock Classes="muted" Margin="12,10" Text="Reading the packages…" IsVisible="{Binding IsChecking}" />
+                            <ItemsControl ItemsSource="{Binding Lines}" ItemTemplate="{DynamicResource CheckLineTemplate}" />
+                            <Border Classes="checkRow conflict" IsVisible="{Binding HasCollisions}">
+                                <StackPanel Spacing="4">
+                                    <ContentControl Content="{Binding CollisionLine}" ContentTemplate="{DynamicResource CheckLineInnerTemplate}" />
+                                    <StackPanel Margin="32,2,0,0" Spacing="5">
+                                        <RadioButton GroupName="policy" Classes="policy" IsChecked="{Binding IsLeaveOut, Mode=OneWay}"
+                                                     Command="{Binding SetPolicyCommand}" CommandParameter="{x:Static mg:CollisionPolicy.LeaveOut}"
+                                                     Content="Leave them out, so nothing changes for them (recommended)" />
+                                        <RadioButton GroupName="policy" Classes="policy" IsChecked="{Binding IsNewerWins, Mode=OneWay}"
+                                                     Command="{Binding SetPolicyCommand}" CommandParameter="{x:Static mg:CollisionPolicy.NewerWins}"
+                                                     Content="{Binding NewerText}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <Border Classes="infoBox">
+                    <TextBlock TextWrapping="Wrap">
+                        <Run Text="While merged, these items are one file: they can't be disabled, moved or deleted one by one. " /><Run FontWeight="Bold" Text="Unmerge" /><Run Text=" (in Merged) brings them all back, hash-checked, whenever you like." />
+                    </TextBlock>
+                </Border>
+            </StackPanel>
+        </DockPanel>
+    </Border>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="CheckLineInnerTemplate" x:DataType="vm:MergeCheckLine">
+            <Grid ColumnDefinitions="22,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="2">
+                <Border Classes="checkIcon" Classes.ok="{Binding IsOk}" Classes.out="{Binding IsOut}" Classes.warn="{Binding IsWarn}" VerticalAlignment="Top">
+                    <TextBlock Text="{Binding Glyph}" />
+                </Border>
+                <TextBlock Grid.Column="1" Classes="checkText" TextWrapping="Wrap">
+                    <Run FontWeight="Bold" Text="{Binding Bold}" /><Run Text="{Binding Rest}" />
+                </TextBlock>
+                <TextBlock Grid.Column="2" Classes="checkRight" Text="{Binding Right}" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="checkSub" Text="{Binding Sub}" IsVisible="{Binding HasSub}" TextTrimming="CharacterEllipsis" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="CheckLineTemplate" x:DataType="vm:MergeCheckLine">
+            <Border Classes="checkRow">
+                <ContentControl Content="{Binding}" ContentTemplate="{DynamicResource CheckLineInnerTemplate}" />
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+</UserControl>

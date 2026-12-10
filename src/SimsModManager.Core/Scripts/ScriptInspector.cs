@@ -13,7 +13,9 @@ public static class ScriptInspector
 {
     public static ScriptSummary Inspect(string path)
     {
-        using var zip = ZipFile.OpenRead(path);
+        // FileShare.Delete: the journal can move the file while it is being listed (see PackageFile).
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
 
         var modules = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in zip.Entries)

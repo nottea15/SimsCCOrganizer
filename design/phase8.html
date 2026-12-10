@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CC Organizer – Phase 8 proposal: duplicates, problems, merge</title>
+<style>
+:root{
+  --bg:#F7F8FB; --panel:#FFFFFF; --panel-2:#FBFCFE; --line:#E6E9F0; --line-2:#EEF0F5;
+  --text:#1A1F2C; --text-2:#4A5163; --muted:#8A91A3; --faint:#B5BBC9;
+  --primary:#16B47E; --primary-600:#0F9A6A; --primary-50:#E7F8F1; --primary-100:#C9F0E0;
+  --cas:#F06BA8; --cas-50:#FDEBF3; --cas-700:#B8336F;
+  --bb:#4C8DF6; --bb-50:#EAF2FE; --bb-700:#2A62C2;
+  --script:#8B5CF6; --script-50:#F1ECFE; --script-700:#6236C9;
+  --tuning:#F5A524; --tuning-50:#FEF4E2; --tuning-700:#A86A06;
+  --pose:#14B8C4; --pose-50:#E4F8F9; --pose-700:#0B7F88;
+  --default:#64748B; --default-50:#EEF1F5;
+  --danger:#EF4444; --danger-50:#FDECEC; --danger-700:#B42323;
+  --moved:#3B82F6; --moved-50:#EAF2FE; --renamed:#8B5CF6; --renamed-50:#F1ECFE; --conflict:#F59E0B; --conflict-50:#FEF5E1;
+  --r-sm:6px; --r:8px; --r-lg:12px; --r-xl:16px;
+  --sh-1:0 1px 2px rgba(20,28,45,.06),0 1px 1px rgba(20,28,45,.04);
+  --sh-2:0 4px 12px rgba(20,28,45,.06),0 1px 3px rgba(20,28,45,.05);
+  --sh-3:0 24px 64px rgba(20,28,45,.18),0 4px 16px rgba(20,28,45,.08);
+  --font:"Segoe UI Variable","Segoe UI",Inter,-apple-system,system-ui,Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#DCE0E8;font-family:var(--font);color:var(--text);font-size:13px;line-height:1.4;display:flex;flex-direction:column;align-items:center;gap:80px;padding:80px 0}
+.frame{width:1440px;height:900px;background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column;border-radius:10px;box-shadow:var(--sh-3)}
+svg{display:block;flex-shrink:0}
+.row{display:flex;align-items:center}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)}
+.mono{font-family:"Cascadia Code",Consolas,"SF Mono",monospace;font-size:12px}
+
+/* ---------- window chrome ---------- */
+.titlebar{height:32px;background:var(--panel);display:flex;align-items:center;padding:0 0 0 16px;border-bottom:1px solid var(--line-2);font-size:12px;color:var(--muted);gap:8px}
+.titlebar .win-ctrls{margin-left:auto;display:flex;height:100%}
+.titlebar .win-ctrl{width:46px;display:flex;align-items:center;justify-content:center;color:var(--text-2)}
+
+/* ---------- buttons / chips ---------- */
+.btn{height:32px;padding:0 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--text);box-shadow:var(--sh-1);white-space:nowrap}
+.btn-primary{background:var(--primary);border-color:var(--primary-600);color:#fff;box-shadow:0 1px 2px rgba(15,154,106,.3),inset 0 1px 0 rgba(255,255,255,.18)}
+.btn-ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--text-2)}
+.btn-sm{height:28px;padding:0 10px;font-size:12px}
+.btn-lg{height:40px;padding:0 20px;font-size:14px;font-weight:600}
+.btn-danger-ghost{color:var(--danger-700)}
+.kbd{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px;background:var(--panel-2)}
+.chip{height:32px;padding:0 10px 0 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2);white-space:nowrap}
+.chip .caret{color:var(--faint);font-size:10px}
+.chip.active{background:var(--primary-50);border-color:var(--primary-100);color:var(--primary-600);font-weight:600}
+.chip .count{background:var(--primary);color:#fff;font-size:10.5px;font-weight:700;border-radius:999px;padding:0 6px;line-height:16px}
+.tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.tag-cas{background:var(--cas-50);color:var(--cas-700)}
+.tag-bb{background:var(--bb-50);color:var(--bb-700)}
+.tag-script{background:var(--script-50);color:var(--script-700)}
+.tag-tuning{background:var(--tuning-50);color:var(--tuning-700)}
+.tag-pose{background:var(--pose-50);color:var(--pose-700)}
+.tag-default{background:var(--default-50);color:var(--default)}
+.tag-danger{background:var(--danger-50);color:var(--danger-700)}
+.tag-green{background:var(--primary-50);color:var(--primary-600)}
+.tag-neutral{background:#F0F2F6;color:var(--text-2)}
+.badge{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.src{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:5px;font-size:11px;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--text-2)}
+.src i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.src-patreon i{background:#FF5A4E}.src-tsr i{background:#3A9BDC}.src-tumblr i{background:#36465D}.src-curse i{background:#F16436}.src-local i{background:#A0A7B6}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
+
+/* ---------- top bar ---------- */
+.topbar{height:64px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 16px;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;width:232px}
+.brand-mark{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#2BD49A,#12A3A0);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,180,126,.35)}
+.brand-name{font-weight:700;font-size:15px;letter-spacing:-.01em}
+.brand-sub{font-size:11px;color:var(--muted);margin-top:-2px}
+.search{height:40px;width:380px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 12px;color:var(--muted);font-size:13.5px}
+.search .kbd{margin-left:auto}
+.filters{display:flex;gap:8px}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.game-pill{height:32px;border-radius:999px;padding:0 12px 0 10px;background:var(--primary-50);color:var(--primary-600);display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border:1px solid var(--primary-100)}
+.game-pill .pulse{width:8px;height:8px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.2)}
+.vsep{width:1px;height:24px;background:var(--line)}
+
+/* ---------- three pane ---------- */
+.body{flex:1;display:flex;min-height:0}
+.sidebar{width:264px;background:var(--panel);border-right:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.side-sec{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--muted);padding:12px 10px 6px;display:flex;align-items:center;justify-content:space-between}
+.side-sec .act{font-size:11px;letter-spacing:0;font-weight:600;color:var(--primary-600);text-transform:none}
+.nav{height:28px;border-radius:var(--r-sm);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;color:var(--text-2)}
+.nav .n{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.nav.active{background:var(--primary-50);color:var(--primary-600);font-weight:600}
+.nav.active .n{color:var(--primary-600)}
+.nav.parent{font-weight:600;color:var(--text)}
+.nav.child{padding-left:34px;height:26px;font-size:12.5px}
+.nav .tw{width:10px;color:var(--faint);font-size:9px}
+.nav .sw{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.nav.warn{color:var(--danger-700)}
+.nav.warn .n{background:var(--danger);color:#fff;border-radius:999px;padding:0 6px;font-weight:700;line-height:17px}
+.nav.unknown{background:var(--tuning-50);color:var(--tuning-700);font-weight:600}
+.nav.unknown .n{color:var(--tuning-700);font-weight:700}
+.avatar{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff;flex-shrink:0}
+.avatar.lg{width:32px;height:32px;font-size:12px}
+.avatar.md{width:28px;height:28px;font-size:11px}
+.side-divider{height:1px;background:var(--line-2);margin:8px 6px}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.toolbar{height:52px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--panel-2)}
+.crumb{display:flex;align-items:baseline;gap:8px;white-space:nowrap;font-size:15px;font-weight:700}
+.crumb small{font-size:12px;color:var(--muted);font-weight:500}
+.seg{display:flex;background:#EEF0F5;border-radius:var(--r);padding:3px;gap:2px}
+.seg span{height:26px;padding:0 12px;border-radius:6px;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2);font-weight:500}
+.seg span.on{background:var(--panel);color:var(--text);font-weight:600;box-shadow:var(--sh-1)}
+.seg.icon span{padding:0 8px}
+.seg-label{font-size:12px;color:var(--muted);white-space:nowrap}
+.content{flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:18px}
+.group-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.group-head .gname{font-weight:700;font-size:14px}
+.group-head .gcount{font-size:12px;color:var(--muted)}
+.group-head .line{flex:1;height:1px;background:var(--line)}
+.conf{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;background:var(--primary-50);color:var(--primary-600)}
+.conf.mid{background:var(--tuning-50);color:var(--tuning-700)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--sh-1);display:flex;flex-direction:column;position:relative}
+.card.selected{border-color:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.22),var(--sh-2)}
+.card.disabled .thumb{filter:grayscale(.85);opacity:.6}
+.thumb{height:104px;display:flex;align-items:center;justify-content:center;font-size:40px;position:relative}
+.thumb .badges{position:absolute;top:8px;left:8px;display:flex;gap:4px}
+.thumb .check{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:6px;background:var(--primary);display:flex;align-items:center;justify-content:center}
+.thumb .sw-count{position:absolute;bottom:6px;right:8px;font-size:10px;font-weight:600;color:var(--text-2);background:rgba(255,255,255,.85);border-radius:4px;padding:1px 5px}
+.card-body{padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px}
+.card-name{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-meta{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.card-meta .size{font-size:11px;color:var(--muted)}
+.b-script{background:var(--script);color:#fff}.b-merged{background:#0EA5E9;color:#fff}.b-dup{background:var(--conflict);color:#fff}.b-dis{background:#6B7280;color:#fff}
+
+/* gradients */
+.g-pink{background:linear-gradient(135deg,#FFE0EE,#FBC7DF)}
+.g-peach{background:linear-gradient(135deg,#FFE9DC,#FFD0B8)}
+.g-rose{background:linear-gradient(135deg,#FCE3F1,#E9D5FF)}
+.g-blue{background:linear-gradient(135deg,#DDEBFF,#C5DBFD)}
+.g-sky{background:linear-gradient(135deg,#E0F4FF,#C9E6FA)}
+.g-violet{background:linear-gradient(135deg,#ECE4FF,#D9CBFE)}
+.g-amber{background:linear-gradient(135deg,#FFF3D6,#FDE2A6)}
+.g-mint{background:linear-gradient(135deg,#DDF7EC,#BFEEDA)}
+.g-teal{background:linear-gradient(135deg,#D9F6F7,#B5EBEE)}
+.g-gray{background:linear-gradient(135deg,#EEF1F5,#DDE2EA)}
+
+/* ---------- details panel ---------- */
+.details{width:340px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.details-scroll{flex:1;padding:16px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.hero{height:150px;flex-shrink:0;border-radius:var(--r-lg);display:flex;align-items:center;justify-content:center;font-size:80px;position:relative}
+.hero .swatches{position:absolute;bottom:10px;left:10px;display:flex;gap:4px}
+.hero .swatches i{width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:var(--sh-1);display:block}
+.hero .swatches span{font-size:11px;font-weight:600;color:var(--text-2);background:rgba(255,255,255,.85);border-radius:999px;padding:0 6px;line-height:16px;margin-left:2px}
+.d-title{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.d-file{font-size:11.5px;color:var(--muted);margin-top:2px}
+.prop{display:flex;flex-direction:column;gap:6px}
+.prop-label{font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--muted);text-transform:uppercase}
+.creator-box{border:1px solid var(--line);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--panel-2)}
+.creator-box .who{display:flex;align-items:center;gap:8px}
+.creator-box .who b{font-size:13.5px}
+.creator-box .from{font-size:11.5px;color:var(--text-2);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ev{display:inline-flex;align-items:center;gap:4px;font-size:11px;background:#F0F2F6;border-radius:4px;padding:1px 6px;color:var(--text-2)}
+.link{color:var(--primary-600);font-weight:600;font-size:12px}
+.catpath{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.catpath .sep{color:var(--faint)}
+.restable{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.restable .rr{display:flex;align-items:center;height:26px;padding:0 10px;font-size:12px;border-top:1px solid var(--line-2);gap:8px}
+.restable .rr:first-child{border-top:none}
+.restable .rr.h{background:var(--panel-2);font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.restable .rr .t{color:var(--muted);font-size:11px;width:80px}
+.restable .rr .c{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.kv{display:grid;grid-template-columns:84px 1fr;row-gap:6px;font-size:12px}
+.kv dt{color:var(--muted)}
+.kv dd{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-actions{padding:12px 16px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.d-actions .btn{justify-content:center}
+
+.statusbar{height:30px;background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;padding:0 16px;gap:16px;font-size:11.5px;color:var(--text-2)}
+.statusbar .sep{color:var(--faint)}
+.statusbar .right{margin-left:auto;display:flex;gap:16px;align-items:center}
+
+/* ---------- wizard ---------- */
+.dim-bg{position:absolute;inset:0;display:flex;flex-direction:column;filter:blur(1.5px);opacity:.55}
+.scrim{position:absolute;inset:0;background:rgba(26,31,44,.38)}
+.modal{position:absolute;left:48px;top:48px;width:1344px;height:804px;background:var(--bg);border-radius:var(--r-xl);box-shadow:var(--sh-3);display:flex;flex-direction:column;overflow:hidden}
+.m-head{height:72px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:24px}
+.m-title{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.m-sub{font-size:12px;color:var(--muted)}
+.stepper{display:flex;align-items:center;gap:8px;margin-left:auto;margin-right:auto}
+.step{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);font-weight:500}
+.step .num{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:var(--panel)}
+.step.done{color:var(--text-2)}
+.step.done .num{background:var(--primary-50);border-color:var(--primary-100);color:var(--primary-600)}
+.step.cur{color:var(--text);font-weight:700}
+.step.cur .num{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 0 0 4px rgba(22,180,126,.18)}
+.step-line{width:40px;height:2px;background:var(--line);border-radius:2px}
+.step-line.done{background:var(--primary)}
+.close-x{width:32px;height:32px;border-radius:var(--r);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.m-body{flex:1;display:flex;min-height:0}
+.m-left{width:380px;border-right:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:12px;background:var(--panel-2)}
+.h-sec{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.tpl{border:1px solid var(--line);background:var(--panel);border-radius:var(--r-lg);padding:12px 14px;display:flex;gap:12px;align-items:flex-start;box-shadow:var(--sh-1)}
+.tpl.on{border-color:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.18)}
+.radio{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--faint);margin-top:2px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.tpl.on .radio{border-color:var(--primary)}
+.tpl.on .radio::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--primary)}
+.tpl-name{font-weight:700;font-size:13.5px;display:flex;gap:8px;align-items:center}
+.tpl-desc{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.pattern{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;background:#F2F4F8;border-radius:6px;padding:5px 8px;color:var(--text-2);display:inline-block}
+.pattern b{color:var(--primary-600);font-weight:600}
+.pattern em{color:var(--cas-700);font-style:normal;font-weight:600}
+.rules{border:1px solid var(--line);background:var(--panel);border-radius:var(--r-lg);padding:6px 0}
+.rule{display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:12.5px;color:var(--text-2)}
+.cbox{width:18px;height:18px;border-radius:5px;background:var(--primary);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cbox.off{background:var(--panel);border:1.5px solid var(--faint)}
+.rule .lock{margin-left:auto;font-size:10.5px;color:var(--muted)}
+.m-right{flex:1;min-width:0;padding:20px 24px;display:flex;flex-direction:column;gap:14px}
+.summary{display:flex;gap:12px}
+.stat{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--sh-1)}
+.stat .v{font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .l{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.stat.safe{background:var(--primary-50);border-color:var(--primary-100)}
+.stat.safe .v{color:var(--primary-600)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--text-2);align-items:center}
+.legend .lg{display:flex;align-items:center;gap:6px}
+.legend .lg i{width:10px;height:10px;border-radius:3px;display:block}
+.trees{flex:1;display:flex;gap:12px;min-height:0}
+.tree-col{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--sh-1)}
+.tree-head{height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);font-weight:700;font-size:13px}
+.tree-head .pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px}
+.tree-head .path{margin-left:auto;font-weight:400}
+.tree{padding:6px 0;display:flex;flex-direction:column;overflow:hidden;flex:1}
+.tn{height:25px;display:flex;align-items:center;gap:6px;font-size:12.5px;padding-right:12px;color:var(--text-2);border-left:3px solid transparent;white-space:nowrap}
+.tn .ic{width:16px;text-align:center;font-size:12px;flex-shrink:0}
+.tn .nm{overflow:hidden;text-overflow:ellipsis}
+.tn .meta{margin-left:auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tn.folder{color:var(--text);font-weight:600}
+.tn.mv{background:var(--moved-50);border-left-color:var(--moved)}
+.tn.mv .meta{color:var(--moved);font-weight:600}
+.tn.rn{background:var(--renamed-50);border-left-color:var(--renamed)}
+.tn.rn .meta{color:var(--renamed);font-weight:600}
+.tn.cf{background:var(--conflict-50);border-left-color:var(--conflict)}
+.tn.cf .meta{color:#B4690E;font-weight:600}
+.tn.newf .nm::after{content:"NEW";font-size:9px;font-weight:800;color:var(--primary-600);background:var(--primary-50);border-radius:3px;padding:1px 4px;margin-left:6px;letter-spacing:.04em}
+.tn.out{opacity:.45;text-decoration:line-through}
+.m-foot{height:72px;background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:16px}
+.m-foot .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2)}
+.m-foot .right{margin-left:auto;display:flex;gap:10px;align-items:center}
+.notice{display:flex;align-items:center;gap:8px;background:var(--conflict-50);border:1px solid #FBE2B0;color:#8A5309;border-radius:var(--r);padding:8px 12px;font-size:12px}
+
+/* ---------- creator review ---------- */
+.cr-body{flex:1;display:flex;flex-direction:column;padding:20px 24px;gap:14px;min-height:0}
+.cr-toolbar{display:flex;align-items:center;gap:10px}
+.cr-search{height:34px;width:280px;border-radius:var(--r);background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:13px}
+.cr-split{flex:1;display:flex;gap:16px;min-height:0}
+.table{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--sh-1)}
+.tr{display:grid;grid-template-columns:28px 172px 48px 120px 112px minmax(0,1fr) 212px;align-items:center;gap:10px;padding:0 16px;height:52px;border-top:1px solid var(--line-2);font-size:12.5px}
+.tr.th{height:36px;border-top:none;background:var(--panel-2);font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--line)}
+.tr.sel{background:#F5FBF8}
+.tr .name{display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px}
+.tr .name>div{min-width:0}.tr .name small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--muted);font-size:11px}
+.tr .files{font-variant-numeric:tabular-nums;font-weight:600}
+.srcs{display:flex;gap:4px;flex-wrap:wrap}
+.bar{display:flex;align-items:center;gap:8px}
+.bar .track{flex:1;height:6px;border-radius:999px;background:#EEF0F5;overflow:hidden}
+.bar .fill{height:100%;border-radius:999px;background:var(--primary)}
+.bar .fill.mid{background:var(--conflict)}
+.bar .fill.low{background:var(--danger)}
+.bar .pct{font-size:11.5px;font-weight:700;width:32px;text-align:right;font-variant-numeric:tabular-nums}
+.samples{display:flex;flex-direction:column;gap:2px;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--text-2);overflow:hidden}
+.samples span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.samples span b{color:var(--primary-600);font-weight:600}
+.acts{display:flex;gap:4px;justify-content:flex-end;flex-wrap:nowrap;min-width:0}
+.acts .btn{flex-shrink:0}
+.btn-ok{background:var(--primary-50);border-color:var(--primary-100);color:var(--primary-600);box-shadow:none}
+.btn-ok.done{background:var(--primary);color:#fff;border-color:var(--primary-600)}
+.unknown-panel{width:360px;background:var(--panel);border:1px solid #FBE2B0;border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--sh-1)}
+.up-head{padding:14px 16px;background:linear-gradient(180deg,#FFF7E8,#FFFDF8);border-bottom:1px solid #FBE2B0;display:flex;gap:12px;align-items:center}
+.up-icon{width:40px;height:40px;border-radius:12px;background:var(--tuning);display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:800}
+.up-title{font-size:15px;font-weight:700}
+.up-sub{font-size:12px;color:#8A5309}
+.up-body{padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:hidden}
+.cluster{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.cluster-top{display:flex;align-items:center;gap:8px}
+.cluster-top .pfx{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;font-weight:700;background:#F2F4F8;border-radius:4px;padding:1px 6px}
+.cluster-top .cnt{font-size:11.5px;color:var(--muted)}
+.suggest{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
+.suggest .arrow{color:var(--faint)}
+.rule-box{border:1.5px dashed var(--primary-100);background:var(--primary-50);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.rule-box .rl{font-size:12.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.input{height:28px;border:1px solid var(--line);border-radius:6px;background:#fff;display:inline-flex;align-items:center;padding:0 8px;font-size:12px;gap:6px}
+.loose{display:flex;flex-direction:column;gap:4px}
+.loose .lf{display:flex;align-items:center;gap:8px;font-size:11.5px;font-family:"Cascadia Code",Consolas,monospace;color:var(--text-2);height:22px}
+.loose .lf .q{margin-left:auto;font-family:var(--font);font-size:11px;color:var(--muted)}
+
+/* ---------- creator actions (proposal) ---------- */
+.pop{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-3);z-index:5;overflow:hidden}
+.menu{width:264px;padding:6px}
+.mi{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:6px;font-size:13px;color:var(--text)}
+.mi.hover{background:#F2F4F8}
+.mi svg{color:var(--muted)}
+.mi .k{margin-left:auto;font-size:11px;color:var(--muted)}
+.mi.danger{color:var(--danger-700)}
+.mi.danger svg{color:var(--danger-700)}
+.mi-sub{font-size:11px;color:var(--muted);padding:0 10px 6px 38px;margin-top:-6px}
+.msep{height:1px;background:var(--line-2);margin:5px 4px}
+.btn.open{background:#F2F4F8;color:var(--text)}
+.undo-bar{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--text-2);border-radius:var(--r);padding:9px 14px;font-size:12.5px;color:var(--text-2);box-shadow:var(--sh-1)}
+.undo-bar b{color:var(--text)}
+.undo-bar .link{margin-left:auto}
+.link{color:var(--primary-600);font-weight:600;font-size:12px}
+.ignored{border-top:1px solid var(--line-2);padding:10px 16px 12px;display:flex;flex-direction:column;gap:7px}
+.ignored .h{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:flex;gap:6px;align-items:center}
+.ignored .h span{font-weight:400;text-transform:none;letter-spacing:0}
+.ign{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 4px 0 9px;border-radius:999px;background:#F0F2F6;color:var(--text-2);font-size:12px;text-decoration:line-through;text-decoration-color:var(--faint)}
+.ign i{font-style:normal;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--primary-600);font-size:11px;font-weight:700;border:1px solid var(--line)}
+.cb{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--faint);background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.cb.on{background:var(--primary);border-color:var(--primary)}
+.cb.mixed{background:var(--primary);border-color:var(--primary)}
+.cb.mixed::after{content:"";width:8px;height:2px;background:#fff;border-radius:1px}
+.files-pane{background:#FAFBFD;border-top:1px solid var(--line-2);padding:8px 16px 10px 54px;display:flex;flex-direction:column;gap:2px}
+.fp-tools{display:flex;align-items:center;gap:10px;height:34px}
+.fp-search{height:28px;width:220px;border:1px solid var(--line);border-radius:6px;background:#fff;display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--muted);font-size:12px}
+.fr{display:grid;grid-template-columns:22px minmax(0,1fr) 120px 190px 150px;align-items:center;gap:10px;height:28px;padding:0 8px;border-radius:6px;font-size:12px}
+.fr.on{background:var(--primary-50)}
+.fr .fn{font-family:"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .fn b{color:var(--primary-600);font-weight:600}
+.fr .fo{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .why{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.byyou{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:999px;background:var(--moved-50);color:#2A62C2;font-size:10.5px;font-weight:700}
+.selbar{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;background:var(--text);color:#fff;font-size:13px;margin-top:auto}
+.selbar .n{font-weight:700}
+.selbar .btn{background:#2B3243;border-color:#3A4256;color:#fff;box-shadow:none}
+.selbar .btn.primary{background:var(--primary);border-color:var(--primary-600)}
+.selbar .x{margin-left:auto;color:#B5BBC9;font-size:12.5px}
+.picker{width:340px}
+.pk-head{padding:12px 14px 8px;font-size:12px;color:var(--muted)}
+.pk-head b{color:var(--text);font-size:13px}
+.pk-search{margin:0 12px 8px;height:34px;border:1.5px solid var(--primary);border-radius:var(--r);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;box-shadow:0 0 0 3px rgba(22,180,126,.15)}
+.pk-search .caret{width:1px;height:16px;background:var(--text);margin-left:-6px}
+.pk-list{padding:0 6px 6px;display:flex;flex-direction:column;gap:1px}
+.pk-sec{font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;padding:6px 8px 4px}
+.pk-item{display:flex;align-items:center;gap:10px;height:38px;padding:0 8px;border-radius:6px;font-size:13px}
+.pk-item.hover{background:var(--primary-50)}
+.pk-item .c{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.pk-item .ok{font-size:11px;color:var(--primary-600);font-weight:600}
+.pk-new{display:flex;align-items:center;gap:10px;height:40px;padding:0 8px;border-radius:6px;font-size:13px;color:var(--primary-600);font-weight:600;border-top:1px solid var(--line-2);margin:4px 0 0;border-radius:0 0 6px 6px}
+.pk-new .plus{width:28px;height:28px;border-radius:50%;border:1.5px dashed var(--primary);display:flex;align-items:center;justify-content:center;font-size:15px}
+.pk-foot{background:var(--panel-2);border-top:1px solid var(--line-2);padding:9px 14px;font-size:11.5px;color:var(--muted);display:flex;gap:6px}
+.lf .cb{width:14px;height:14px}
+.lf.on{background:var(--primary-50);border-radius:4px}
+.up-sel{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--r);background:var(--primary-50);border:1px solid var(--primary-100);font-size:12px;color:var(--primary-600);font-weight:600}
+.notes{width:1440px;background:var(--panel);border-radius:10px;box-shadow:var(--sh-2);padding:28px 36px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;font-size:13px;color:var(--text-2);line-height:1.55}
+.notes h2{grid-column:1/-1;font-size:18px;color:var(--text)}
+.notes h3{font-size:13.5px;color:var(--text);margin-bottom:6px}
+.notes ul{padding-left:18px;display:flex;flex-direction:column;gap:5px}
+.notes .q{grid-column:1/-1;background:var(--tuning-50);border:1px solid #FBE2B0;border-radius:var(--r);padding:12px 16px;color:#7A4A06}
+.notes .q b{color:#5C3700}
+.frame-label{width:1440px;font-size:15px;font-weight:700;color:#4A5163;margin-bottom:-64px}
+
+/* ---------- Phase 8 (proposal) ---------- */
+.ml{margin-left:auto}
+.main.full .content{padding:16px 24px 20px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.notice{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:var(--r);padding:9px 14px;font-size:12.5px;color:var(--text-2);box-shadow:var(--sh-1)}
+.notice b{color:var(--text)}
+.notice .link{margin-left:auto}
+.dsec{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--muted)}
+.dsec b{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+.dsec .pill{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--primary-50);color:var(--primary-600)}
+.dsec.warn .pill{background:var(--conflict-50);color:#A86A06}
+.dgroup{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.dgroup.ver{border-color:#F6DDA6}
+.dg-head{display:flex;align-items:center;gap:10px;font-size:13px}
+.dg-head .muted{font-size:12px}
+.dg-cards{display:flex;gap:10px}
+.dc{width:330px;border:1.5px solid var(--line);border-radius:var(--r);padding:8px;display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 10px;position:relative;background:#fff}
+.dc .th{grid-row:1/5;width:64px;height:64px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:26px}
+.dc .fn{font-family:"Cascadia Code",Consolas,monospace;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:62px}
+.dc .fo{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc .meta{font-size:11.5px;color:var(--text-2)}
+.dc .why{font-size:11px;color:var(--muted)}
+.dc .badge2{position:absolute;top:7px;right:8px;font-size:10px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:999px}
+.dc.keep{border-color:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.14)}
+.dc.keep .badge2{background:var(--primary);color:#fff}
+.dc.drop{border-style:dashed;border-color:#F3B4B4;background:#FFFBFB}
+.dc.drop .badge2{background:var(--danger-50);color:var(--danger-700)}
+.dc.drop .th{opacity:.55}
+.dc.open .badge2{background:#F0F2F6;color:var(--text-2)}
+.dc .newer{color:var(--primary-600);font-weight:700}
+.dc .act{font-size:11.5px;color:var(--primary-600);font-weight:600}
+.g-bb{background:linear-gradient(135deg,#EAF2FE,#D6E6FD)}
+.g-cas{background:linear-gradient(135deg,#FDEBF3,#FAD3E5)}
+.menu .mi .tick2{width:14px;color:var(--primary-600);font-weight:800}
+.menu .mi-sub2{font-size:11px;color:var(--muted);padding:0 10px 6px 34px;margin-top:-7px}
+
+/* Problems */
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+.pc{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);padding:14px 16px;display:flex;flex-direction:column;gap:9px;position:relative}
+.pc.danger{border-left:3px solid var(--danger)}
+.pc.amber{border-left:3px solid var(--conflict)}
+.pc.grey{border-left:3px solid var(--faint)}
+.pc .ph{display:flex;align-items:center;gap:10px}
+.pc .pi{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.pc.danger .pi{background:var(--danger-50);color:var(--danger-700)}
+.pc.amber .pi{background:var(--conflict-50);color:#A86A06}
+.pc.grey .pi{background:#F0F2F6;color:var(--text-2)}
+.pc .pt{font-size:14px;font-weight:700}
+.pc .pn{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:#F0F2F6;color:var(--text-2)}
+.pc .pd{font-size:12.5px;color:var(--text-2);line-height:1.45}
+.pc .pl{display:flex;flex-direction:column;gap:3px;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--text-2)}
+.pc .pl .to{color:var(--primary-600)}
+.pc .pl .more{font-family:var(--font);color:var(--muted)}
+.pc .pa{display:flex;gap:8px;align-items:center;margin-top:2px}
+.pc .pa .note{font-size:11.5px;color:var(--muted)}
+.cf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:7px 0;border-top:1px solid var(--line-2);font-size:11.5px}
+.cf .fx{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cf .rt{font-size:11px;color:var(--muted)}
+.cf .acts{grid-row:1/3;grid-column:2;display:flex;gap:6px}
+.confirm{width:420px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.confirm .t{font-size:14px;font-weight:700}
+.confirm .d{font-size:12.5px;color:var(--text-2)}
+.confirm .mv{display:flex;flex-direction:column;gap:3px;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:6px;padding:8px 10px;color:var(--text-2)}
+.confirm .mv .to{color:var(--primary-600)}
+.confirm .row2{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.confirm .row2 .note{margin-right:auto;font-size:11.5px;color:var(--muted)}
+.allclear{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--text-2);background:var(--primary-50);border:1px solid var(--primary-100);border-radius:var(--r);padding:9px 14px}
+
+/* Merge dialog */
+.veil{position:absolute;inset:0;background:rgba(26,31,44,.38)}
+.dialog{position:absolute;left:50%;top:84px;transform:translateX(-50%);width:760px;background:var(--panel);border-radius:var(--r-xl);box-shadow:var(--sh-3);display:flex;flex-direction:column;overflow:hidden}
+.dlg-h{padding:18px 22px 12px;border-bottom:1px solid var(--line-2)}
+.dlg-h .t{font-size:18px;font-weight:700}
+.dlg-h .s{font-size:12.5px;color:var(--muted);margin-top:2px}
+.dlg-b{padding:16px 22px;display:flex;flex-direction:column;gap:14px}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld .l{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.namebox{display:flex;align-items:center;height:36px;border:1.5px solid var(--primary);border-radius:var(--r);padding:0 10px;font-family:"Cascadia Code",Consolas,monospace;font-size:12.5px;box-shadow:0 0 0 3px rgba(22,180,126,.14)}
+.namebox .ext{margin-left:auto;color:var(--muted)}
+.fld .h{font-size:11.5px;color:var(--muted)}
+.chk2{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.ck{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;padding:9px 12px;border-top:1px solid var(--line-2);font-size:12.5px;align-items:start}
+.ck:first-child{border-top:0}
+.ck .ic{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
+.ck .ic.ok{background:var(--primary-50);color:var(--primary-600)}
+.ck .ic.out{background:#F0F2F6;color:var(--text-2)}
+.ck .ic.warn{background:var(--conflict-50);color:#A86A06}
+.ck .sub{grid-column:2/4;font-size:11.5px;color:var(--muted)}
+.ck .sub .mono{font-size:11px}
+.ck .r{font-size:11.5px;color:var(--muted)}
+.ck.conflict{background:#FFFCF4}
+.rad2{display:flex;flex-direction:column;gap:5px;grid-column:2/4;margin-top:4px}
+.rad2 span{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
+.rad2 i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--faint);display:inline-block}
+.rad2 i.on{border:4.5px solid var(--primary)}
+.info{font-size:12px;color:var(--text-2);background:var(--panel-2);border:1px solid var(--line-2);border-radius:var(--r);padding:9px 12px}
+.dlg-f{display:flex;align-items:center;gap:10px;padding:14px 22px;border-top:1px solid var(--line-2);background:var(--panel-2)}
+.dlg-f .s{font-size:12px;color:var(--muted);margin-right:auto}
+.prog{position:absolute;right:28px;bottom:70px;width:330px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.prog .t{font-size:13px;font-weight:700}
+.stages{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-2)}
+.stages span{display:flex;gap:8px;align-items:center}
+.stages .d{color:var(--primary-600)}
+.stages .now{font-weight:700;color:var(--text)}
+.stages .todo{color:var(--faint)}
+.bar{height:6px;border-radius:999px;background:var(--line-2);overflow:hidden}
+.bar i{display:block;height:100%;width:58%;background:var(--primary);border-radius:999px}
+.prog .s{font-size:11.5px;color:var(--muted)}
+
+/* Merged view */
+.mtable{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);overflow:hidden}
+.mrow{display:grid;grid-template-columns:40px minmax(0,1.6fr) 150px 120px 150px 200px;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line-2);font-size:12.5px}
+.mrow.h{border-top:0;padding:9px 16px;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted);background:var(--panel-2)}
+.mrow .mi2{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px}
+.mrow .nm{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .fo{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .st{font-size:12px;color:var(--primary-600);font-weight:600}
+.mrow .st.warn{color:#A86A06}
+.mrow .ac{display:flex;gap:6px;justify-content:flex-end}
+.mrow.open{background:#F5FBF8}
+.orig{padding:6px 16px 12px 68px;background:#FAFBFD;border-top:1px solid var(--line-2);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 24px}
+.orig span{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--text-2);display:flex;gap:8px;white-space:nowrap;overflow:hidden}
+.orig span em{font-style:normal;margin-left:auto;color:var(--muted)}
+.orig .h2{grid-column:1/-1;font-family:var(--font);font-size:11.5px;color:var(--muted);padding:4px 0}
+.cardm{width:180px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);overflow:hidden}
+.cardm .tm{height:110px;display:flex;align-items:center;justify-content:center;font-size:34px;position:relative}
+.cardm .tm .stack{position:absolute;left:8px;top:8px;font-size:10.5px;font-weight:800;background:var(--text);color:#fff;border-radius:999px;padding:2px 8px}
+.cardm .cb2{padding:8px 10px;font-size:12px}
+.cardm .cb2 .n2{font-weight:600}
+.cardm .cb2 .m{font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<div class="frame-label">08a · Duplicates: exact copies (Keep rule open) and different versions</div>
+<section class="frame frame-library" data-name="Duplicates">
+  <div class="titlebar">
+    <span>CC Organizer — Library</span>
+    <div class="win-ctrls"><span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl">✕</span></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M4 7.5 12 12l8-4.5M12 12v9" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+      </div>
+      <div><div class="brand-name">CC Organizer</div><div class="brand-sub">for The Sims 4</div></div>
+    </div>
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#8A91A3" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="#8A91A3" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Search 12,431 items, creators, files…</span>
+      <span class="kbd">Ctrl K</span>
+    </div>
+    <div class="filters">
+      <span class="chip">Category <span class="caret">▼</span></span>
+      <span class="chip">Creator <span class="caret">▼</span></span>
+      <span class="chip">Source <span class="caret">▼</span></span>
+      <span class="chip">Status <span class="caret">▼</span></span>
+    </div>
+    <div class="topbar-right">
+      <span class="game-pill"><span class="pulse"></span>Game not running ✓</span>
+      <span class="vsep"></span>
+      <span class="btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" stroke="#4A5163" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Scan</span>
+      <span class="btn btn-primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 7h7l2 2h9v10H3V7Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="m10 14 2 2 4-4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Organize…</span>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="nav"><span>🗂</span>All items<span class="n">12,431</span></div>
+      <div class="nav"><span>🕒</span>Recently added<span class="n">214</span></div>
+
+      <div class="side-sec">CATEGORIES <span class="act">Auto ✦</span></div>
+      <div class="nav parent"><span class="tw">▼</span><span class="sw" style="background:var(--cas)"></span>Create-a-Sim<span class="n">7,862</span></div>
+      <div class="nav child">Hair<span class="n">1,904</span></div>
+      <div class="nav child">Tops<span class="n">1,486</span></div>
+      <div class="nav child">Bottoms<span class="n">932</span></div>
+      <div class="nav child">Full body<span class="n">744</span></div>
+      <div class="nav child">Shoes<span class="n">618</span></div>
+      <div class="nav child">Accessories<span class="n">1,127</span></div>
+      <div class="nav child">Makeup<span class="n">689</span></div>
+      <div class="nav child">Skin details<span class="n">362</span></div>
+      <div class="nav parent"><span class="tw">▶</span><span class="sw" style="background:var(--bb)"></span>Build/Buy<span class="n">3,471</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--script)"></span>Script mods<span class="n">58</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--tuning)"></span>Gameplay / Tuning<span class="n">412</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--default)"></span>Default replacements<span class="n">97</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--pose)"></span>Poses &amp; animations<span class="n">531</span></div>
+
+      <div class="side-sec">CREATORS <span class="act">142 · See all</span></div>
+      <div class="nav"><span class="avatar" style="background:#F06BA8">ST</span>simsTrouble<span class="n">1,340</span></div>
+      <div class="nav"><span class="avatar" style="background:#F59E0B">PP</span>PixelPeach<span class="n">986</span></div>
+      <div class="nav"><span class="avatar" style="background:#8B5CF6">LA</span>luxeAtelier<span class="n">712</span></div>
+      <div class="nav"><span class="avatar" style="background:#4C8DF6">MB</span>MoonlitBuilds<span class="n">655</span></div>
+      <div class="nav"><span class="avatar" style="background:#14B8C4">VC</span>Velvet CC<span class="n">431</span></div>
+      <div class="nav unknown"><span class="avatar" style="background:#F5A524">?</span>Unknown creator<span class="n">88</span></div>
+
+      <div class="side-divider"></div>
+      <div class="nav warn"><span>⚠</span>Problems<span class="n">23</span></div>
+      <div class="nav active"><span>⧉</span>Duplicates<span class="n">5</span></div>
+      <div class="nav"><span>⏸</span>Disabled<span class="n">120</span></div>
+      <div class="nav"><span>🧬</span>Merged<span class="n">3</span></div>
+      <div class="nav"><span>↺</span>History</div>
+    </aside>
+
+    <main class="main full">
+      <div class="toolbar">
+        <div class="crumb"><span>Duplicates</span><small>5 groups · 11 files · 41.6 MB could be freed</small></div>
+        <div style="margin-left:auto" class="row"></div>
+        <span class="seg-label">Keep</span>
+        <span class="btn btn-sm open" style="position:relative">Original name ▾</span>
+        <span class="btn btn-primary btn-sm">🗑 Trash 4 extra copies</span>
+      </div>
+
+      <div class="content">
+
+        <div class="dsec"><b>Exact copies</b><span class="pill">2 groups</span>same bytes under different names · safe to remove · the rule above picks which one stays</div>
+
+        <div class="dgroup">
+          <div class="dg-head"><span class="tag tag-bb">Build/Buy</span><b>LeParfait tall pantry · pack C</b><span class="muted">Pierisim · identical · 137 KB each</span><span class="link ml">Keep both</span></div>
+          <div class="dg-cards">
+            <div class="dc keep"><div class="th g-bb">🗄</div><span class="badge2">KEEP</span>
+              <div class="fn">Pierisim_PANTRY_PARTY_LeParfait_tall1_packC.package</div>
+              <div class="fo">Mods\Build-Buy\Pierisim\</div>
+              <div class="meta">137 KB · added Nov 2, 2026</div>
+              <div class="why">original name</div></div>
+            <div class="dc drop"><div class="th g-bb">🗄</div><span class="badge2">→ TRASH</span>
+              <div class="fn">Pierisim_PANTRY_PARTY_LeParfait_tall1_packC (2).package</div>
+              <div class="fo">Mods\Build-Buy\Pierisim\</div>
+              <div class="meta">137 KB · added Nov 2, 2026</div>
+              <div class="act">Keep this one instead</div></div>
+          </div>
+        </div>
+
+        <div class="dgroup">
+          <div class="dg-head"><span class="tag tag-cas">Hair</span><b>Wavy Bob</b><span class="muted">simsTrouble · identical · 4.2 MB each · 3 copies</span><span class="link ml">Keep all</span></div>
+          <div class="dg-cards">
+            <div class="dc keep"><div class="th g-cas">💇‍♀️</div><span class="badge2">KEEP</span>
+              <div class="fn">simsTrouble_WavyBob_Hair.package</div>
+              <div class="fo">Mods\Create-a-Sim\simsTrouble\</div>
+              <div class="meta">4.2 MB · added Nov 28, 2026</div>
+              <div class="why">original name · organized folder</div></div>
+            <div class="dc drop"><div class="th g-cas">💇‍♀️</div><span class="badge2">→ TRASH</span>
+              <div class="fn">simsTrouble_WavyBob_Hair (1).package</div>
+              <div class="fo">Mods\Downloads dump\</div>
+              <div class="meta">4.2 MB · added Oct 3, 2026</div>
+              <div class="act">Keep this one instead</div></div>
+            <div class="dc drop"><div class="th g-cas">💇‍♀️</div><span class="badge2">→ TRASH</span>
+              <div class="fn">wavybob.package</div>
+              <div class="fo">Mods_Disabled\old\</div>
+              <div class="meta">4.2 MB · disabled</div>
+              <div class="act">Keep this one instead</div></div>
+          </div>
+        </div>
+
+        <div class="dsec warn"><b>Same item, different version</b><span class="pill">3 groups</span>the same resources, but different bytes: usually an old and an updated download · never removed unless you pick</div>
+
+        <div class="dgroup ver">
+          <div class="dg-head"><span class="tag tag-bb">Build/Buy</span><b>Wisteria Whisk display case</b><span class="muted">VALIA · same 14 resources · contents differ</span><span class="btn btn-sm ml">Keep newest</span></div>
+          <div class="dg-cards">
+            <div class="dc open"><div class="th g-bb">🧁</div><span class="badge2">UNDECIDED</span>
+              <div class="fn">VALIA_Wisteria_Whisk_Display_Case.package</div>
+              <div class="fo">Mods\Build-Buy\VALIA\</div>
+              <div class="meta"><span class="newer">newer</span> · 2.1 MB · file date Nov 20, 2026</div>
+              <div class="act">Keep this one</div></div>
+            <div class="dc open"><div class="th g-bb">🧁</div><span class="badge2">UNDECIDED</span>
+              <div class="fn">VALIA_Wisteria_Whisk_Display_Case_old.package</div>
+              <div class="fo">Mods\Build-Buy\VALIA\</div>
+              <div class="meta">1.9 MB · file date Aug 3, 2026</div>
+              <div class="act">Keep this one</div></div>
+          </div>
+        </div>
+
+        <div class="dgroup ver">
+          <div class="dg-head"><span class="tag tag-cas">Top</span><b>Knit cardigan</b><span class="muted">luxeAtelier · same 9 resources · contents differ</span><span class="muted ml">decided by you · <span class="link">Undecide</span></span></div>
+          <div class="dg-cards">
+            <div class="dc keep"><div class="th g-cas">🧶</div><span class="badge2">KEEP</span>
+              <div class="fn">luxeAtelier_KnitCardigan_v2.package</div>
+              <div class="fo">Mods\Create-a-Sim\luxeAtelier\</div>
+              <div class="meta"><span class="newer">newer</span> · 6.8 MB · file date Dec 1, 2026</div>
+              <div class="why">picked by you</div></div>
+            <div class="dc drop"><div class="th g-cas">🧶</div><span class="badge2">→ TRASH</span>
+              <div class="fn">luxeAtelier_KnitCardigan.package</div>
+              <div class="fo">Mods\Create-a-Sim\luxeAtelier\</div>
+              <div class="meta">6.1 MB · file date Jun 14, 2026</div>
+              <div class="act">Keep this one instead</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- the Keep rule menu, open -->
+      <div class="pop menu" style="right:186px;top:146px;width:300px">
+        <div class="mi hover"><span class="tick2">✓</span>Original name</div>
+        <div class="mi-sub2">not a “(2)” copy; then the organized folder, then the newest</div>
+        <div class="mi"><span class="tick2"></span>In the organized folder</div>
+        <div class="mi-sub2">where Organize would put it; then the original name</div>
+        <div class="mi"><span class="tick2"></span>Newest</div>
+        <div class="mi-sub2">the latest file date</div>
+        <div class="msep"></div>
+        <div class="mi-sub2" style="margin:0;padding:4px 10px 6px 12px">Only for exact copies: a different version is your call.</div>
+      </div>
+    </main>
+  </div>
+  <footer class="statusbar">
+    <span><b>12,431</b> files</span><span class="sep">·</span>
+    <span>18.7 GB</span><span class="sep">·</span>
+    <span>Last scan 2 min ago</span><span class="sep">·</span>
+    <span>Game 1.112.519.1020</span>
+    <div class="right">
+      <span>1 selected</span>
+      <span style="color:var(--primary-600);font-weight:600">● Undo available: “Disabled 3 items”</span>
+    </div>
+  </footer>
+</section>
+
+
+<div class="frame-label">08b · Problems: one card per kind, Fix all with a preview</div>
+<section class="frame frame-library" data-name="Problems">
+  <div class="titlebar">
+    <span>CC Organizer — Library</span>
+    <div class="win-ctrls"><span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl">✕</span></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M4 7.5 12 12l8-4.5M12 12v9" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+      </div>
+      <div><div class="brand-name">CC Organizer</div><div class="brand-sub">for The Sims 4</div></div>
+    </div>
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#8A91A3" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="#8A91A3" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Search 12,431 items, creators, files…</span>
+      <span class="kbd">Ctrl K</span>
+    </div>
+    <div class="filters">
+      <span class="chip">Category <span class="caret">▼</span></span>
+      <span class="chip">Creator <span class="caret">▼</span></span>
+      <span class="chip">Source <span class="caret">▼</span></span>
+      <span class="chip">Status <span class="caret">▼</span></span>
+    </div>
+    <div class="topbar-right">
+      <span class="game-pill"><span class="pulse"></span>Game not running ✓</span>
+      <span class="vsep"></span>
+      <span class="btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" stroke="#4A5163" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Scan</span>
+      <span class="btn btn-primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 7h7l2 2h9v10H3V7Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="m10 14 2 2 4-4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Organize…</span>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="nav"><span>🗂</span>All items<span class="n">12,431</span></div>
+      <div class="nav"><span>🕒</span>Recently added<span class="n">214</span></div>
+
+      <div class="side-sec">CATEGORIES <span class="act">Auto ✦</span></div>
+      <div class="nav parent"><span class="tw">▼</span><span class="sw" style="background:var(--cas)"></span>Create-a-Sim<span class="n">7,862</span></div>
+      <div class="nav child">Hair<span class="n">1,904</span></div>
+      <div class="nav child">Tops<span class="n">1,486</span></div>
+      <div class="nav child">Bottoms<span class="n">932</span></div>
+      <div class="nav child">Full body<span class="n">744</span></div>
+      <div class="nav child">Shoes<span class="n">618</span></div>
+      <div class="nav child">Accessories<span class="n">1,127</span></div>
+      <div class="nav child">Makeup<span class="n">689</span></div>
+      <div class="nav child">Skin details<span class="n">362</span></div>
+      <div class="nav parent"><span class="tw">▶</span><span class="sw" style="background:var(--bb)"></span>Build/Buy<span class="n">3,471</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--script)"></span>Script mods<span class="n">58</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--tuning)"></span>Gameplay / Tuning<span class="n">412</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--default)"></span>Default replacements<span class="n">97</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--pose)"></span>Poses &amp; animations<span class="n">531</span></div>
+
+      <div class="side-sec">CREATORS <span class="act">142 · See all</span></div>
+      <div class="nav"><span class="avatar" style="background:#F06BA8">ST</span>simsTrouble<span class="n">1,340</span></div>
+      <div class="nav"><span class="avatar" style="background:#F59E0B">PP</span>PixelPeach<span class="n">986</span></div>
+      <div class="nav"><span class="avatar" style="background:#8B5CF6">LA</span>luxeAtelier<span class="n">712</span></div>
+      <div class="nav"><span class="avatar" style="background:#4C8DF6">MB</span>MoonlitBuilds<span class="n">655</span></div>
+      <div class="nav"><span class="avatar" style="background:#14B8C4">VC</span>Velvet CC<span class="n">431</span></div>
+      <div class="nav unknown"><span class="avatar" style="background:#F5A524">?</span>Unknown creator<span class="n">88</span></div>
+
+      <div class="side-divider"></div>
+      <div class="nav warn active"><span>⚠</span>Problems<span class="n">23</span></div>
+      <div class="nav"><span>⧉</span>Duplicates<span class="n">5</span></div>
+      <div class="nav"><span>⏸</span>Disabled<span class="n">120</span></div>
+      <div class="nav"><span>🧬</span>Merged<span class="n">3</span></div>
+      <div class="nav"><span>↺</span>History</div>
+    </aside>
+
+    <main class="main full">
+      <div class="toolbar">
+        <div class="crumb"><span>Problems</span><small>6 kinds · 23 files · from the last scan, 2 min ago</small></div>
+        <div style="margin-left:auto" class="row"></div>
+        <span class="btn btn-sm">↻ Scan again</span>
+      </div>
+
+      <div class="content">
+        <div class="pgrid">
+          <div class="pc danger">
+            <div class="ph"><span class="pi">⚙</span><span class="pt">Script mods too deep</span><span class="pn">6</span></div>
+            <div class="pd">The game only loads <b>.ts4script</b> files at most one folder inside Mods. These 6 don't run at all.</div>
+            <div class="pl">
+              <span>SCRIPTS!!\old\mc_cmd_center.ts4script <span class="to">→ SCRIPTS!!\</span></span>
+              <span>Downloads dump\WW\WickedWhims\TURBODRIVER_WickedWhims_Scripts.ts4script <span class="to">→ Downloads dump\</span></span>
+              <span class="more">and 4 more · its same-named .package and settings files (.cfg) beside it go along</span>
+            </div>
+            <div class="pa"><span class="btn btn-primary btn-sm open">Fix all · move up</span><span class="btn btn-sm btn-ghost">Show files</span></div>
+          </div>
+
+          <div class="pc danger">
+            <div class="ph"><span class="pi">⧗</span><span class="pt">Damaged or empty packages</span><span class="pn">2</span></div>
+            <div class="pd">They can't be read as a Sims 4 package (a cut-off download?) or are 0 bytes. The game skips them, and a damaged one can stall loading.</div>
+            <div class="pl">
+              <span>Build-Buy\_Unknown Creator\lamp_v2.package · <b style="font-family:var(--font)">cut off</b></span>
+              <span>Create-a-Sim\Hair\New folder\hair.package · <b style="font-family:var(--font)">0 bytes</b></span>
+            </div>
+            <div class="pa"><span class="btn btn-sm btn-danger-ghost">🗑 Move both to trash</span><span class="note">re-download them if you still want them</span></div>
+          </div>
+
+          <div class="pc danger">
+            <div class="ph"><span class="pi">🏠</span><span class="pt">Tray files in Mods</span><span class="pn">3</span></div>
+            <div class="pd">Saved households, lots and rooms only show up in the gallery from the <b>Tray</b> folder; in Mods the game ignores them.</div>
+            <div class="pl">
+              <span>Lots\0x00F2!0x0812.trayitem <span class="to">→ Tray\</span></span>
+              <span class="more">and 2 more files of the same lot</span>
+            </div>
+            <div class="pa"><span class="btn btn-primary btn-sm">Fix all · move to Tray</span></div>
+          </div>
+
+          <div class="pc danger">
+            <div class="ph"><span class="pi">≡</span><span class="pt">Packages too deep</span><span class="pn">4</span></div>
+            <div class="pd">Your Resource.cfg loads packages at most <b>5 folders</b> inside Mods; these are deeper and don't load.</div>
+            <div class="pl">
+              <span>CC\Old\2024\Hair\Long\Wavy\bob.package <span class="to">→ CC\Old\2024\Hair\Long\</span></span>
+              <span class="more">and 3 more</span>
+            </div>
+            <div class="pa"><span class="btn btn-primary btn-sm">Fix all · move up</span></div>
+          </div>
+
+          <div class="pc amber">
+            <div class="ph"><span class="pi">⇄</span><span class="pt">Resource conflicts</span><span class="pn">3</span></div>
+            <div class="pd">Two packages change the same thing, so the game uses only one of them. Often harmless (two sets of one creator sharing a tuning); sometimes why an item looks wrong.</div>
+            <div class="cf"><span class="fx">Grayvixen_neon_signs_set01 ↔ Grayvixen_neon_signs_set02</span><span class="acts"><span class="btn btn-sm btn-ghost">Disable one ▾</span><span class="btn btn-sm btn-ghost">Not a problem</span></span><span class="rt">1 shared resource · object tuning · same creator</span></div>
+            <div class="cf"><span class="fx">VALIA_Wistera_Whisk_Refrigerated… ↔ VALIA_Wisteria_Whisk_Display…</span><span class="rt">1 shared resource · SimData · same creator</span></div>
+            <div class="cf"><span class="fx">MizoreYukii_FunctionalBroom ↔ Pandasama_toddler_xylophone ↔ 1 more</span><span class="rt">1 shared resource · name map</span></div>
+          </div>
+
+          <div class="pc grey">
+            <div class="ph"><span class="pi">🗜</span><span class="pt">Archives in Mods</span><span class="pn">5</span></div>
+            <div class="pd">The game can't read <b>.zip / .rar / .7z</b>; what's inside only loads once it's extracted.</div>
+            <div class="pl">
+              <span>Downloads dump\Peacemaker_Kitchen_Set.zip</span>
+              <span class="more">and 4 more</span>
+            </div>
+            <div class="pa"><span class="btn btn-sm btn-ghost">📂 Show in folder</span><span class="note">Extract-and-sort comes with the Import inbox (Phase 9)</span></div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Fix all: what will happen -->
+      <div class="pop confirm" style="left:262px;top:318px">
+        <div class="t">Move 6 script mods up?</div>
+        <div class="d">Each goes up to the first folder inside Mods it's in, with its same-named package and any .cfg beside it: 8 files.</div>
+        <div class="mv">
+          <span>SCRIPTS!!\old\mc_cmd_center.ts4script</span><span class="to">→ SCRIPTS!!\mc_cmd_center.ts4script</span>
+          <span>SCRIPTS!!\old\mc_cmd_center.package</span><span class="to">→ SCRIPTS!!\mc_cmd_center.package</span>
+          <span style="font-family:var(--font);color:var(--muted)">and 6 more</span>
+        </div>
+        <div class="row2"><span class="note">One batch · Undo puts them back</span><span class="btn btn-sm">Cancel</span><span class="btn btn-primary btn-sm">Move 8 files</span></div>
+      </div>
+    </main>
+  </div>
+  <footer class="statusbar">
+    <span><b>12,431</b> files</span><span class="sep">·</span>
+    <span>18.7 GB</span><span class="sep">·</span>
+    <span>Last scan 2 min ago</span><span class="sep">·</span>
+    <span>Game 1.112.519.1020</span>
+    <div class="right">
+      <span>1 selected</span>
+      <span style="color:var(--primary-600);font-weight:600">● Undo available: “Disabled 3 items”</span>
+    </div>
+  </footer>
+</section>
+
+
+<div class="frame-label">08c · Merge: checks before merging, and the progress while it runs</div>
+<section class="frame frame-library" data-name="Merge">
+  <div class="titlebar">
+    <span>CC Organizer — Library</span>
+    <div class="win-ctrls"><span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl">✕</span></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M4 7.5 12 12l8-4.5M12 12v9" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+      </div>
+      <div><div class="brand-name">CC Organizer</div><div class="brand-sub">for The Sims 4</div></div>
+    </div>
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#8A91A3" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="#8A91A3" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Search 12,431 items, creators, files…</span>
+      <span class="kbd">Ctrl K</span>
+    </div>
+    <div class="filters">
+      <span class="chip">Category <span class="caret">▼</span></span>
+      <span class="chip">Creator <span class="caret">▼</span></span>
+      <span class="chip">Source <span class="caret">▼</span></span>
+      <span class="chip">Status <span class="caret">▼</span></span>
+    </div>
+    <div class="topbar-right">
+      <span class="game-pill"><span class="pulse"></span>Game not running ✓</span>
+      <span class="vsep"></span>
+      <span class="btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" stroke="#4A5163" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Scan</span>
+      <span class="btn btn-primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 7h7l2 2h9v10H3V7Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="m10 14 2 2 4-4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Organize…</span>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="nav"><span>🗂</span>All items<span class="n">12,431</span></div>
+      <div class="nav"><span>🕒</span>Recently added<span class="n">214</span></div>
+
+      <div class="side-sec">CATEGORIES <span class="act">Auto ✦</span></div>
+      <div class="nav parent"><span class="tw">▼</span><span class="sw" style="background:var(--cas)"></span>Create-a-Sim<span class="n">7,862</span></div>
+      <div class="nav child">Hair<span class="n">1,904</span></div>
+      <div class="nav child">Tops<span class="n">1,486</span></div>
+      <div class="nav child">Bottoms<span class="n">932</span></div>
+      <div class="nav child">Full body<span class="n">744</span></div>
+      <div class="nav child">Shoes<span class="n">618</span></div>
+      <div class="nav child">Accessories<span class="n">1,127</span></div>
+      <div class="nav child">Makeup<span class="n">689</span></div>
+      <div class="nav child">Skin details<span class="n">362</span></div>
+      <div class="nav parent"><span class="tw">▶</span><span class="sw" style="background:var(--bb)"></span>Build/Buy<span class="n">3,471</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--script)"></span>Script mods<span class="n">58</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--tuning)"></span>Gameplay / Tuning<span class="n">412</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--default)"></span>Default replacements<span class="n">97</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--pose)"></span>Poses &amp; animations<span class="n">531</span></div>
+
+      <div class="side-sec">CREATORS <span class="act">142 · See all</span></div>
+      <div class="nav"><span class="avatar" style="background:#F06BA8">ST</span>simsTrouble<span class="n">1,340</span></div>
+      <div class="nav"><span class="avatar" style="background:#F59E0B">PP</span>PixelPeach<span class="n">986</span></div>
+      <div class="nav"><span class="avatar" style="background:#8B5CF6">LA</span>luxeAtelier<span class="n">712</span></div>
+      <div class="nav"><span class="avatar" style="background:#4C8DF6">MB</span>MoonlitBuilds<span class="n">655</span></div>
+      <div class="nav"><span class="avatar" style="background:#14B8C4">VC</span>Velvet CC<span class="n">431</span></div>
+      <div class="nav unknown"><span class="avatar" style="background:#F5A524">?</span>Unknown creator<span class="n">88</span></div>
+
+      <div class="side-divider"></div>
+      <div class="nav warn"><span>⚠</span>Problems<span class="n">23</span></div>
+      <div class="nav"><span>⧉</span>Duplicates<span class="n">5</span></div>
+      <div class="nav"><span>⏸</span>Disabled<span class="n">120</span></div>
+      <div class="nav"><span>🧬</span>Merged<span class="n">3</span></div>
+      <div class="nav"><span>↺</span>History</div>
+    </aside>
+
+    <main class="main full">
+      <div class="toolbar">
+        <div class="crumb"><span>Create-a-Sim › Hair</span><small>1,904 items</small></div>
+      </div>
+      <div class="content"></div>
+    </main>
+  </div>
+
+  <div class="veil"></div>
+  <div class="dialog">
+    <div class="dlg-h">
+      <div class="t">Merge into one package</div>
+      <div class="s">simsTrouble · Hair · 48 files picked from the library (a group header's ⋯ → Merge, or a selection)</div>
+    </div>
+    <div class="dlg-b">
+      <div class="fld">
+        <span class="l">Name</span>
+        <div class="namebox">simsTrouble_Hair_merged<span class="ext">.package</span></div>
+        <span class="h">Saved in <span class="mono">Mods\Create-a-Sim\simsTrouble\</span>, where these files are now.</span>
+      </div>
+
+      <div class="fld">
+        <span class="l">Checks</span>
+        <div class="chk2">
+          <div class="ck"><span class="ic ok">✓</span><span><b>45 packages · 205 MB</b> go in: CAS and Build/Buy only</span><span class="r">limit 500 MB</span></div>
+          <div class="ck"><span class="ic out">−</span><span><b>1 left out:</b> gameplay tuning, it changes with game patches</span><span class="r">stays separate</span>
+            <span class="sub"><span class="mono">simsTrouble_HairColorSlider_Tuning.package</span></span></div>
+          <div class="ck conflict"><span class="ic warn">!</span><span><b>2 files share a resource</b>: a merged package can hold only one copy</span><span class="r">CAS Part 0x0352…9E1A</span>
+            <span class="sub"><span class="mono">simsTrouble_WavyBob_Hair.package</span> and <span class="mono">simsTrouble_WavyBob_Hair_v2.package</span></span>
+            <span class="rad2"><span><i class="on"></i>Leave both out, so nothing changes for them (recommended)</span><span><i></i>Merge, using the copy from the newer file (Nov 28)</span></span></div>
+          <div class="ck"><span class="ic ok">✓</span><span><b>Originals are kept</b> in a zip in the app's merge archive, so Unmerge gives back the exact files</span><span class="r">C: has 180 GB free</span></div>
+          <div class="ck"><span class="ic ok">✓</span><span>No script mods: they can never be merged</span><span class="r"></span></div>
+        </div>
+      </div>
+
+      <div class="info">While merged, these hairs are one file: they can't be disabled, moved or deleted one by one. <b>Unmerge</b> (in Merged) brings them all back, hash-checked, whenever you like.</div>
+    </div>
+    <div class="dlg-f"><span class="s">45 files → 1 package · the game must be closed</span><span class="btn">Cancel</span><span class="btn btn-primary">Merge 45 files</span></div>
+  </div>
+
+  <div class="pop prog">
+    <div class="t">Merging simsTrouble_Hair_merged…</div>
+    <div class="stages">
+      <span class="d">✓ Checked 45 files</span>
+      <span class="d">✓ Zipped the originals</span>
+      <span class="now">● Writing the merged package · 27 / 45</span>
+      <span class="todo">○ Taking the originals out of Mods</span>
+    </div>
+    <div class="bar"><i></i></div>
+    <div class="s">Cancel is possible until the last stage; then one Undo or Unmerge reverses it.</div>
+  </div>
+  <footer class="statusbar">
+    <span><b>12,431</b> files</span><span class="sep">·</span>
+    <span>18.7 GB</span><span class="sep">·</span>
+    <span>Last scan 2 min ago</span><span class="sep">·</span>
+    <span>Game 1.112.519.1020</span>
+    <div class="right">
+      <span>1 selected</span>
+      <span style="color:var(--primary-600);font-weight:600">● Undo available: “Disabled 3 items”</span>
+    </div>
+  </footer>
+</section>
+
+
+<div class="frame-label">08d · Merged: the list, what's inside, Unmerge</div>
+<section class="frame frame-library" data-name="Merged">
+  <div class="titlebar">
+    <span>CC Organizer — Library</span>
+    <div class="win-ctrls"><span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl">✕</span></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M4 7.5 12 12l8-4.5M12 12v9" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+      </div>
+      <div><div class="brand-name">CC Organizer</div><div class="brand-sub">for The Sims 4</div></div>
+    </div>
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#8A91A3" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="#8A91A3" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Search 12,431 items, creators, files…</span>
+      <span class="kbd">Ctrl K</span>
+    </div>
+    <div class="filters">
+      <span class="chip">Category <span class="caret">▼</span></span>
+      <span class="chip">Creator <span class="caret">▼</span></span>
+      <span class="chip">Source <span class="caret">▼</span></span>
+      <span class="chip">Status <span class="caret">▼</span></span>
+    </div>
+    <div class="topbar-right">
+      <span class="game-pill"><span class="pulse"></span>Game not running ✓</span>
+      <span class="vsep"></span>
+      <span class="btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" stroke="#4A5163" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Scan</span>
+      <span class="btn btn-primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 7h7l2 2h9v10H3V7Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="m10 14 2 2 4-4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Organize…</span>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="nav"><span>🗂</span>All items<span class="n">12,431</span></div>
+      <div class="nav"><span>🕒</span>Recently added<span class="n">214</span></div>
+
+      <div class="side-sec">CATEGORIES <span class="act">Auto ✦</span></div>
+      <div class="nav parent"><span class="tw">▼</span><span class="sw" style="background:var(--cas)"></span>Create-a-Sim<span class="n">7,862</span></div>
+      <div class="nav child">Hair<span class="n">1,904</span></div>
+      <div class="nav child">Tops<span class="n">1,486</span></div>
+      <div class="nav child">Bottoms<span class="n">932</span></div>
+      <div class="nav child">Full body<span class="n">744</span></div>
+      <div class="nav child">Shoes<span class="n">618</span></div>
+      <div class="nav child">Accessories<span class="n">1,127</span></div>
+      <div class="nav child">Makeup<span class="n">689</span></div>
+      <div class="nav child">Skin details<span class="n">362</span></div>
+      <div class="nav parent"><span class="tw">▶</span><span class="sw" style="background:var(--bb)"></span>Build/Buy<span class="n">3,471</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--script)"></span>Script mods<span class="n">58</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--tuning)"></span>Gameplay / Tuning<span class="n">412</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--default)"></span>Default replacements<span class="n">97</span></div>
+      <div class="nav parent"><span class="tw"></span><span class="sw" style="background:var(--pose)"></span>Poses &amp; animations<span class="n">531</span></div>
+
+      <div class="side-sec">CREATORS <span class="act">142 · See all</span></div>
+      <div class="nav"><span class="avatar" style="background:#F06BA8">ST</span>simsTrouble<span class="n">1,340</span></div>
+      <div class="nav"><span class="avatar" style="background:#F59E0B">PP</span>PixelPeach<span class="n">986</span></div>
+      <div class="nav"><span class="avatar" style="background:#8B5CF6">LA</span>luxeAtelier<span class="n">712</span></div>
+      <div class="nav"><span class="avatar" style="background:#4C8DF6">MB</span>MoonlitBuilds<span class="n">655</span></div>
+      <div class="nav"><span class="avatar" style="background:#14B8C4">VC</span>Velvet CC<span class="n">431</span></div>
+      <div class="nav unknown"><span class="avatar" style="background:#F5A524">?</span>Unknown creator<span class="n">88</span></div>
+
+      <div class="side-divider"></div>
+      <div class="nav warn"><span>⚠</span>Problems<span class="n">23</span></div>
+      <div class="nav"><span>⧉</span>Duplicates<span class="n">5</span></div>
+      <div class="nav"><span>⏸</span>Disabled<span class="n">120</span></div>
+      <div class="nav active"><span>🧬</span>Merged<span class="n">3</span></div>
+      <div class="nav"><span>↺</span>History</div>
+    </aside>
+
+    <main class="main full">
+      <div class="toolbar">
+        <div class="crumb"><span>Merged</span><small>3 packages · made from 131 files</small></div>
+        <div style="margin-left:auto" class="row"></div>
+        <span class="btn btn-sm">🧬 New merge…</span>
+      </div>
+
+      <div class="content">
+        <div class="mtable">
+          <div class="mrow h"><span></span><span>MERGED PACKAGE</span><span>FROM</span><span>SIZE</span><span>STATE</span><span></span></div>
+
+          <div class="mrow open"><span class="mi2 g-cas">💇‍♀️</span>
+            <span><div class="nm">simsTrouble_Hair_merged.package</div><div class="fo">Mods\Create-a-Sim\simsTrouble\ · Dec 10, 2026</div></span>
+            <span>45 files · simsTrouble</span><span>205 MB</span><span class="st">✓ archive checked</span>
+            <span class="ac"><span class="btn btn-sm btn-ghost">Hide files</span><span class="btn btn-sm open">Unmerge</span></span></div>
+          <div class="orig">
+            <span class="h2">Inside: the files Unmerge puts back, where they were</span>
+            <span>simsTrouble_AngelCurls_Hair.package<em>3.9 MB</em></span>
+            <span>simsTrouble_BoxBraids_Hair.package<em>5.1 MB</em></span>
+            <span>simsTrouble_Bun_Updo_Hair.package<em>4.4 MB</em></span>
+            <span>simsTrouble_CottonCandy_Hair.package<em>4.0 MB</em></span>
+            <span>simsTrouble_Fringe_Bob_Hair.package<em>3.6 MB</em></span>
+            <span>simsTrouble_HalfUp_Hair.package<em>4.8 MB</em></span>
+            <span class="h2">and 39 more</span>
+          </div>
+
+          <div class="mrow"><span class="mi2 g-bb">🛋</span>
+            <span><div class="nm">Peacemaker_LivingRoom_merged.package</div><div class="fo">Mods\Build-Buy\Peacemaker\ · Dec 8, 2026</div></span>
+            <span>62 files · Peacemaker</span><span>318 MB</span><span class="st">✓ archive checked</span>
+            <span class="ac"><span class="btn btn-sm btn-ghost">Show files</span><span class="btn btn-sm">Unmerge</span></span></div>
+
+          <div class="mrow"><span class="mi2 g-cas">👟</span>
+            <span><div class="nm">Shoes_2025_merged.package</div><div class="fo">Mods\Create-a-Sim\Shoes\ · Nov 30, 2026</div></span>
+            <span>24 files · 6 creators</span><span>96 MB</span><span class="st warn">⚠ changed since merging</span>
+            <span class="ac"><span class="btn btn-sm btn-ghost">Show files</span><span class="btn btn-sm">Unmerge</span></span></div>
+        </div>
+
+        <div class="row" style="gap:16px;align-items:flex-start">
+          <div class="cardm"><div class="tm g-cas">💇‍♀️<span class="stack">🧬 45 items</span></div><div class="cb2"><div class="n2">simsTrouble Hair (merged)</div><div class="m">how it looks in the library</div></div></div>
+          <div class="info" style="width:520px">In the library a merged package is one card with a <b>🧬 45 items</b> badge; its details list what's inside, with Unmerge. The “changed since merging” state means the file no longer matches what we wrote (edited in Sims 4 Studio?): Unmerge still restores the originals, and says the edits would be lost.</div>
+        </div>
+      </div>
+
+      <div class="pop confirm" style="right:30px;top:262px">
+        <div class="t">Unmerge simsTrouble_Hair_merged?</div>
+        <div class="d">45 files come back exactly where they were, each checked against its original hash. The merged package goes to the app trash.</div>
+        <div class="row2"><span class="note">One batch · Undo merges again</span><span class="btn btn-sm">Cancel</span><span class="btn btn-primary btn-sm">Unmerge</span></div>
+      </div>
+    </main>
+  </div>
+  <footer class="statusbar">
+    <span><b>12,431</b> files</span><span class="sep">·</span>
+    <span>18.7 GB</span><span class="sep">·</span>
+    <span>Last scan 2 min ago</span><span class="sep">·</span>
+    <span>Game 1.112.519.1020</span>
+    <div class="right">
+      <span>1 selected</span>
+      <span style="color:var(--primary-600);font-weight:600">● Undo available: “Disabled 3 items”</span>
+    </div>
+  </footer>
+</section>
+
+
+<div class="notes">
+  <h2>How it behaves</h2>
+  <div>
+    <h3>Duplicates (08a)</h3>
+    <ul>
+      <li>Sidebar → Duplicates replaces the grid with groups of copies, each copy a card: thumbnail, name, folder, size, date.</li>
+      <li><b>Exact copies</b> (same bytes, any name): the Keep rule picks one per group, Original name by default (not a “(2)” copy, then the organized folder, then the newest). Click “Keep this one instead” to overrule a group; “Keep both” leaves it alone.</li>
+      <li><b>Same item, different version</b> (exactly the same resources, different bytes): shown apart, amber, “undecided” until you pick. “Keep newest” is one click per group, never automatic.</li>
+      <li>“Trash N extra copies” moves the losing copies to the app trash in one batch, with Undo in a notice bar (“Trashed 2 extra copies of Velvet Sofa · Undo”). A copy in Mods_Disabled counts too.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Problems (08b)</h3>
+    <ul>
+      <li>Sidebar → Problems shows one card per kind of problem, with what it means for the game in one sentence, a few example files, and what fixing does.</li>
+      <li><b>Fix all</b> first shows what will move (a small preview with Undo noted), then runs one journal batch, checked by the same rules as Organize. Scripts move up to their first folder with their package and any .cfg beside them; deep packages move up to the Resource.cfg limit; tray files go to Tray; damaged and empty packages go to the trash.</li>
+      <li><b>Resource conflicts</b> are informational: “Disable one ▾” or “Not a problem”, which is remembered and hides that pair from now on.</li>
+      <li>Archives get no fix here, just Show in folder. Files another program had open get a “Couldn't be read · Scan again” card, and a last card links to Duplicates. With nothing to report, the screen says so.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Merge and Unmerge (08c, 08d)</h3>
+    <ul>
+      <li>Started from a library group header's ⋯ (e.g. simsTrouble · Hair), from a selection, or “New merge…” in Merged. Only CAS and Build/Buy packages go in; tuning and scripts stay out and are listed.</li>
+      <li>Checks before anything happens: the 500 MB limit, files sharing a resource (left out by default, so merging can't hide an override), and room for the originals' zip.</li>
+      <li>Merging: zip the originals to the app's merge archive, write the merged package plus a manifest (which resource came from which file, each file's hash), then take the originals out of Mods. One batch: Undo or Unmerge reverses it.</li>
+      <li>Unmerge puts every original back, checks each against its hash, and moves the merged package to the trash.</li>
+    </ul>
+  </div>
+  <div class="q"><b>Open for you:</b> (1) the 500 MB limit per merged file: keep it? (2) “Not a problem” for a conflict: remember it by the two files' names, so it survives moves (like “Move to…” for creators)? (3) I'd build it in three commits: Duplicates, then Problems, then Merge/Unmerge with the Merged view. “Scripts older than the last patch” stays in Phase 9 with the post-patch check.</div>
+</div>
+
+</body>
+</html>

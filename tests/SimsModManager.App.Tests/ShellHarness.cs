@@ -5,6 +5,7 @@ using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Backups;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Merging;
 using SimsModManager.Core.Operations;
 using SimsModManager.Core.Scanning;
 using SimsModManager.TestKit;
@@ -97,6 +98,13 @@ internal sealed class ShellHarness : IDisposable
             library,
             details,
             new HistoryViewModel(TimeProvider.System),
+            new DuplicatesViewModel(Thumbnails, TimeProvider.System),
+            new ProblemsViewModel(SystemShell, TimeProvider.System),
+            new ProblemRepository(Database),
+            new MergedViewModel(TimeProvider.System),
+            new MergeRepository(Database),
+            new Merger(journal, new MergeRepository(Database), new LibraryIndexer(Libraries, Files), TimeProvider.System),
+            new Unmerger(journal, new LibraryIndexer(Libraries, Files)),
             TimeProvider.System,
             NullLogger<MainWindowViewModel>.Instance)
         {

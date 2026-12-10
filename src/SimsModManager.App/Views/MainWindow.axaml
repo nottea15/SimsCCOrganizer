@@ -174,7 +174,7 @@
                     <views:SidebarView DataContext="{Binding Sidebar}" />
                 </Border>
 
-                <DockPanel Grid.Column="1">
+                <DockPanel Grid.Column="1" Grid.ColumnSpan="{Binding MainColumnSpan}">
                     <!-- A batch that needs a decision (interrupted, failed, or a roll back that didn't finish). -->
                     <Border Classes="banner warn" DockPanel.Dock="Top" Margin="20,16,20,0" IsVisible="{Binding HasAttention}">
                         <DockPanel>
@@ -203,16 +203,25 @@
                     </Border>
                     <Panel>
                         <!-- Visibility is set on wrappers: a binding on the view itself would read the view's own DataContext. -->
-                        <Panel IsVisible="{Binding !ShowHistory}">
+                        <Panel IsVisible="{Binding ShowLibrary}">
                             <views:LibraryView DataContext="{Binding Library}" />
                         </Panel>
                         <Panel IsVisible="{Binding ShowHistory}">
                             <views:HistoryView DataContext="{Binding History}" />
                         </Panel>
+                        <Panel IsVisible="{Binding ShowDuplicates}">
+                            <views:DuplicatesView DataContext="{Binding Duplicates}" />
+                        </Panel>
+                        <Panel IsVisible="{Binding ShowProblems}">
+                            <views:ProblemsView DataContext="{Binding Problems}" />
+                        </Panel>
+                        <Panel IsVisible="{Binding ShowMerged}">
+                            <views:MergedView DataContext="{Binding Merged}" />
+                        </Panel>
                     </Panel>
                 </DockPanel>
 
-                <Border Classes="details" Grid.Column="2">
+                <Border Classes="details" Grid.Column="2" IsVisible="{Binding ShowDetails}">
                     <views:DetailsView DataContext="{Binding Details}" />
                 </Border>
             </Grid>

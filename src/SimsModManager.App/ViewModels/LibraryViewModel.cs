@@ -35,6 +35,9 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     /// <summary>Disable / Enable / Delete from the context menu, for the selected cards.</summary>
     public event EventHandler<FileActionRequest>? ActionRequested;
 
+    /// <summary>"Merge into one package…" on the selection.</summary>
+    public event EventHandler<IReadOnlyList<LibraryItem>>? MergeRequested;
+
     [ObservableProperty]
     public partial string SearchText { get; set; } = "";
 
@@ -67,7 +70,7 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RevealInExplorerCommand), nameof(CopyPathsCommand), nameof(ClearSelectionCommand),
-        nameof(DisableCommand), nameof(EnableCommand), nameof(TrashCommand))]
+        nameof(DisableCommand), nameof(EnableCommand), nameof(TrashCommand), nameof(MergeCommand))]
     public partial IReadOnlyList<LibraryItem> SelectedItems { get; private set; } = [];
 
     public string Title => Scope.Title;
@@ -295,6 +298,12 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void Trash() => ActionRequested?.Invoke(this, new FileActionRequest(FileAction.Trash, SelectedItems));
+
+    /// <summary>"Merge into one package…": the dialog checks which of the picked files can go in.</summary>
+    [RelayCommand(CanExecute = nameof(CanMerge))]
+    private void Merge() => MergeRequested?.Invoke(this, SelectedItems);
+
+    private bool CanMerge() => SelectedItems.Count(i => i.File.Kind == Core.Files.FileKind.Package && !i.IsDisabled) >= 2;
 
     private bool AnyEnabledSelected() => SelectedItems.Any(i => !i.IsDisabled);
 

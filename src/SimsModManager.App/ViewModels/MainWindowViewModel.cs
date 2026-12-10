@@ -6,7 +6,9 @@ using SimsModManager.App.Services;
 using SimsModManager.Core;
 using SimsModManager.Core.Backups;
 using SimsModManager.Core.Data;
+using SimsModManager.Core.Duplicates;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Merging;
 using SimsModManager.Core.Operations;
 using SimsModManager.Core.Scanning;
 
@@ -33,6 +35,13 @@ public sealed partial class MainWindowViewModel(
     LibraryViewModel library,
     DetailsViewModel details,
     HistoryViewModel history,
+    DuplicatesViewModel duplicates,
+    ProblemsViewModel problems,
+    ProblemRepository problemRepository,
+    MergedViewModel merged,
+    MergeRepository mergeRepository,
+    Merger merger,
+    Unmerger unmerger,
     TimeProvider time,
     ILogger<MainWindowViewModel> logger) : ViewModelBase, IDisposable
 {
@@ -51,6 +60,9 @@ public sealed partial class MainWindowViewModel(
     public LibraryViewModel Library { get; } = library;
     public DetailsViewModel Details { get; } = details;
     public HistoryViewModel History { get; } = history;
+    public DuplicatesViewModel Duplicates { get; } = duplicates;
+    public ProblemsViewModel Problems { get; } = problems;
+    public MergedViewModel Merged { get; } = merged;
 
     /// <summary>"3 selected" in the status bar; empty when nothing is.</summary>
     [ObservableProperty]
@@ -129,6 +141,10 @@ public sealed partial class MainWindowViewModel(
         Library.ActionRequested += (_, request) => RequestFileAction(request);
         Details.ActionRequested += (_, request) => RequestFileAction(request);
         History.ActionRequested += (_, request) => RequestHistoryAction(request);
+        Duplicates.TrashRequested += (_, choices) => RequestDuplicateTrash(choices);
+        Duplicates.UndoRequested += (_, record) => RequestHistoryAction(new HistoryRequest(HistoryAction.Undo, record));
+        SubscribeProblems();
+        SubscribeMerging();
 
         _gameWatch = WatchGameAsync(_lifetime.Token);
         try
@@ -159,8 +175,15 @@ public sealed partial class MainWindowViewModel(
 
     private void OnScopeSelected(LibraryScope scope)
     {
-        ShowHistory = scope.Kind == ScopeKind.History;
-        if (!ShowHistory)
+        Page = scope.Kind switch
+        {
+            ScopeKind.History => ShellPage.History,
+            ScopeKind.Duplicates => ShellPage.Duplicates,
+            ScopeKind.Problems => ShellPage.Problems,
+            ScopeKind.Merged => ShellPage.Merged,
+            _ => ShellPage.Library,
+        };
+        if (Page == ShellPage.Library)
         {
             Library.ShowScope(scope);
         }
@@ -292,20 +315,28 @@ public sealed partial class MainWindowViewModel(
     private async Task ShowLibraryAsync(LibraryInfo library)
     {
         var listed = await files.ListAsync(library.Id, _lifetime.Token);
-        var duplicates = await files.GetDuplicatesAsync(library.Id, _lifetime.Token);
+        var identical = await files.GetDuplicatesAsync(library.Id, _lifetime.Token);
+        var sameResources = await files.GetSameResourceGroupsAsync(library.Id, _lifetime.Token);
+        var duplicates = DuplicateFinder.Build(identical, sameResources);
         var duplicateIds = duplicates.SelectMany(g => g.Files).Select(f => f.Id).ToHashSet();
         var paths = new GamePaths(library.RootPath);
+        var merges = await FindMergesAsync(library, listed);
+        var mergedFrom = merges.ToDictionary(m => m.File.Id, m => m.Record.Files.Count);
 
         // Creator detection (with the rules saved in the creator review) and readable names for every file:
         // a few milliseconds per thousand, but off the UI thread.
         var rules = await creators.GetRuleSetAsync(_lifetime.Token);
         var items = await Task.Run(
-            () => LibraryItem.BuildAll(listed, paths, duplicateIds, rules), _lifetime.Token);
+            () => LibraryItem.BuildAll(listed, paths, duplicateIds, rules, mergedFrom), _lifetime.Token);
         _files = listed;
+        var problemsSnapshot = await GatherProblemsAsync(library, listed, items, duplicates);
 
         CurrentLibrary = library;
-        Sidebar.Load(items, LibraryQuery.RecentSince(items, time.GetUtcNow()));
+        Sidebar.Load(items, LibraryQuery.RecentSince(items, time.GetUtcNow()), duplicates.Count, CountProblemFiles(problemsSnapshot), merges.Count);
         Library.Load(items, Sidebar.ActiveScope);
+        Duplicates.Load(duplicates, items.ToDictionary(i => i.Id));
+        Problems.Load(problemsSnapshot);
+        Merged.Load(merges, items.ToDictionary(i => i.Id), OriginalCreators(merges, rules));
         FileCount = items.Count;
         TotalSizeBytes = items.Sum(i => i.File.SizeBytes);
         LastScanText = library.LastScanUtc is { } scanned
@@ -365,6 +396,7 @@ public sealed partial class MainWindowViewModel(
     {
         _lifetime.Cancel();
         Details.Dispose();
+        Duplicates.Dispose();
     }
 
     /// <summary>For tests: the game-watch loop, which ends once the ViewModel is disposed.</summary>

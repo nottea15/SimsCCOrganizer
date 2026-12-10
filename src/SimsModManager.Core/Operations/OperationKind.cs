@@ -18,6 +18,15 @@ public enum OperationKind
     /// <summary>Files moved into folders by a template (the Organize wizard), tray files into Tray.</summary>
     Organize,
 
+    /// <summary>Packages combined into one: the merged file moves in from the app's merge folder, the originals go to the trash (and stay zipped in the merge's archive).</summary>
+    Merge,
+
+    /// <summary>A merge taken apart: the originals, unzipped and hash-checked, move back; the merged file goes to the trash.</summary>
+    Unmerge,
+
+    /// <summary>A Problems screen "Fix all": scripts or packages moved up to where the game loads them, tray files into Tray.</summary>
+    FixProblems,
+
     /// <summary>The inverse of an earlier batch (<see cref="OperationRecord.UndoOf"/>).</summary>
     Undo,
 }

@@ -23,7 +23,7 @@ public sealed class LibraryPanesTests
             [("Create-a-Sim", 3), ("Hair", 2), ("Tops", 1), ("Build/Buy", 1), ("Script mods", 1), ("Gameplay / Tuning", 1)],
             sidebar.Categories.Select(e => (e.Label, e.Count)));
         Assert.Equal([("simsTrouble", 3), ("PixelPeach", 1), ("Unknown creator", 2)], sidebar.Creators.Select(e => (e.Label, e.Count)));
-        Assert.Equal([("Problems", 1), ("Duplicates", 1), ("Disabled", 0)], sidebar.Statuses.Select(e => (e.Label, e.Count)));
+        Assert.Equal([("Problems", 1), ("Duplicates", 1), ("Disabled", 0), ("Merged", 0)], sidebar.Statuses.Select(e => (e.Label, e.Count)));
         Assert.True(sidebar.Top[0].IsActive);
         Assert.False(sidebar.HasMoreCreators);
     }
@@ -95,7 +95,14 @@ public sealed class LibraryPanesTests
         sidebar.Load(items, FirstScan);
         Assert.Equal(LibraryScope.Duplicates, sidebar.ActiveScope);
 
+        // Duplicates is a page (Phase 8): with none left it stays open on its "No duplicates" state.
         sidebar.Load([.. items.Where(i => !i.IsDuplicate)], FirstScan);
+        Assert.Equal(LibraryScope.Duplicates, sidebar.ActiveScope);
+
+        // A filter that empties falls back to All items.
+        var creator = sidebar.Creators[0].Scope;
+        sidebar.Creators[0].SelectCommand.Execute(null);
+        sidebar.Load([.. items.Where(i => i.Creator?.Key != creator.CreatorKey)], FirstScan);
         Assert.Equal(LibraryScope.All, sidebar.ActiveScope);
     }
 
@@ -107,7 +114,7 @@ public sealed class LibraryPanesTests
 
         Assert.Equal(4, shell.Library.MatchCount);
         Assert.Equal(["simsTrouble", "Unknown creator"], shell.Library.Groups.Select(g => g.Title));
-        Assert.Equal(("Duplicates", 2), (shell.Sidebar.Statuses[1].Label, shell.Sidebar.Statuses[1].Count));
+        Assert.Equal(("Duplicates", 1), (shell.Sidebar.Statuses[1].Label, shell.Sidebar.Statuses[1].Count)); // groups, not files
         Assert.Equal(("simsTrouble", 2), (shell.Sidebar.Creators[0].Label, shell.Sidebar.Creators[0].Count));
         Assert.True(shell.Details.IsNone);
     }

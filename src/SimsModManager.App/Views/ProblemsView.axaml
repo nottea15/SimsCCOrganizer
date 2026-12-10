@@ -1,0 +1,161 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             x:Class="SimsModManager.App.Views.ProblemsView"
+             x:DataType="vm:ProblemsViewModel">
+
+    <!--
+      Problems (design/phase8.html 08b): one card per kind of problem, two to a row. A fix that moves files asks
+      first (the popover lists the moves); every fix is one journal batch with Undo.
+    -->
+    <DockPanel>
+        <Border Classes="toolbar" DockPanel.Dock="Top">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="secondary sm" Content="↻ Scan again" Command="{Binding RescanCommand}" />
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Classes="title" Text="Problems" VerticalAlignment="Bottom" />
+                    <TextBlock Classes="muted" FontSize="{StaticResource FontSizeSmall}" FontWeight="Medium"
+                               Text="{Binding SummaryText}" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Panel>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="24,16,24,20" Spacing="12">
+                    <Border Classes="pageNotice" IsVisible="{Binding HasNotice}">
+                        <DockPanel>
+                            <Border Classes="noticeEdge" DockPanel.Dock="Left" />
+                            <Button DockPanel.Dock="Right" Classes="link" Content="Undo" Command="{Binding UndoNoticeCommand}" FontSize="12" />
+                            <TextBlock Text="{Binding NoticeText}" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Border>
+
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ProblemCardRow">
+                                <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{DynamicResource ProblemCardTemplate}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><UniformGrid Columns="2" Rows="1" ColumnSpacing="12" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding IsEmpty}">
+                <TextBlock Classes="heading" HorizontalAlignment="Center" Text="No problems" />
+                <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Everything in Mods is where the game can load it." />
+            </StackPanel>
+        </Panel>
+    </DockPanel>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="ProblemCardTemplate" x:DataType="vm:ProblemCardViewModel">
+            <Border Classes="probCard" Classes.danger="{Binding IsDanger}" Classes.amber="{Binding IsAmber}" Classes.grey="{Binding IsGrey}">
+              <DockPanel>
+                <Border Classes="probEdge" DockPanel.Dock="Left" />
+                <StackPanel Spacing="9" Margin="14,14,16,14">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Border Classes="probIcon"><TextBlock Text="{Binding Icon}" /></Border>
+                        <TextBlock Classes="probTitle" Text="{Binding Title}" />
+                        <Border Classes="probCount"><TextBlock Text="{Binding CountText}" /></Border>
+                    </StackPanel>
+                    <TextBlock Classes="probText" Text="{Binding Description}" />
+
+                    <StackPanel Spacing="3" IsVisible="{Binding HasExamples}">
+                        <ItemsControl ItemsSource="{Binding Examples}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ProblemExample">
+                                    <TextBlock Classes="probFile" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding From}">
+                                        <Run Text="{Binding From}" />
+                                        <Run Classes="probTo" Text="{Binding ToText}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Classes="probMore" Text="{Binding MoreText}" IsVisible="{Binding HasMore}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <ItemsControl ItemsSource="{Binding Conflicts}" IsVisible="{Binding HasConflicts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ConflictRowViewModel">
+                                <Border Classes="conflictRow">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Button Classes="ghost sm" Content="Disable one ▾">
+                                                <Button.Flyout>
+                                                    <MenuFlyout Placement="BottomEdgeAlignedRight" ItemsSource="{Binding DisableOptions}">
+                                                        <MenuFlyout.ItemContainerTheme>
+                                                            <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:ConflictFileOption">
+                                                                <Setter Property="Header" Value="{Binding Text}" />
+                                                                <Setter Property="Command" Value="{Binding DisableCommand}" />
+                                                            </ControlTheme>
+                                                        </MenuFlyout.ItemContainerTheme>
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
+                                            </Button>
+                                            <Button Classes="ghost sm" Content="Not a problem" Command="{Binding DismissCommand}"
+                                                    ToolTip.Tip="Hides this pair from now on, even after moving or organizing them" />
+                                        </StackPanel>
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Classes="probFile" Text="{Binding FilesText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ToolTip}" />
+                                            <TextBlock Classes="probMore" Text="{Binding DetailText}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">
+                        <Button x:Name="PrimaryButton" Classes="sm" Classes.primary="{Binding IsPrimaryMain}" Classes.secondary="{Binding !IsPrimaryMain}"
+                                Classes.dangerText="{Binding IsPrimaryDanger}" IsVisible="{Binding HasPrimary}"
+                                Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}" IsEnabled="{Binding CanRunPrimary}" />
+                        <Button Classes="ghost sm" Content="{Binding ShowFilesText}" Command="{Binding ToggleFilesCommand}" IsVisible="{Binding CanShowAllFiles}" />
+                        <TextBlock Classes="probNote" Text="{Binding Note}" IsVisible="{Binding HasNote}" />
+
+                        <!-- Fix all: what will happen, before anything moves -->
+                        <Popup IsOpen="{Binding IsConfirming, Mode=OneWay}" PlacementTarget="{Binding #PrimaryButton}" Placement="BottomEdgeAlignedLeft"
+                               VerticalOffset="6">
+                            <Border Classes="confirmPop">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="probTitle" Text="{Binding ConfirmTitle}" />
+                                    <TextBlock Classes="probText" Text="{Binding ConfirmText}" />
+                                    <Border Classes="confirmMoves">
+                                        <StackPanel Spacing="3">
+                                            <ItemsControl ItemsSource="{Binding ConfirmMoves}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ProblemExample">
+                                                        <StackPanel Spacing="1" Margin="0,0,0,2">
+                                                            <TextBlock Classes="probFile" Text="{Binding From}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Classes="probFile probTo" Text="{Binding To, StringFormat='→ {0}'}" TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Classes="probMore" Text="{Binding ConfirmMore}" IsVisible="{Binding HasConfirmMore}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                                            <Button Classes="secondary sm" Content="Cancel" Command="{Binding CancelCommand}" />
+                                            <Button x:Name="ConfirmButton" Classes="primary sm" Content="{Binding ConfirmButtonText}" Command="{Binding ConfirmCommand}" />
+                                        </StackPanel>
+                                        <TextBlock Classes="probNote" Text="One batch · Undo puts them back" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                    </StackPanel>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+</UserControl>

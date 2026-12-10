@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using SimsModManager.Core.Data;
+using SimsModManager.Core.Duplicates;
 using SimsModManager.Core.Game;
 using SimsModManager.Core.Operations;
 
@@ -57,9 +58,23 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     public partial bool OfferThumbnailCacheClear { get; private set; }
 
-    /// <summary>The History page replaces the library grid while its sidebar row is selected.</summary>
+    /// <summary>What fills the middle: the library grid, or a page a sidebar row opened (History, Duplicates).</summary>
     [ObservableProperty]
-    public partial bool ShowHistory { get; private set; }
+    [NotifyPropertyChangedFor(nameof(ShowLibrary), nameof(ShowHistory), nameof(ShowDuplicates), nameof(ShowProblems), nameof(ShowMerged), nameof(ShowDetails), nameof(MainColumnSpan))]
+    public partial ShellPage Page { get; private set; }
+
+    partial void OnPageChanged(ShellPage value) => Duplicates.IsShown = value == ShellPage.Duplicates;
+
+    public bool ShowLibrary => Page == ShellPage.Library;
+    public bool ShowHistory => Page == ShellPage.History;
+    public bool ShowDuplicates => Page == ShellPage.Duplicates;
+    public bool ShowProblems => Page == ShellPage.Problems;
+    public bool ShowMerged => Page == ShellPage.Merged;
+
+    /// <summary>The Duplicates, Problems and Merged pages have no use for the details pane and takes its room (design/phase8.html).</summary>
+    public bool ShowDetails => Page is ShellPage.Library or ShellPage.History;
+
+    public int MainColumnSpan => ShowDetails ? 1 : 2;
 
     /// <summary>For tests: the last batch started from the UI.</summary>
     internal Task LastOperation { get; private set; } = Task.CompletedTask;
@@ -91,6 +106,39 @@ public sealed partial class MainWindowViewModel
             var built = await Task.Run(plan, ct);
             return built.FileCount == 0 ? null : await journal.RunAsync(library, built, progress, ct);
         });
+    }
+
+    internal void RequestDuplicateTrash(IReadOnlyList<DuplicateChoice> choices)
+    {
+        if (CurrentLibrary is not { } library || Overlay is not null || choices.Count == 0)
+        {
+            return;
+        }
+
+        if (IsWorking)
+        {
+            Problem = "Another change is still running. Wait for it to finish.";
+            return;
+        }
+
+        LastOperation = TrashDuplicatesAsync(library, choices);
+    }
+
+    private async Task TrashDuplicatesAsync(LibraryInfo library, IReadOnlyList<DuplicateChoice> choices)
+    {
+        long? done = null;
+        await RunAsync(library, "Moving extra copies to the trash…", touchesMods: true, async (progress, ct) =>
+        {
+            var result = await journal.RunAsync(library, DuplicatePlanner.Trash(choices), progress, ct);
+            done = result.Succeeded ? result.OperationId : null;
+            return result;
+        });
+
+        // The page says what happened, with Undo, as long as it's the newest change.
+        if (done is { } id && LastUndoable?.Id == id)
+        {
+            Duplicates.Notice = LastUndoable;
+        }
     }
 
     internal void RequestHistoryAction(HistoryRequest request)
@@ -230,6 +278,20 @@ public sealed partial class MainWindowViewModel
         var all = await operations.ListAsync(library.Id, ct: _lifetime.Token);
         History.Load(all);
         LastUndoable = all.Count > 0 && all[0].CanUndo ? all[0] : null;
+        if (Duplicates.Notice is { } notice && LastUndoable?.Id != notice.Id)
+        {
+            Duplicates.Notice = null; // undone, or no longer the newest: its Undo would mean something else now
+        }
+
+        if (Merged.Notice is { } unmerged && LastUndoable?.Id != unmerged.Id)
+        {
+            Merged.Notice = null;
+        }
+
+        if (Problems.Notice is { Operation: { } fixedBy } && LastUndoable?.Id != fixedBy.Id)
+        {
+            Problems.Notice = null;
+        }
 
         // Its own query: History shows only the newest batches, but a stopped one must never drop out of reach.
         Attention = await operations.ListNeedingAttentionAsync(library.Id, _lifetime.Token) is [var oldest, ..] ? oldest : null;

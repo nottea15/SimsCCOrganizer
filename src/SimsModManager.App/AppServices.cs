@@ -6,6 +6,7 @@ using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Backups;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Merging;
 using SimsModManager.Core.Operations;
 using SimsModManager.Core.Scanning;
 using SimsModManager.Core.Thumbnails;
@@ -34,6 +35,10 @@ public static class AppServices
         services.AddSingleton(_ => new Database(databasePath));
         services.AddSingleton<LibraryRepository>();
         services.AddSingleton<FileRepository>();
+        services.AddSingleton<ProblemRepository>();
+        services.AddSingleton<MergeRepository>();
+        services.AddSingleton<Merger>();
+        services.AddSingleton<Unmerger>();
         services.AddSingleton<LibraryIndexer>();
         services.AddSingleton(_ => new GameProcessWatcher());
         services.AddSingleton<OperationRepository>();
@@ -59,6 +64,9 @@ public static class AppServices
         services.AddSingleton<LibraryViewModel>();
         services.AddSingleton<DetailsViewModel>();
         services.AddSingleton<HistoryViewModel>();
+        services.AddSingleton<DuplicatesViewModel>();
+        services.AddSingleton<ProblemsViewModel>();
+        services.AddSingleton<MergedViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         return services;
     }

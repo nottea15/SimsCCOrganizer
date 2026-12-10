@@ -67,6 +67,7 @@
                             <MenuItem Header="Disable" Command="{Binding DisableCommand}" IsVisible="{Binding $self.IsEnabled}" />
                             <MenuItem Header="Enable" Command="{Binding EnableCommand}" IsVisible="{Binding $self.IsEnabled}" />
                             <MenuItem Header="Delete (move to trash)" Command="{Binding TrashCommand}" InputGesture="Delete" />
+                            <MenuItem Header="Merge into one package…" Command="{Binding MergeCommand}" />
                             <Separator />
                             <MenuItem Header="Select all" Command="{Binding SelectAllCommand}" InputGesture="Ctrl+A" />
                             <MenuItem Header="Clear selection" Command="{Binding ClearSelectionCommand}" InputGesture="Escape" />
@@ -128,6 +129,7 @@
                                                             <Border Classes="badge disabled" IsVisible="{Binding IsDisabled}"><TextBlock Text="DISABLED" /></Border>
                                                             <Border Classes="badge problem" IsVisible="{Binding HasProblem}"><TextBlock Text="PROBLEM" /></Border>
                                                             <Border Classes="badge dup" IsVisible="{Binding IsDuplicate}"><TextBlock Text="DUPLICATE" /></Border>
+                                                            <Border Classes="badge merged" IsVisible="{Binding IsMerged}" ToolTip.Tip="One file made from this many packages. Unmerge it on the Merged page."><TextBlock Text="{Binding MergedText}" /></Border>
                                                             <Border Classes="badge script" IsVisible="{Binding IsScript}"><TextBlock Text="SCRIPT" /></Border>
                                                         </StackPanel>
                                                         <Border Classes="check" IsVisible="{Binding IsSelected}">

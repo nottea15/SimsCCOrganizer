@@ -161,6 +161,119 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         Snapshot(window, "07-history");
         window.Close();
     });
+
+    [Fact]
+    public Task DuplicatesPage_ShowsExactCopiesAndVersions_InPlaceOfTheDetails() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        var cardigan = TestKit.PackageBuilder.NextInstance();
+        await new TestKit.PackageBuilder().AddCasPart(bodyType: 6, instance: cardigan, thumbnail: TestKit.TestImages.Png(64, 64, 200, 120, 90))
+            .SaveAsync(Path.Combine(harness.Game.Mods, @"CAS\luxeAtelier_KnitCardigan.package"));
+        await new TestKit.PackageBuilder().AddCasPart(bodyType: 7, instance: cardigan, thumbnail: TestKit.TestImages.Png(64, 64, 210, 130, 95))
+            .SaveAsync(Path.Combine(harness.Game.Mods, @"CAS\luxeAtelier_KnitCardigan_v2.package"));
+        File.SetLastWriteTimeUtc(Path.Combine(harness.Game.Mods, @"CAS\luxeAtelier_KnitCardigan.package"), DateTime.UtcNow.AddDays(-90));
+        using var thumbnails = new ThumbnailCache(new ThumbnailStore(harness.Combine("thumbs")), NullLogger<ThumbnailCache>.Instance);
+        harness.Thumbnails = thumbnails;
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+
+        shell.Sidebar.Statuses.Single(s => s.Scope.Kind == ScopeKind.Duplicates).SelectCommand.Execute(null);
+        await Task.Delay(200); // thumbnails decode on the thread pool
+        Dispatcher.UIThread.RunJobs();
+
+        var page = window.GetVisualDescendants().OfType<DuplicatesView>().Single();
+        Assert.True(page.IsEffectivelyVisible);
+        Assert.False(window.GetVisualDescendants().OfType<DetailsView>().Single().IsEffectivelyVisible);
+        var texts = page.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+        Assert.Contains("EXACT COPIES", texts);
+        Assert.Contains("SAME ITEM, DIFFERENT VERSION", texts);
+        Assert.Contains("→ TRASH", texts);
+        Assert.Contains("UNDECIDED", texts);
+        Assert.Contains("Trash 1 extra copy", page.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string));
+        Snapshot(window, "14-duplicates");
+
+        page.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "KeepRuleButton").Flyout?.ShowAt(page);
+        Dispatcher.UIThread.RunJobs();
+        Snapshot(window, "15-duplicates-keep-rule");
+        window.Close();
+    });
+
+    [Fact]
+    public Task ProblemsPage_ShowsACardPerKind_AndFixAllAsksFirst() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        await ProblemsShellTests.AddProblemsAsync(harness);
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+
+        shell.Sidebar.Statuses.Single(s => s.Scope.Kind == ScopeKind.Problems).SelectCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        var page = window.GetVisualDescendants().OfType<ProblemsView>().Single();
+        Assert.True(page.IsEffectivelyVisible);
+        Assert.False(window.GetVisualDescendants().OfType<DetailsView>().Single().IsEffectivelyVisible);
+        var texts = page.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+        Assert.Contains("Script mods too deep", texts);
+        Assert.Contains("Resource conflicts", texts);
+        Assert.Contains("neon_set01 ↔ neon_set02", texts);
+        Snapshot(window, "16-problems");
+
+        shell.Problems.Cards[0].PrimaryCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var confirm = window.GetVisualDescendants().OfType<Popup>().Single(p => p.IsOpen).Child;
+        Assert.NotNull(confirm);
+        Assert.Contains("Move 2 files", confirm.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string));
+        Snapshot(window, "17-problems-fix-all");
+        window.Close();
+    });
+
+    [Fact]
+    public Task MergeDialog_AndTheMergedPage_Render() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+
+        shell.Library.SelectAllCommand.Execute(null);
+        shell.Library.MergeCommand.Execute(null);
+        await shell.LastOperation;
+        Dispatcher.UIThread.RunJobs();
+        var dialogView = window.GetVisualDescendants().OfType<MergeDialogView>().Single();
+        var texts = dialogView.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+        Assert.Contains("Merge into one package", texts);
+        Assert.Contains("Merge 2 files", dialogView.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string));
+        Snapshot(window, "18-merge-dialog");
+
+        var dialog = Assert.IsType<MergeDialogViewModel>(shell.Overlay);
+        await dialog.MergeCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        var page = window.GetVisualDescendants().OfType<MergedView>().Single();
+        Assert.True(page.IsEffectivelyVisible);
+        shell.Merged.Rows[0].ToggleFilesCommand.Execute(null);
+        shell.Merged.Rows[0].AskUnmergeCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("CC_merged.package", page.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Snapshot(window, "19-merged");
+        window.Close();
+    });
     [Fact]
     public Task Library_With12kItems_OnlyBuildsTheRowsOnScreen() => avalonia.RunAsync(async () =>
     {

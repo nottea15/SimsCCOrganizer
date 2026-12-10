@@ -1,0 +1,115 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             x:Class="SimsModManager.App.Views.MergedView"
+             x:DataType="vm:MergedViewModel">
+
+    <!-- Merged (design/phase8.html 08d): one row per merged package, the originals under Show files, and Unmerge. -->
+    <DockPanel>
+        <Border Classes="toolbar" DockPanel.Dock="Top">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="title" Text="Merged" VerticalAlignment="Bottom" />
+                <TextBlock Classes="muted" FontSize="{StaticResource FontSizeSmall}" FontWeight="Medium"
+                           Text="{Binding SummaryText}" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+            </StackPanel>
+        </Border>
+
+        <Panel>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsEmpty}">
+                <StackPanel Margin="24,16,24,20" Spacing="12">
+                    <Border Classes="pageNotice" IsVisible="{Binding HasNotice}">
+                        <DockPanel>
+                            <Border Classes="noticeEdge" DockPanel.Dock="Left" />
+                            <Button DockPanel.Dock="Right" Classes="link" Content="Undo" Command="{Binding UndoNoticeCommand}" FontSize="12" />
+                            <TextBlock Text="{Binding NoticeText}" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Border>
+
+                    <Border Classes="mergeTable">
+                        <StackPanel>
+                            <Grid Classes="mergeRow head" ColumnDefinitions="40,1.6*,150,120,150,200" ColumnSpacing="12">
+                                <TextBlock Grid.Column="1" Text="MERGED PACKAGE" />
+                                <TextBlock Grid.Column="2" Text="FROM" />
+                                <TextBlock Grid.Column="3" Text="SIZE" />
+                                <TextBlock Grid.Column="4" Text="STATE" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Rows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:MergedRowViewModel">
+                                        <StackPanel>
+                                            <Border Classes="mergeRowLine" Classes.open="{Binding IsOpen}">
+                                                <Grid Classes="mergeRow" ColumnDefinitions="40,1.6*,150,120,150,200" ColumnSpacing="12">
+                                                    <Border Classes="tag" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                            Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
+                                                            Classes.script="{Binding Style.IsScript}" Classes.tuning="{Binding Style.IsTuning}"
+                                                            Classes.pose="{Binding Style.IsPose}" Classes.danger="{Binding Style.IsDanger}">
+                                                        <TextBlock Text="{Binding Tag}" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                        <TextBlock Classes="mergeName" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                                                        <TextBlock Classes="mergeFolder" Text="{Binding FolderText}" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Classes="mergeCell" Text="{Binding FromText}" />
+                                                    <TextBlock Grid.Column="3" Classes="mergeCell" Text="{Binding SizeText}" />
+                                                    <TextBlock Grid.Column="4" Classes="mergeState" Classes.warn="{Binding IsChanged}" Text="{Binding StateText}" />
+                                                    <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                        <Button Classes="ghost sm" Content="{Binding ShowFilesText}" Command="{Binding ToggleFilesCommand}" />
+                                                        <Button x:Name="UnmergeButton" Classes="secondary sm" Content="Unmerge" Command="{Binding AskUnmergeCommand}" />
+                                                        <Popup IsOpen="{Binding IsConfirming, Mode=OneWay}" PlacementTarget="{Binding #UnmergeButton}"
+                                                               Placement="BottomEdgeAlignedRight" VerticalOffset="6">
+                                                            <Border Classes="confirmPop">
+                                                                <StackPanel Spacing="10">
+                                                                    <TextBlock Classes="probTitle" Text="{Binding ConfirmTitle}" />
+                                                                    <TextBlock Classes="probText" Text="{Binding ConfirmText}" />
+                                                                    <DockPanel>
+                                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                                                                            <Button Classes="secondary sm" Content="Cancel" Command="{Binding CancelCommand}" />
+                                                                            <Button Classes="primary sm" Content="Unmerge" Command="{Binding UnmergeCommand}" />
+                                                                        </StackPanel>
+                                                                        <TextBlock Classes="probNote" Text="One batch · Undo merges again" VerticalAlignment="Center" />
+                                                                    </DockPanel>
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </Popup>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                            <Border Classes="mergeFiles" IsVisible="{Binding IsOpen}">
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock Classes="probMore" Text="Inside: the files Unmerge puts back, where they were" />
+                                                    <ItemsControl ItemsSource="{Binding Files}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="24" RowSpacing="3" /></ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:MergedFileLine">
+                                                                <DockPanel ToolTip.Tip="{Binding Path}">
+                                                                    <TextBlock DockPanel.Dock="Right" Classes="probMore" Text="{Binding Size}" Margin="8,0,0,0" />
+                                                                    <TextBlock Classes="probFile" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                                </DockPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Classes="probMore" Text="{Binding MoreFilesText}" IsVisible="{Binding HasMoreFiles}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="infoBox" HorizontalAlignment="Left" MaxWidth="620">
+                        <TextBlock TextWrapping="Wrap" Text="In the library a merged package is one card with a MERGED badge. “Changed since merging” means the file no longer matches what was written (edited in Sims 4 Studio?): Unmerge still restores the originals, and those edits are not kept." />
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding IsEmpty}">
+                <TextBlock Classes="heading" HorizontalAlignment="Center" Text="No merged packages" />
+                <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Select packages in the library, then right-click → Merge into one package…" />
+            </StackPanel>
+        </Panel>
+    </DockPanel>
+</UserControl>

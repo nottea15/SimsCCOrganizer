@@ -16,10 +16,11 @@ public sealed class LibraryItem
     /// so this is the way the shell builds them.
     /// </summary>
     public static IReadOnlyList<LibraryItem> BuildAll(
-        IReadOnlyList<IndexedFile> files, GamePaths paths, IReadOnlySet<long> duplicateIds, CreatorRuleSet rules)
+        IReadOnlyList<IndexedFile> files, GamePaths paths, IReadOnlySet<long> duplicateIds, CreatorRuleSet rules,
+        IReadOnlyDictionary<long, int>? mergedFrom = null)
     {
         var creators = CreatorDetector.Detect([.. files.Select(f => new CreatorInput(f.RelativePath, f.Zone))], rules);
-        return [.. files.Select((f, i) => new LibraryItem(f, paths, duplicateIds.Contains(f.Id), creators[i]))];
+        return [.. files.Select((f, i) => new LibraryItem(f, paths, duplicateIds.Contains(f.Id), creators[i]) { MergedFrom = mergedFrom?.GetValueOrDefault(f.Id) ?? 0 })];
     }
 
     public LibraryItem(IndexedFile file, GamePaths paths, bool isDuplicate, CreatorMatch? detected)
@@ -41,6 +42,11 @@ public sealed class LibraryItem
     }
 
     public IndexedFile File { get; }
+
+    /// <summary>For a package this app merged: how many files went into it (0 otherwise).</summary>
+    public int MergedFrom { get; init; }
+
+    public bool IsMerged => MergedFrom > 0;
     public string FullPath { get; }
 
     /// <summary>"Mods\CAS\a.package" or "Mods_Disabled\CAS\a.package": what the details pane shows.</summary>

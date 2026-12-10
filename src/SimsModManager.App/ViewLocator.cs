@@ -20,6 +20,7 @@ public sealed class ViewLocator : IDataTemplate
         CreatorReviewViewModel => new CreatorReviewView(),
         OrganizePreviewViewModel => new OrganizePreviewView(),
         OrganizeApplyViewModel => new OrganizeApplyView(),
+        MergeDialogViewModel => new MergeDialogView(),
         _ => new TextBlock { Text = $"No view registered for {param?.GetType().Name}" },
     };
 

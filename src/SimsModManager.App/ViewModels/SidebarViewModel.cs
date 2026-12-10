@@ -67,7 +67,10 @@ public sealed partial class SidebarViewModel : ViewModelBase
     public string StatusChipText => IsStatusFiltered ? $"Status: {ActiveScope.Title}" : "Status";
 
     /// <summary>Rebuilds every row and count from the loaded items. The selected scope survives if it still has items.</summary>
-    public void Load(IReadOnlyList<LibraryItem> items, DateTime recentSince)
+    // duplicateGroups: how many groups the Duplicates page shows; without it, the number of duplicate files.
+    // problemFiles: the files the Problems page lists (conflicts included); without it, files with a problem flag.
+    // mergedPackages: how many merged packages the Merged page lists.
+    public void Load(IReadOnlyList<LibraryItem> items, DateTime recentSince, int? duplicateGroups = null, int? problemFiles = null, int mergedPackages = 0)
     {
         Top =
         [
@@ -128,9 +131,10 @@ public sealed partial class SidebarViewModel : ViewModelBase
 
         Statuses =
         [
-            new(NavKind.Warning, LibraryScope.Problems, "Problems", items.Count(i => i.HasProblem)),
-            new(NavKind.Status, LibraryScope.Duplicates, "Duplicates", items.Count(i => i.IsDuplicate)),
+            new(NavKind.Warning, LibraryScope.Problems, "Problems", problemFiles ?? items.Count(i => i.HasProblem)),
+            new(NavKind.Status, LibraryScope.Duplicates, "Duplicates", duplicateGroups ?? items.Count(i => i.IsDuplicate)),
             new(NavKind.Status, LibraryScope.Disabled, "Disabled", items.Count(i => i.IsDisabled)),
+            new(NavKind.Status, LibraryScope.Merged, "Merged", mergedPackages),
         ];
 
         foreach (var entry in AllEntries())
@@ -140,8 +144,17 @@ public sealed partial class SidebarViewModel : ViewModelBase
         }
 
         // Keep the user's place after a rescan, unless what they were looking at is gone.
-        var keep = AllEntries().FirstOrDefault(e => e.Scope == ActiveScope && (e.Count > 0 || e.Kind == NavKind.Page));
+        var keep = AllEntries().FirstOrDefault(e => e.Scope == ActiveScope && (e.Count > 0 || e.Scope.IsPage));
         MarkActive(keep?.Scope ?? LibraryScope.All);
+    }
+
+    /// <summary>Opens a row as if it was clicked (the Problems page's "Open Duplicates" link).</summary>
+    public void Open(LibraryScope scope)
+    {
+        if (AllEntries().FirstOrDefault(e => e.Scope == scope) is { } entry)
+        {
+            Select(entry);
+        }
     }
 
     private void Select(NavEntry entry)
