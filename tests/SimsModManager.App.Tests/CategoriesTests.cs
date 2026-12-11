@@ -1,3 +1,4 @@
+using NSubstitute;
 using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Categories;
 using SimsModManager.Core.Classification;
@@ -85,7 +86,7 @@ public sealed class CategoriesTests
         using var harness = new ShellHarness();
         var shell = await StartAsync(harness);
         var saved = Core.Categories.CategoryCatalog.Default.With(new(Hair, "Hairstyles"));
-        await harness.Categories.SaveNamesAsync(shell.CurrentLibrary!.Id, saved, DateTime.UtcNow);
+        await harness.Categories.SaveAsync(shell.CurrentLibrary!.Id, saved, DateTime.UtcNow);
 
         await OpenAsync(shell);
         var screen = Assert.IsType<CategoriesViewModel>(shell.Overlay);
@@ -137,7 +138,7 @@ public sealed class CategoriesTests
         wizard.ContinueCommand.Execute(null);
         await wizard.Working;
         var preview = wizard.Preview;
-        Assert.Equal("Built-in names", preview.CategoriesSummary);
+        Assert.Equal("Built-in names and folders", preview.CategoriesSummary);
         Assert.Contains(preview.Plan!.Moves, m => m.To.StartsWith(@"Mods\Create-a-Sim\", StringComparison.Ordinal));
 
         var editing = preview.EditCategoriesCommand.ExecuteAsync(null);
@@ -156,6 +157,227 @@ public sealed class CategoriesTests
         Assert.Contains(shell.Sidebar.Categories, e => e.Label == "Sims stuff");
     }
 
+    // ---- a category's own folder (Feature F) ----
+
+    [Fact]
+    public async Task ChoosingAFolder_ForHair_SavesIt_MarksItsHeader_AndOrganizePutsHairThere()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        await OpenAsync(shell);
+        var screen = Assert.IsType<CategoriesViewModel>(shell.Overlay);
+        var hair = Row(screen, Hair);
+        Assert.Equal("Template decides", hair.FolderText);
+        Assert.True(Row(screen, new(Category.ScriptMod)).IsScriptMods);
+
+        harness.Dialogs.PickFolderAsync(Arg.Any<string>(), Arg.Any<string?>()).Returns(Path.GetTempPath()); // outside Mods
+        await hair.ChooseFolderCommand.ExecuteAsync(null);
+        Assert.Equal("Pick a folder inside Mods (not Mods itself).", hair.FolderProblem);
+        harness.Dialogs.PickFolderAsync(Arg.Any<string>(), Arg.Any<string?>()).Returns(Path.Combine(harness.Game.Mods, "CAS"));
+        await hair.ChooseFolderCommand.ExecuteAsync(null);
+
+        Assert.Equal(@"Mods\CAS", hair.FolderText);
+        Assert.False(hair.HasFolderProblem);
+        Assert.Equal("1 change", screen.ChangesText);
+        Assert.StartsWith("Next time you organize, files go to the new folders.", screen.MoveNotice, StringComparison.Ordinal); // the hair is in CAS already
+        await screen.SaveCommand.ExecuteAsync(null);
+        await shell.OpenCategoriesCommand.ExecutionTask!;
+        Assert.Equal("CAS", (await harness.Categories.GetAsync(shell.CurrentLibrary!.Id)).OwnFolderOf(Hair));
+
+        shell.Library.SetGroupByCommand.Execute(GroupBy.Folder);
+        var header = shell.Library.Rows.OfType<GroupHeaderRow>().Single(h => h.Title == @"Mods\CAS");
+        Assert.Equal(("Hair folder", false), (header.CategoryFolderText, header.CanUseAsCategoryFolder));
+
+        await shell.OrganizeCommand.ExecuteAsync(null);
+        var wizard = Assert.IsType<OrganizeWizardViewModel>(shell.Overlay);
+        wizard.ContinueCommand.Execute(null);
+        await wizard.Working;
+        Assert.Equal("1 own folder", wizard.Preview.CategoriesSummary);
+        Assert.DoesNotContain(wizard.Preview.Plan!.Moves, m => m.From.Contains("WavyBob", StringComparison.Ordinal)); // already in its folder
+    }
+
+    [Fact]
+    public async Task UseAsCategoryFolder_OnAFolderHeader_GivesTheFolderToTheCategoryPicked()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        shell.Library.SetGroupByCommand.Execute(GroupBy.Folder);
+        var header = shell.Library.Rows.OfType<GroupHeaderRow>().Single(h => h.Title == @"Mods\BB");
+        Assert.True(header.CanUseAsCategoryFolder);
+
+        shell.Library.UseAsCategoryFolderCommand.Execute(header);
+        await OpenedAsync(shell);
+        var screen = Assert.IsType<CategoriesViewModel>(shell.Overlay);
+        Assert.Equal(@"Which category is Mods\BB for? Click “Use here” on its row.", screen.PendingText);
+        var buildBuy = Row(screen, new(Category.BuildBuy));
+        Assert.True(buildBuy.CanUsePendingFolder);
+        Assert.False(Row(screen, new(Category.ScriptMod)).CanUsePendingFolder);
+
+        buildBuy.UsePendingFolderCommand.Execute(null);
+        Assert.False(screen.HasPendingFolder);
+        Assert.Equal(@"Mods\BB", buildBuy.FolderText);
+        Row(screen, Hair).Folder = "bb"; // the same folder twice
+        Assert.Equal(@"Build-Buy already uses Mods\BB.", Row(screen, Hair).FolderProblem);
+        Assert.False(screen.SaveCommand.CanExecute(null));
+        Row(screen, Hair).UseTemplateCommand.Execute(null);
+        await screen.SaveCommand.ExecuteAsync(null);
+        await shell.OpenCategoryFolderCommand.ExecutionTask!;
+
+        Assert.Equal("BB", (await harness.Categories.GetAsync(shell.CurrentLibrary!.Id)).OwnFolderOf(new(Category.BuildBuy)));
+    }
+
+    // ---- your own categories (Feature D) ----
+
+    [Fact]
+    public async Task MoveToCategory_WithANewName_MakesTheCategory_ShowsTheFilesInIt_AndOrganizeSortsByIt()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        var sofa = Cards(shell).Single(c => c.Item.FileName == "sofa.package");
+        shell.Library.Click(sofa, toggle: false, range: false);
+        Assert.Equal("Move to category…", shell.Library.MoveToCategoryMenuText);
+        Assert.False(shell.Library.ResetCategoryCommand.CanExecute(null));
+
+        shell.Library.MoveToCategoryCommand.Execute(null);
+        var picker = Assert.IsType<CategoryPickerViewModel>(shell.Library.CategoryPicker);
+        picker.SearchText = "build";
+        Assert.Equal("Build/Buy", picker.Matches[0].Path);
+        picker.SearchText = "build/buy";
+        Assert.False(picker.CanCreate); // that one exists
+        picker.SearchText = "Tray";
+        Assert.Equal("“Tray” is the game's own folder for saved Sims and lots.", picker.CreateProblem);
+        picker.SearchText = "Holiday";
+        Assert.True(picker.CanCreate);
+        await picker.SubmitCommand.ExecuteAsync(null);
+        await shell.LastOperation;
+
+        Assert.Null(shell.Library.CategoryPicker);
+        var holiday = Assert.Single((await harness.Categories.GetAsync(shell.CurrentLibrary!.Id)).Customs);
+        Assert.Equal(("Holiday", null), (holiday.Name, holiday.Parent));
+        Assert.StartsWith("Put 1 file in “Holiday”.", shell.Library.Notice, StringComparison.Ordinal);
+        Assert.Equal(1, shell.Sidebar.Categories.Single(e => e.Label == "Holiday").Count);
+        var card = Cards(shell).Single(c => c.Item.FileName == "sofa.package");
+        Assert.Equal(("Holiday", "Build/Buy"), (card.Item.Tag, card.Item.DetectedLabel));
+
+        shell.Details.Show([card.Item]);
+        Assert.Equal(("CATEGORY · YOU CHOSE THIS", "Detected: Build/Buy", "Reset to Build/Buy"),
+            (shell.Details.CategoryHeader, shell.Details.DetectedText, shell.Details.ResetCategoryText));
+
+        await shell.OrganizeCommand.ExecuteAsync(null);
+        var wizard = Assert.IsType<OrganizeWizardViewModel>(shell.Overlay);
+        wizard.ContinueCommand.Execute(null);
+        await wizard.Working;
+        Assert.Contains(wizard.Preview.Plan!.Moves, m => m.From.EndsWith("sofa.package", StringComparison.Ordinal) && m.To.Contains(@"\Holiday\", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ResetAndUndo_PutTheFileBack_InTheDetectedCategory()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        shell.Library.Click(Cards(shell).Single(c => c.Item.FileName == "sofa.package"), toggle: false, range: false);
+        shell.Library.MoveToCategoryCommand.Execute(null);
+        shell.Library.CategoryPicker!.SearchText = "tuning";
+        await shell.Library.CategoryPicker.Matches.Single().ChooseCommand.ExecuteAsync(null);
+        await shell.LastOperation;
+        Assert.Equal("Gameplay / Tuning", Cards(shell).Single(c => c.Item.FileName == "sofa.package").Item.Tag);
+
+        await shell.Library.UndoNoticeCommand.ExecuteAsync(null);
+        await shell.LastOperation;
+        Assert.Empty(await harness.Categories.AssignmentsAsync(shell.CurrentLibrary!.Id));
+
+        shell.Library.Click(Cards(shell).Single(c => c.Item.FileName == "sofa.package"), toggle: false, range: false);
+        shell.Library.MoveToCategoryCommand.Execute(null);
+        shell.Library.CategoryPicker!.SearchText = "tuning";
+        await shell.Library.CategoryPicker.Matches.Single().ChooseCommand.ExecuteAsync(null);
+        await shell.LastOperation;
+        shell.Details.Show([Cards(shell).Single(c => c.Item.FileName == "sofa.package").Item]);
+        shell.Details.ResetCategoryCommand.Execute(null);
+        await shell.LastOperation;
+        Assert.Empty(await harness.Categories.AssignmentsAsync(shell.CurrentLibrary!.Id));
+        Assert.Equal("Build/Buy", Cards(shell).Single(c => c.Item.FileName == "sofa.package").Item.Tag);
+    }
+
+    [Fact]
+    public async Task OnTheScreen_ANewSubcategory_IsSaved_AndDeletingOneSendsItsFilesBack()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        await OpenAsync(shell);
+        var screen = Assert.IsType<CategoriesViewModel>(shell.Overlay);
+
+        screen.AddNewCommand.Execute(null);
+        screen.NewName = "tops";
+        screen.NewParent = screen.ParentChoices.Single(p => p.Key == Cas);
+        Assert.Equal("Another subcategory already uses the folder name “tops”.", screen.NewProblem);
+        Assert.False(screen.NewHasColor);
+        screen.NewName = "Long hair";
+        Assert.Equal(@"Folder: Mods\Create-a-Sim\Long hair · inside Create-a-Sim's own folder if it has one", screen.NewFolderText);
+        screen.CreateCommand.Execute(null);
+
+        var row = screen.Rows.Single(r => r.Name == "Long hair");
+        Assert.True((row.IsCustom, row.IsSubcategory) == (true, true));
+        Assert.Equal(screen.Rows.IndexOf(Row(screen, new(Category.CreateASim, CasSubcategory.Other))) + 1, screen.Rows.IndexOf(row));
+        Assert.Equal("1 change", screen.ChangesText);
+        await screen.SaveCommand.ExecuteAsync(null);
+        await shell.OpenCategoriesCommand.ExecutionTask!;
+        var saved = await harness.Categories.GetAsync(shell.CurrentLibrary!.Id);
+        var longHair = Assert.Single(saved.Customs).Key;
+        Assert.Equal(Cas, saved.ParentOf(longHair));
+
+        // A file in it, then the category deleted: the file is back in Hair.
+        shell.Library.Click(Cards(shell).Single(c => c.Item.FileName.Contains("WavyBob", StringComparison.Ordinal)), toggle: false, range: false);
+        shell.Library.MoveToCategoryCommand.Execute(null);
+        shell.Library.CategoryPicker!.SearchText = "long";
+        await shell.Library.CategoryPicker.Matches.Single(m => m.Key == longHair).ChooseCommand.ExecuteAsync(null);
+        await shell.LastOperation;
+        Assert.Equal("Create-a-Sim › Long hair", shell.Sidebar.Categories.Single(e => e.Label == "Long hair").Scope.Title);
+
+        await OpenAsync(shell);
+        screen = Assert.IsType<CategoriesViewModel>(shell.Overlay);
+        Row(screen, longHair).DeleteCommand.Execute(null);
+        Assert.Equal("Delete “Long hair”?", screen.DeleteTitle);
+        Assert.StartsWith("Its 1 file goes back to what the app detected: Hair (1).", screen.DeleteText, StringComparison.Ordinal);
+        screen.ConfirmDeleteCommand.Execute(null);
+        Assert.DoesNotContain(screen.Rows, r => r.Key == longHair);
+        await screen.SaveCommand.ExecuteAsync(null);
+        await shell.OpenCategoriesCommand.ExecutionTask!;
+
+        Assert.Empty((await harness.Categories.GetAsync(shell.CurrentLibrary!.Id)).Customs);
+        Assert.Empty(await harness.Categories.AssignmentsAsync(shell.CurrentLibrary!.Id));
+        Assert.Equal("Hair", Cards(shell).Single(c => c.Item.FileName.Contains("WavyBob", StringComparison.Ordinal)).Item.Tag);
+    }
+
+    [Fact]
+    public async Task TwoAssignments_InARow_TheLibraryShowsTheLastOne()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        var sofa = Cards(shell).Single(c => c.Item.FileName == "sofa.package").Item.Id;
+
+        // The second starts while the first one's reload is still reading.
+        var first = shell.AssignCategoryAsync(new CategoryAssignRequest([sofa], new(Category.Tuning)));
+        var second = shell.AssignCategoryAsync(new CategoryAssignRequest([sofa], new(Category.PoseAnimation)));
+        await Task.WhenAll(first, second);
+
+        Assert.Equal(new CategoryKey(Category.PoseAnimation), Assert.Single(await harness.Categories.AssignmentsAsync(shell.CurrentLibrary!.Id)).Value);
+        Assert.Equal(new CategoryKey(Category.PoseAnimation), Cards(shell).Single(c => c.Item.Id == sofa).Item.AssignedKey);
+    }
+
+    [Fact]
+    public async Task AnOwnFolder_DeeperThanResourceCfgLoads_CantBeSaved()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        await OpenAsync(shell);
+        var screen = Assert.IsType<CategoriesViewModel>(shell.Overlay);
+
+        Row(screen, Hair).Folder = @"a\b\c\d\e\f";
+
+        Assert.StartsWith(@"Mods\a\b\c\d\e\f is 6 folders deep", Row(screen, Hair).FolderProblem, StringComparison.Ordinal);
+        Assert.False(screen.SaveCommand.CanExecute(null));
+    }
+
     private static CategoryRowViewModel Row(CategoriesViewModel screen, CategoryKey key) => screen.Rows.Single(r => r.Key == key);
 
     private static async Task OpenAsync(MainWindowViewModel shell)
@@ -166,7 +388,7 @@ public sealed class CategoriesTests
 
     private static async Task OpenedAsync(MainWindowViewModel shell)
     {
-        while (shell.Overlay is not CategoriesViewModel && shell.OpenCategoriesCommand.IsRunning)
+        for (var wait = 0; shell.Overlay is not CategoriesViewModel && wait < 400; wait++)
         {
             await Task.Delay(5); // the names are read from the database first
         }

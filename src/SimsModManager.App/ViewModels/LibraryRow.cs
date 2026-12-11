@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia.Media;
+using SimsModManager.Core.Categories;
 
 namespace SimsModManager.App.ViewModels;
 
@@ -42,6 +43,19 @@ public sealed class GroupHeaderRow(LibraryGroup group, LibraryViewModel owner, b
 
     /// <summary>The sentence next to the count: what the lock means, or (in the Locked list) that the folder isn't locked.</summary>
     public string? LockHint => _lock.Hint;
+
+    // ---- a category's own folder (Feature F) ----
+
+    /// <summary>The category whose own folder this is (exactly this folder), or null.</summary>
+    public CategoryKey? CategoryFolderOf { get; } = CategoryFolder(group, owner);
+
+    public bool IsCategoryFolder => CategoryFolderOf is not null;
+
+    /// <summary>"Hair folder", on the header of the folder the user chose for Hair.</summary>
+    public string CategoryFolderText => CategoryFolderOf is { } key ? $"{Owner.Names.Of(key)} folder" : "";
+
+    /// <summary>"Use as category folder…" on any other folder in Mods (not Mods itself, nor Mods_Disabled).</summary>
+    public bool CanUseAsCategoryFolder => _lock.Folder.Length > 0 && CategoryFolderOf is null && !Group.Items.All(i => i.File.Disabled);
     public bool IsLockHintMuted => _lock.LockedBy is null;
 
     public string UnlockFolderTip => string.Equals(_lock.LockedBy, _lock.Folder, StringComparison.OrdinalIgnoreCase)
@@ -68,7 +82,20 @@ public sealed class GroupHeaderRow(LibraryGroup group, LibraryViewModel owner, b
     internal bool ShowsSameAs(LibraryGroup group, bool isFirst) =>
         IsFirst == isFirst && Group.Kind == group.Kind && Group.Key == group.Key && Group.Title == group.Title
         && Group.Items.Count == group.Items.Count && ConfidencePercent == ConfidenceOf(group)
-        && _lock == FolderLock.Of(group, Owner);
+        && _lock == FolderLock.Of(group, Owner) && CategoryFolderOf == CategoryFolder(group, Owner);
+
+    private static CategoryKey? CategoryFolder(LibraryGroup group, LibraryViewModel owner)
+    {
+        if (group.Kind != GroupBy.Folder || group.Items.Count == 0 || group.Items[0].Folder.Length == 0)
+        {
+            return null;
+        }
+
+        var folder = group.Items[0].Folder;
+        var catalog = owner.Names.Catalog;
+        return catalog.Keys.Where(k => string.Equals(catalog.OwnFolderOf(k), folder, StringComparison.OrdinalIgnoreCase))
+            .Select(k => (CategoryKey?)k).FirstOrDefault();
+    }
 
     /// <summary>What a folder header shows about locking, worked out once per header.</summary>
     private readonly record struct FolderLock(string Folder, string? LockedBy, string? Hint)

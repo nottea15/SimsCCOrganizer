@@ -233,10 +233,12 @@ public sealed partial class MainWindowViewModel(
         // is still under way. The category names too, so the folders match what the Categories screen saved.
         LockSet locks;
         CategoryCatalog categories;
+        IReadOnlyDictionary<long, CategoryKey> assignments;
         try
         {
             locks = await lockRepository.GetAsync(current.Id, _lifetime.Token);
             categories = await categoryRepository.GetAsync(current.Id, _lifetime.Token);
+            assignments = await categoryRepository.AssignmentsAsync(current.Id, _lifetime.Token);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -250,6 +252,7 @@ public sealed partial class MainWindowViewModel(
         {
             Locks = locks,
             Categories = categories,
+            Assignments = assignments,
             RequestLock = async request =>
             {
                 await LockAsync(request);
@@ -373,12 +376,14 @@ public sealed partial class MainWindowViewModel(
         // Creator detection (with the rules saved in the creator review) and readable names for every file:
         // a few milliseconds per thousand, but off the UI thread.
         var rules = await creators.GetRuleSetAsync(_lifetime.Token);
+        var assignmentGeneration = _assignmentGeneration;
         var names = new CategoryLabels(await categoryRepository.GetAsync(library.Id, _lifetime.Token));
+        var assignments = await categoryRepository.AssignmentsAsync(library.Id, _lifetime.Token);
         var lockGeneration = _lockGeneration;
         var locks = await lockRepository.GetAsync(library.Id, _lifetime.Token);
         var missingLocked = await MissingLockedFoldersAsync(library, locks);
         var items = await Task.Run(
-            () => LibraryItem.BuildAll(listed, paths, duplicateIds, rules, mergedFrom, locks, names), _lifetime.Token);
+            () => LibraryItem.BuildAll(listed, paths, duplicateIds, rules, mergedFrom, locks, names, assignments), _lifetime.Token);
         _files = listed;
         var problemsSnapshot = await GatherProblemsAsync(library, listed, items, duplicates);
 
@@ -389,6 +394,20 @@ public sealed partial class MainWindowViewModel(
             lockGeneration = _lockGeneration;
             locks = await lockRepository.GetAsync(library.Id, _lifetime.Token);
             missingLocked = await MissingLockedFoldersAsync(library, locks);
+        }
+
+        // The same for categories: a "Move to category…" saved meanwhile (or a new category it made) means these items show
+        // the old categories. Read them again and rebuild until nothing changed in between.
+        while (assignmentGeneration != _assignmentGeneration)
+        {
+            assignmentGeneration = _assignmentGeneration;
+            names = new CategoryLabels(await categoryRepository.GetAsync(library.Id, _lifetime.Token));
+            assignments = await categoryRepository.AssignmentsAsync(library.Id, _lifetime.Token);
+            var rebuiltNames = names;
+            var rebuiltAssignments = assignments;
+            items = await Task.Run(
+                () => LibraryItem.BuildAll(listed, paths, duplicateIds, rules, mergedFrom, locks, rebuiltNames, rebuiltAssignments), _lifetime.Token);
+            problemsSnapshot = await GatherProblemsAsync(library, listed, items, duplicates);
         }
 
         CurrentLibrary = library;

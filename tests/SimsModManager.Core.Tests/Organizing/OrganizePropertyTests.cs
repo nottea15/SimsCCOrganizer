@@ -42,6 +42,7 @@ public sealed class OrganizePropertyTests
         var library = RandomLibrary(random);
         var strays = RandomStrayFiles(random);
         var options = RandomOptions(random) with { Locks = RandomLocks(new Random(-seed), library), Categories = RandomNames(new Random(seed * 31)) };
+        library = Assign(new Random(seed * 7), library, options.Categories);
         var world = new PlanWorld(library, strays);
         var before = world.Items.ToList();
 
@@ -163,6 +164,7 @@ public sealed class OrganizePropertyTests
 
     private static readonly string[] CategoryNames = ["CAS", "Stuff", "Build/Buy", "con", "Hair & Hats", "Ünïcode", "  spaced  ", "Tops", "CC", "Other", "Sims_Tops", "Create-a-Sim_Hair"];
     private static readonly string[] ShortNames = ["C", "BB2", "x", "Sims", "CAS_Hair", "Other"];
+    private static readonly string[] OwnFolders = ["CC", @"CC\Hair", "CC Hair", @"a\b\c\d\e\f", "Build-Buy", "_Unknown Creator", @"my hair collection\new"];
 
     /// <summary>Half the libraries get renamed categories: random names, kept only while they're all valid (as the app saves them).</summary>
     private static CategoryCatalog RandomNames(Random random)
@@ -177,14 +179,33 @@ public sealed class OrganizePropertyTests
         {
             if (random.Next(4) == 0)
             {
-                var renamed = catalog.With(new CategoryName(key, CategoryNames[random.Next(CategoryNames.Length)],
-                    random.Next(3) == 0 ? ShortNames[random.Next(ShortNames.Length)] : null));
+                var renamed = catalog.With(new CategoryEntry(key, CategoryNames[random.Next(CategoryNames.Length)],
+                    random.Next(3) == 0 ? ShortNames[random.Next(ShortNames.Length)] : null,
+                    random.Next(3) == 0 ? OwnFolders[random.Next(OwnFolders.Length)] : null));
                 catalog = renamed.IsValid ? renamed : catalog;
             }
         }
 
+        // A few categories of the user's own (Feature D): on their own, or under a built-in or an own category.
+        var customs = random.Next(4);
+        for (var id = 1; id <= customs; id++)
+        {
+            List<CategoryKey> parents = [.. catalog.Keys.Where(k => !catalog.IsSubcategory(k))];
+            var parent = random.Next(2) == 0 ? (CategoryKey?)null : parents[random.Next(parents.Count)];
+            var added = catalog.With(new CategoryEntry(CategoryKey.Custom(id), CategoryNames[random.Next(CategoryNames.Length)],
+                Folder: random.Next(3) == 0 ? OwnFolders[random.Next(OwnFolders.Length)] : null, Parent: parent));
+            catalog = added.IsValid ? added : catalog;
+        }
+
         return catalog;
     }
+    // Some files put in another category: one of the user's, a built-in one, or one that was deleted since.
+    private static List<OrganizeItem> Assign(Random random, List<OrganizeItem> items, CategoryCatalog catalog)
+    {
+        List<CategoryKey> targets = [.. catalog.Keys, CategoryKey.Custom(99)];
+        return [.. items.Select(i => random.Next(4) == 0 ? i with { Assigned = targets[random.Next(targets.Count)] } : i)];
+    }
+
     private static List<OrganizeItem> RandomLibrary(Random random)
     {
         var items = new Dictionary<string, OrganizeItem>(StringComparer.OrdinalIgnoreCase);

@@ -20,7 +20,12 @@ public sealed class CategoryLabels(CategoryCatalog catalog)
     public string Subcategory(CasSubcategory subcategory) =>
         Catalog.NameOf(new CategoryKey(Core.Classification.Category.CreateASim, subcategory)) ?? Labels.SubcategoryName(subcategory);
 
-    public string Of(CategoryKey key) => key.Subcategory is { } sub ? Subcategory(sub) : Category(key.Category);
+    /// <summary>The name of any category or subcategory, built-in or the user's own.</summary>
+    public string Of(CategoryKey key) =>
+        key.IsCustom ? Catalog.NameOf(key) ?? "Unnamed" : key.Subcategory is { } sub ? Subcategory(sub) : Category(key.Category);
+
+    /// <summary>"Create-a-Sim › Hair", "Holiday": a subcategory with its category, for titles and group headers.</summary>
+    public string Path(CategoryKey key) => Catalog.ParentOf(key) is { } parent ? $"{Of(parent)} › {Of(key)}" : Of(key);
 
     /// <summary>The card's tag: the subcategory, or the category's own name when the user renamed it, or the built-in tag.</summary>
     public string Tag(FileClassification classification)

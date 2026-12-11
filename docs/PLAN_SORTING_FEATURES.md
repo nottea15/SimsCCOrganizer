@@ -1,6 +1,6 @@
 # Plan: respecting the user's own sorting, custom categories, flat prefixed template
 
-Status: E (flat template) done 2026-12-10; A (lock folders and files) built 2026-12-10 from design/keep-in-place.html v2; C, D and F planned together 2026-12-11 (one category model), designed in design/categories.html (approved); C (rename categories) built 2026-12-11; B, D and F not started. Nothing here is in `DEVELOPMENT_PLAN.md` yet; once approved it becomes its own
+Status: E (flat template) done 2026-12-10; A (lock folders and files) built 2026-12-10 from design/keep-in-place.html v2; C, D and F planned together 2026-12-11 (one category model), designed in design/categories.html (approved); C (rename categories), F (a category's own folder) and D (your own categories) built 2026-12-11; B not started. Nothing here is in `DEVELOPMENT_PLAN.md` yet; once approved it becomes its own
 phase (8½), before Phase 9's power features. Every new screen or interaction gets a design page first.
 
 ## The problem

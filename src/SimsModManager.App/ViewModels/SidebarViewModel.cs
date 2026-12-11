@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SimsModManager.Core.Categories;
-using SimsModManager.Core.Classification;
 
 namespace SimsModManager.App.ViewModels;
 
@@ -113,29 +112,30 @@ public sealed partial class SidebarViewModel : ViewModelBase
 
         var names = items.Count > 0 ? items[0].CategoryNames : CategoryLabels.Default;
         var categories = new List<NavEntry>();
-        foreach (var category in Labels.CategoryOrder)
+        // Built-in categories in their usual order, then the user's own (Feature D), each by the category the file is
+        // shown in: what the user chose, else what was detected.
+        var byTop = items.GroupBy(i => i.TopKey).ToDictionary(g => g.Key, g => g.ToList());
+        var tops = Labels.CategoryOrder.Select(c => new CategoryKey(c))
+            .Concat(names.Catalog.Keys.Where(k => k.IsCustom && !names.Catalog.IsSubcategory(k)));
+        foreach (var top in tops)
         {
-            var inCategory = items.Where(i => i.File.Classification.Category == category).ToList();
-            if (inCategory.Count == 0)
+            if (!byTop.TryGetValue(top, out var inCategory))
             {
                 continue;
             }
 
-            var parent = Entry(NavKind.Category, LibraryScope.ForCategory(category, names), names.Category(category), inCategory.Count);
-            parent.Swatch = CategoryStyle.Swatch(category);
+            var parent = Entry(NavKind.Category, LibraryScope.ForKey(top, names), names.Of(top), inCategory.Count);
+            parent.Swatch = CategoryStyle.Swatch(top, names.Catalog);
             categories.Add(parent);
 
-            if (category != Category.CreateASim)
-            {
-                continue;
-            }
-
-            // Subcategories, biggest first, as in the mockup ("Hair 1,904, Tops 1,486, …").
+            // Subcategories, biggest first, as in the mockup ("Hair 1,904, Tops 1,486, …"). Files right in a category
+            // that has subcategories of the user's own (Build/Buy) count for the category only.
             var children = inCategory
-                .GroupBy(i => i.File.Classification.CasSubcategory ?? CasSubcategory.Other)
+                .Where(i => i.Key != top)
+                .GroupBy(i => i.Key)
                 .OrderByDescending(g => g.Count())
-                .ThenBy(g => g.Key)
-                .Select(g => Entry(NavKind.Subcategory, LibraryScope.ForSubcategory(g.Key, names), names.Subcategory(g.Key), g.Count(), parent))
+                .ThenBy(g => names.Catalog.IndexOf(g.Key))
+                .Select(g => Entry(NavKind.Subcategory, LibraryScope.ForKey(g.Key, names), names.Of(g.Key), g.Count(), parent))
                 .ToList();
             parent.HasChildren = children.Count > 0;
             categories.AddRange(children);

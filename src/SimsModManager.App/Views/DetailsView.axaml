@@ -100,7 +100,7 @@
                     </StackPanel>
 
                     <StackPanel Spacing="6">
-                        <TextBlock Classes="propLabel" Text="CATEGORY · FROM PACKAGE CONTENTS" />
+                        <TextBlock Classes="propLabel" Text="{Binding CategoryHeader}" />
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Border Classes="tag"
                                     Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
@@ -114,6 +114,11 @@
                             <TextBlock Classes="muted" Text="· mixed content" FontSize="{StaticResource FontSizeSmall}"
                                        VerticalAlignment="Center" IsVisible="{Binding IsMixed}" />
                         </StackPanel>
+                        <WrapPanel IsVisible="{Binding IsAssigned}">
+                            <TextBlock Classes="muted" FontSize="{StaticResource FontSizeSmall}" VerticalAlignment="Center" Text="{Binding DetectedText}" Margin="0,0,8,0" />
+                            <Button Classes="link" Content="{Binding ResetCategoryText}" Command="{Binding ResetCategoryCommand}"
+                                    ToolTip.Tip="Back to the category the app detected. No file moves now." />
+                        </WrapPanel>
                     </StackPanel>
 
                     <StackPanel Spacing="6" IsVisible="{Binding HasResources}">

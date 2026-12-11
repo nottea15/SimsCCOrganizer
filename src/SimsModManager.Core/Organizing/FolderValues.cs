@@ -12,13 +12,9 @@ namespace SimsModManager.Core.Organizing;
 /// </summary>
 public sealed record FolderValues(string Category, string CategoryShort, string? Subcategory, string? Creator)
 {
-    /// <summary>The names for a classification; a subcategory only for Create-a-Sim (Build/Buy has none yet).</summary>
+    /// <summary>The names for a classification; a subcategory only for Create-a-Sim (Build/Buy has no built-in ones).</summary>
     public FolderValues(Category category, CasSubcategory? subcategory, string? creator, CategoryCatalog? names = null)
-        : this(
-            (names ?? CategoryCatalog.Default).FolderOf(category),
-            (names ?? CategoryCatalog.Default).ShortFolderOf(category),
-            category == Classification.Category.CreateASim && subcategory is { } sub ? (names ?? CategoryCatalog.Default).FolderOf(sub) : null,
-            creator)
+        : this((names ?? CategoryCatalog.Default).ValuesFor(CategoryKey.Of(category, subcategory), creator))
     {
     }
 }

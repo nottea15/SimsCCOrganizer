@@ -76,6 +76,23 @@ public sealed class DuplicateRankingTests
     }
 
     [Fact]
+    public void OrganizedFolder_IsTheCategorysOwnFolder_OrTheChosenCategorys()
+    {
+        var holiday = CategoryKey.Custom(1);
+        var names = new CategoryCatalog([new(new(Category.CreateASim), null, Folder: "CC Hair"), new(holiday, "Holiday")]);
+        var inOwn = Indexed(@"CC Hair\simsTrouble\WavyBob.package");
+        var assigned = Indexed(@"Holiday\WavyBob (1).package");
+        var loose = Indexed("WavyBob (2).package");
+
+        Assert.True(DuplicateRanking.IsOrganized(inOwn, names));
+        Assert.False(DuplicateRanking.IsOrganized(assigned, names)); // detected Create-a-Sim: Holiday isn't its folder
+        Assert.True(DuplicateRanking.IsOrganized(assigned, names, holiday));
+        Assert.False(DuplicateRanking.IsOrganized(inOwn, names, holiday)); // put in Holiday: CC Hair isn't its folder any more
+        Assert.Same(assigned, DuplicateRanking.Pick([loose, assigned], KeepRule.OrganizedFolder, names: names,
+            assignments: new Dictionary<long, CategoryKey> { [assigned.Id] = holiday }));
+    }
+
+    [Fact]
     public void Newest_KeepsTheLatestFileDate()
     {
         var old = Indexed("a.package", written: new DateTime(2026, 6, 14, 0, 0, 0, DateTimeKind.Utc));

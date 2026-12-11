@@ -49,7 +49,7 @@ public sealed class CategoryCatalogTests
 
         Assert.Null(catalog.NameOf(Cas));
         Assert.Null(catalog.NameOf(new(Category.TrayItem)));
-        Assert.Equal([new CategoryName(Hair, "Hair")], catalog.Names);
+        Assert.Equal([new CategoryEntry(Hair, "Hair")], catalog.Names);
         Assert.Equal("Create-a-Sim", catalog.With(new(Cas, "CAS")).With(new(Cas, null)).FolderOf(Category.CreateASim));
     }
 
@@ -91,6 +91,69 @@ public sealed class CategoryCatalogTests
         var name = CategoryCatalog.Default.With(new(new(Category.Tuning), "Sims_Tops")).With(new(Cas, "Sims"));
         Assert.Equal("Another category already uses the folder name “Sims_Tops”.", name.NameProblem(new(Category.Tuning)));
         Assert.False(name.IsValid);
+    }
+
+    [Theory]
+    [InlineData("CreateASim/Hair", @"CC\Tops", @"Mods\CC\Tops is where organize puts Tops.")] // Create-a-Sim → CC, Tops lands in CC\Tops
+    [InlineData("CreateASim/Hair", @"Create-a-Sim\Tops", @"Mods\Create-a-Sim\Tops is where organize puts Tops.")]
+    [InlineData("BuildBuy", @"Create-a-Sim", @"Mods\Create-a-Sim is where organize puts Create-a-Sim.")]
+    [InlineData("BuildBuy", @"CAS\sofas", @"Mods\CAS is where organize puts Create-a-Sim.")]
+    [InlineData("Tuning", @"CAS_Hair", @"Mods\CAS_Hair is where the flat template puts Hair.")]
+    public void AnOwnFolder_WhereTheTemplatePutsAnotherCategory_IsAProblem(string code, string folder, string problem)
+    {
+        Assert.True(CategoryKey.TryParse(code, out var key));
+        var catalog = new CategoryCatalog([new(Cas, null, Folder: "CC"), new(key, null, Folder: folder)]);
+
+        Assert.Equal(problem, catalog.FolderProblem(key));
+        Assert.False(catalog.IsValid);
+    }
+
+    [Theory]
+    [InlineData("CreateASim/Hair", @"CC\Hair")]
+    [InlineData("CreateASim/Hair", @"Create-a-Sim\Hair")]
+    [InlineData("CreateASim/Hair", "CAS_Hair")]
+    [InlineData("BuildBuy", "Build-Buy")]
+    public void AnOwnFolder_WhereTheTemplatePutsTheSameCategory_IsFine(string code, string folder)
+    {
+        Assert.True(CategoryKey.TryParse(code, out var key));
+        var catalog = new CategoryCatalog([new(Cas, null, Folder: "CC"), new(key, null, Folder: folder)]);
+
+        Assert.Null(catalog.FolderProblem(key));
+    }
+
+    [Fact]
+    public void OwnFolders_AreCleanedUp_AndTheSubcategorysWins()
+    {
+        var catalog = new CategoryCatalog([new(Cas, null, Folder: " CC/ "), new(Hair, null, Folder: @"CC\\My hair\")]);
+
+        Assert.Equal("CC", catalog.OwnFolderOf(Cas));
+        Assert.Equal(new OwnFolder(@"CC\My hair", IsSubcategory: true), catalog.OwnFolderFor(Category.CreateASim, CasSubcategory.Hair));
+        Assert.Equal(new OwnFolder("CC", IsSubcategory: false), catalog.OwnFolderFor(Category.CreateASim, CasSubcategory.Top));
+        Assert.Null(catalog.OwnFolderFor(Category.BuildBuy, null));
+        Assert.True(catalog.IsValid); // a subcategory inside its own category's folder is fine
+        Assert.Null(catalog.With(catalog.EntryOf(Hair) with { Folder = null }).OwnFolderOf(Hair));
+    }
+
+    [Theory]
+    [InlineData("cc", "Create-a-Sim already uses Mods\\CC.")]
+    [InlineData(@"CC\sofas", "Mods\\CC\\sofas and Create-a-Sim's Mods\\CC are inside one another.")]
+    [InlineData("bad:name", "“bad:name” can't be a folder name.")]
+    public void AnOwnFolder_ThatCantBeAFolder_OrIsAnotherCategorys_IsAProblem(string folder, string problem)
+    {
+        var buildBuy = new CategoryKey(Category.BuildBuy);
+        var catalog = new CategoryCatalog([new(Cas, null, Folder: "CC"), new(buildBuy, null, Folder: folder)]);
+
+        Assert.Equal(problem, catalog.FolderProblem(buildBuy));
+        Assert.False(catalog.IsValid);
+    }
+
+    [Fact]
+    public void AnOwnFolder_DeeperThanResourceCfgAllows_IsAProblemForTheScreen()
+    {
+        var catalog = new CategoryCatalog([new(Hair, null, Folder: @"a\b\c\d\e\f")]);
+
+        Assert.Equal(@"Mods\a\b\c\d\e\f is 6 folders deep; your Resource.cfg lets the game load 5.", catalog.FolderDepthProblem(Hair, 5));
+        Assert.Null(catalog.FolderDepthProblem(Hair, 6));
     }
 
     [Fact]

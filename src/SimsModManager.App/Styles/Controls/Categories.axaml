@@ -36,7 +36,7 @@
     </Style>
 
     <Style Selector="Border.catDialog">
-        <Setter Property="Width" Value="860" />
+        <Setter Property="Width" Value="980" />
         <Setter Property="MaxHeight" Value="780" />
     </Style>
     <Style Selector="TextBox.catSearch">
@@ -151,6 +151,58 @@
         <Setter Property="BorderThickness" Value="1" />
     </Style>
 
+    <!-- The Folder column: "Template decides" in muted text, or the chosen folder in mono; click to edit. -->
+    <Style Selector="Button.catFolder">
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.catFolder /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.catFolder:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    </Style>
+    <Style Selector="Button.catFolder.own">
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <Setter Property="Foreground" Value="{StaticResource Bb700Brush}" />
+    </Style>
+    <Style Selector="Border.catFolderEditor">
+        <Setter Property="Margin" Value="0,8,0,4" />
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+        <Setter Property="Background" Value="{StaticResource Panel2Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Line2Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.catFolderEditor TextBox.catBox">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    </Style>
+
+    <!-- A library folder header that is a category's own folder: "📁 Hair folder · Change…". -->
+    <Style Selector="Border.catFolderTag">
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Background" Value="{StaticResource Bb50Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Bb100Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.catFolderTag TextBlock">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource Bb700Brush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <Style Selector="Border.catNotice">
         <Setter Property="Margin" Value="22,12,22,12" />
         <Setter Property="Padding" Value="14,9" />
@@ -167,5 +219,61 @@
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="Foreground" Value="{StaticResource Bb700Brush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Your own categories (Feature D) -->
+    <Style Selector="Border.catYours">
+        <Setter Property="Padding" Value="7,1" />
+        <Setter Property="Margin" Value="8,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Background" Value="{StaticResource Primary50Brush}" />
+    </Style>
+    <Style Selector="Border.catYours TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Primary600Brush}" />
+    </Style>
+    <Style Selector="Button.catAdd">
+        <Setter Property="Margin" Value="22,10,22,14" />
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+    </Style>
+    <Style Selector="Border.catNewForm">
+        <Setter Property="Margin" Value="22,10,22,14" />
+        <Setter Property="Padding" Value="16,14" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+        <Setter Property="Background" Value="#FCFCFE" />
+        <Setter Property="BorderBrush" Value="{StaticResource Primary100Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="ListBox.catColors">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.catColors ListBoxItem">
+        <Setter Property="Padding" Value="3" />
+        <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="ListBox.catColors ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{StaticResource TextBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Border.catColor">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Border.catScrim">
+        <Setter Property="Background" Value="#66FFFFFF" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    </Style>
+    <Style Selector="Border.catConfirm">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 </Styles>

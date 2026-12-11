@@ -57,12 +57,11 @@ public static class LibraryQuery
     public static IReadOnlyList<LibraryGroup> Group(IEnumerable<LibraryItem> items, GroupBy groupBy, SortOrder sort) => groupBy switch
     {
         GroupBy.Category => [.. items
-            .GroupBy(i => (i.File.Classification.Category, Sub: i.File.Classification.Category == Category.CreateASim ? i.File.Classification.CasSubcategory : null))
-            .OrderBy(g => IndexOf(g.Key.Category))
-            .ThenBy(g => g.Key.Sub ?? CasSubcategory.Other)
+            .GroupBy(i => i.Key)
+            .OrderBy(g => Order(g.First()))
             .Select(g => new LibraryGroup(
-                $"{g.Key.Category}/{g.Key.Sub}",
-                g.First().SubcategoryLabel is { } sub && g.Key.Sub is not null ? $"{g.First().CategoryLabel} › {sub}" : g.First().CategoryLabel,
+                g.Key.Code,
+                g.First().CategoryNames.Path(g.Key),
                 GroupBy.Category,
                 Sort(g, sort)))],
 
@@ -95,6 +94,15 @@ public static class LibraryQuery
             .OrderByDescending(g => g.Count())
             .ThenBy(g => g.Key, StringComparer.Ordinal)
             .First().Key;
+
+    // Built-in categories in the sidebar's order, then the user's own; within one, as the Categories screen lists them.
+    private static (int, int) Order(LibraryItem item)
+    {
+        var catalog = item.CategoryNames.Catalog;
+        var top = item.TopKey;
+        var topOrder = top.IsCustom ? Labels.CategoryOrder.Count + catalog.IndexOf(top) : IndexOf(top.Category);
+        return (topOrder, catalog.IndexOf(item.Key));
+    }
 
     private static int IndexOf(Category category)
     {

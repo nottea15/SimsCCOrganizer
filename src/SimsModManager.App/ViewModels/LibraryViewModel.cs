@@ -108,8 +108,8 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RevealInExplorerCommand), nameof(CopyPathsCommand), nameof(ClearSelectionCommand),
         nameof(DisableCommand), nameof(EnableCommand), nameof(TrashCommand), nameof(MergeCommand),
-        nameof(LockFilesCommand), nameof(UnlockFilesCommand))]
-    [NotifyPropertyChangedFor(nameof(LockMenuText), nameof(UnlockMenuText), nameof(IsSelectionLockedWithFolder))]
+        nameof(LockFilesCommand), nameof(UnlockFilesCommand), nameof(MoveToCategoryCommand), nameof(ResetCategoryCommand))]
+    [NotifyPropertyChangedFor(nameof(LockMenuText), nameof(UnlockMenuText), nameof(IsSelectionLockedWithFolder), nameof(MoveToCategoryMenuText))]
     public partial IReadOnlyList<LibraryItem> SelectedItems { get; private set; } = [];
 
     public string Title => Scope.Title;
@@ -418,6 +418,12 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void ClearSelection()
     {
+        if (CategoryPicker is not null)
+        {
+            CategoryPicker = null; // Escape closes the picker first
+            return;
+        }
+
         _selected.Clear();
         _anchorId = null;
         SelectionUpdated();
@@ -461,6 +467,70 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
         if (header.CanLockFolder)
         {
             LockRequested?.Invoke(this, LockRequest.ForFolder(LockAction.LockFolder, header.Folder));
+        }
+    }
+
+    /// <summary>"Use as category folder…" (the folder) or "Change…" on a category's folder (that category): open Categories.</summary>
+    public event EventHandler<CategoryFolderRequest>? CategoryFolderRequested;
+
+    /// <summary>The library's category names (and own folders), from the items it shows.</summary>
+    internal CategoryLabels Names => _all.Count > 0 ? _all[0].CategoryNames : CategoryLabels.Default;
+
+    // ---- "Move to category…" (Feature D) ----
+
+    /// <summary>Put files in another category, or back in the detected one: the shell saves it and reloads.</summary>
+    public event EventHandler<CategoryAssignRequest>? CategoryAssignRequested;
+
+    /// <summary>The open "Move to category…" picker, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCategoryPickerOpen))]
+    public partial CategoryPickerViewModel? CategoryPicker { get; private set; }
+
+    public bool IsCategoryPickerOpen => CategoryPicker is not null;
+
+    public string MoveToCategoryMenuText => SelectedItems.Count > 1 ? $"Move {SelectedItems.Count:N0} files to category…" : "Move to category…";
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void MoveToCategory()
+    {
+        var ids = SelectedItems.Select(i => i.Id).ToList();
+        CategoryPicker = new CategoryPickerViewModel(Names, SelectedItems, _all,
+            key => Assign(new CategoryAssignRequest(ids, key)),
+            name => Assign(new CategoryAssignRequest(ids, null, name)));
+    }
+
+    /// <summary>Back to what the app detected, for the selected files the user had put in a category.</summary>
+    [RelayCommand(CanExecute = nameof(AnyAssignedSelected))]
+    private void ResetCategory() =>
+        CategoryAssignRequested?.Invoke(this, new CategoryAssignRequest([.. SelectedItems.Where(i => i.IsAssigned).Select(i => i.Id)], null));
+
+    [RelayCommand]
+    private void CloseCategoryPicker() => CategoryPicker = null;
+
+    private Task Assign(CategoryAssignRequest request)
+    {
+        CategoryPicker = null;
+        CategoryAssignRequested?.Invoke(this, request);
+        return Task.CompletedTask;
+    }
+
+    private bool AnyAssignedSelected() => SelectedItems.Any(i => i.IsAssigned);
+
+    [RelayCommand]
+    private void UseAsCategoryFolder(GroupHeaderRow header)
+    {
+        if (header.CanUseAsCategoryFolder)
+        {
+            CategoryFolderRequested?.Invoke(this, new CategoryFolderRequest(header.Folder, null));
+        }
+    }
+
+    [RelayCommand]
+    private void ChangeCategoryFolder(GroupHeaderRow header)
+    {
+        if (header.CategoryFolderOf is { } key)
+        {
+            CategoryFolderRequested?.Invoke(this, new CategoryFolderRequest(null, key));
         }
     }
 

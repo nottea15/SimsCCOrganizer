@@ -97,6 +97,9 @@
                             <MenuItem Header="{Binding UnlockMenuText}" Command="{Binding UnlockFilesCommand}" IsVisible="{Binding $self.IsEnabled}" />
                             <MenuItem Header="Locked with its folder" IsEnabled="False" IsVisible="{Binding IsSelectionLockedWithFolder}" />
                             <Separator />
+                            <MenuItem Header="{Binding MoveToCategoryMenuText}" Command="{Binding MoveToCategoryCommand}" />
+                            <MenuItem Header="Back to the detected category" Command="{Binding ResetCategoryCommand}" IsVisible="{Binding $self.IsEnabled}" />
+                            <Separator />
                             <MenuItem Header="Disable" Command="{Binding DisableCommand}" IsVisible="{Binding $self.IsEnabled}" />
                             <MenuItem Header="Enable" Command="{Binding EnableCommand}" IsVisible="{Binding $self.IsEnabled}" />
                             <MenuItem Header="Delete (move to trash)" Command="{Binding TrashCommand}" InputGesture="Delete" />
@@ -132,6 +135,9 @@
                                         <TextBlock Text="Unlock" />
                                     </StackPanel>
                                 </Button>
+                                <Button DockPanel.Dock="Right" Classes="ghost sm" Content="Use as category folder…" IsVisible="{Binding CanUseAsCategoryFolder}"
+                                        Command="{Binding Owner.UseAsCategoryFolderCommand}" CommandParameter="{Binding}"
+                                        ToolTip.Tip="Make this the folder for a category: its files go here when you organize." />
                                 <Button DockPanel.Dock="Right" Classes="ghost sm" Content="Select all"
                                         Command="{Binding Owner.SelectGroupCommand}" CommandParameter="{Binding}" />
                                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="10">
@@ -146,6 +152,13 @@
                                     </Border>
                                     <TextBlock Classes="groupName" Text="{Binding Title}" />
                                     <TextBlock Classes="groupCount" Text="{Binding CountText}" />
+                                    <Border Classes="catFolderTag" IsVisible="{Binding IsCategoryFolder}" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="📁" FontSize="11" />
+                                            <TextBlock Text="{Binding CategoryFolderText}" />
+                                            <Button Classes="link" Content="Change…" FontSize="11.5" Command="{Binding Owner.ChangeCategoryFolderCommand}" CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </Border>
                                     <Border Classes="conf" Classes.mid="{Binding IsMidConfidence}" VerticalAlignment="Center"
                                             IsVisible="{Binding ConfidenceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                         <TextBlock Text="{Binding ConfidenceText}" />
@@ -227,6 +240,54 @@
                 <TextBlock Classes="heading" HorizontalAlignment="Center" Text="Nothing matches" />
                 <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Try other words, or pick All items in the sidebar." />
             </StackPanel>
+
+            <!-- "Move to category…": like the creator picker; a click outside closes it -->
+            <Button Classes="pickerScrim" IsVisible="{Binding IsCategoryPickerOpen}" Command="{Binding CloseCategoryPickerCommand}" />
+            <ContentControl Content="{Binding CategoryPicker}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:CategoryPickerViewModel">
+                        <Border Classes="picker">
+                            <StackPanel>
+                                <TextBlock Classes="pickerTitle" Text="{Binding Title}" />
+                                <TextBox Classes="pickerSearch" PlaceholderText="Find a category or type a new one" Text="{Binding SearchText}"
+                                         AttachedToVisualTree="OnPickerSearchAttached">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" />
+                                    </TextBox.KeyBindings>
+                                </TextBox>
+                                <TextBlock Classes="sectionLabel" Text="CATEGORIES" Margin="14,2,0,4" IsVisible="{Binding HasMatches}" />
+                                <ItemsControl ItemsSource="{Binding Matches}" Margin="6,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:CategoryPickerItem">
+                                            <Button Classes="pickerItem" Command="{Binding ChooseCommand}">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Classes="muted" FontSize="11.5" VerticalAlignment="Center" Text="{Binding CountText}" />
+                                                    <Border DockPanel.Dock="Left" Width="10" Height="10" CornerRadius="3" Margin="2,0,12,0" VerticalAlignment="Center">
+                                                        <Border.Background>
+                                                            <SolidColorBrush Color="{Binding Swatch}" />
+                                                        </Border.Background>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Classes="pickerNew" Command="{Binding CreateCommand}" IsVisible="{Binding CanCreate}" Margin="6,4,6,6">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Border Classes="plus"><TextBlock Text="+" /></Border>
+                                        <TextBlock Text="{Binding CreateText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Classes="fieldHint warn" Text="{Binding CreateProblem}" IsVisible="{Binding HasCreateProblem}" Margin="16,2,16,6" TextWrapping="Wrap" />
+                                <Border Classes="pickerNote">
+                                    <TextBlock Text="{Binding Note}" TextWrapping="Wrap" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
         </Panel>
     </DockPanel>
 </UserControl>

@@ -1,3 +1,4 @@
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Classification;
 
 namespace SimsModManager.App.ViewModels;
@@ -28,7 +29,7 @@ public enum ScopeKind
 /// What the library shows: everything, one category, one creator, the problem files… Picked in the sidebar or a
 /// filter chip. A record, so two scopes for the same thing are equal and the sidebar can mark the active row.
 /// </summary>
-public sealed record LibraryScope(ScopeKind Kind, string Title, Category? Category = null, CasSubcategory? Subcategory = null, string? CreatorKey = null)
+public sealed record LibraryScope(ScopeKind Kind, string Title, CategoryKey? Key = null, string? CreatorKey = null)
 {
     public static LibraryScope All { get; } = new(ScopeKind.All, "All items");
     public static LibraryScope RecentlyAdded { get; } = new(ScopeKind.RecentlyAdded, "Recently added");
@@ -43,12 +44,17 @@ public sealed record LibraryScope(ScopeKind Kind, string Title, Category? Catego
     /// <summary>Opens a page in place of the library grid (History, Duplicates, Problems, Merged) instead of filtering it.</summary>
     public bool IsPage => Kind is ScopeKind.History or ScopeKind.Duplicates or ScopeKind.Problems or ScopeKind.Merged;
 
-    public static LibraryScope ForCategory(Category category, CategoryLabels? names = null) =>
-        new(ScopeKind.Category, (names ?? CategoryLabels.Default).Category(category), category);
+    public static LibraryScope ForCategory(Category category, CategoryLabels? names = null) => ForKey(new CategoryKey(category), names);
 
     public static LibraryScope ForSubcategory(CasSubcategory subcategory, CategoryLabels? names = null) =>
-        new(ScopeKind.Subcategory, $"{(names ?? CategoryLabels.Default).Category(Core.Classification.Category.CreateASim)} › {(names ?? CategoryLabels.Default).Subcategory(subcategory)}",
-            Core.Classification.Category.CreateASim, subcategory);
+        ForKey(new CategoryKey(Category.CreateASim, subcategory), names);
+
+    /// <summary>One category or subcategory, built-in or the user's own (a subcategory's title says its category too).</summary>
+    public static LibraryScope ForKey(CategoryKey key, CategoryLabels? names = null)
+    {
+        names ??= CategoryLabels.Default;
+        return new(names.Catalog.IsSubcategory(key) ? ScopeKind.Subcategory : ScopeKind.Category, names.Path(key), key);
+    }
 
     public static LibraryScope ForCreator(string name, string key) => new(ScopeKind.Creator, name, CreatorKey: key);
 
@@ -57,8 +63,8 @@ public sealed record LibraryScope(ScopeKind Kind, string Title, Category? Catego
     public bool Contains(LibraryItem item, DateTime recentSince) => Kind switch
     {
         ScopeKind.RecentlyAdded => item.File.FirstSeenUtc > recentSince,
-        ScopeKind.Category => item.File.Classification.Category == Category,
-        ScopeKind.Subcategory => item.File.Classification.Category == Category && item.File.Classification.CasSubcategory == Subcategory,
+        ScopeKind.Category => item.TopKey == Key,
+        ScopeKind.Subcategory => item.Key == Key,
         ScopeKind.Creator => item.Creator?.Key == CreatorKey,
         ScopeKind.UnknownCreator => item.Creator is null,
         ScopeKind.Problems => item.HasProblem,
@@ -74,6 +80,6 @@ public sealed record LibraryScope(ScopeKind Kind, string Title, Category? Catego
     /// category, and takes its new title.
     /// </summary>
     public bool IsSameAs(LibraryScope other) =>
-        other is not null && Kind == other.Kind && Category == other.Category && Subcategory == other.Subcategory
+        other is not null && Kind == other.Kind && Key == other.Key
         && CreatorKey == other.CreatorKey;
 }

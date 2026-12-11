@@ -7,7 +7,6 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
-
   <ItemGroup Label="UI">
     <PackageVersion Include="Avalonia" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
@@ -22,8 +21,8 @@
          Serilog.Extensions.Logging 10.x targets Microsoft.Extensions.Logging 10.x; 11.x would pull in 11.0. -->
     <PackageVersion Include="Serilog.Extensions.Logging" Version="10.0.0" />
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
+    <PackageVersion Include="Velopack" Version="1.2.161" />
   </ItemGroup>
-
   <ItemGroup Label="Core">
     <!-- Reads/writes Sims 4 DBPF (.package) files, incl. Maxis compression. -->
     <PackageVersion Include="LlamaLogic.Packages" Version="5.3.0" />
@@ -36,7 +35,6 @@
     <!-- ILogger<T> only (MIT): Core logs without knowing where logs go. -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
   </ItemGroup>
-
   <ItemGroup Label="Testing">
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />

@@ -101,8 +101,8 @@
                     <Border Classes="catSummary">
                         <StackPanel Spacing="4">
                             <TextBlock Classes="muted" FontSize="12" Text="{Binding CategoriesSummary}" />
-                            <Button Classes="link" Content="✎ Category names…" Command="{Binding EditCategoriesCommand}" FontSize="12"
-                                    ToolTip.Tip="Rename categories: the names are also the folder names." />
+                            <Button Classes="link" Content="✎ Names and folders…" Command="{Binding EditCategoriesCommand}" FontSize="12"
+                                    ToolTip.Tip="Rename categories, or choose a folder of your own for one." />
                         </StackPanel>
                     </Border>
 

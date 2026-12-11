@@ -20,9 +20,12 @@ public static partial class DuplicateRanking
     /// <param name="keptScripts">
     /// <see cref="PairKey"/>s of the script mods being kept (from the script sets, ranked first); a package copy beside
     /// one of them wins.
-    /// <param name="names">The library's category names: a renamed category's folder is the organized one.</param>
     /// </param>
-    public static IndexedFile Pick(IReadOnlyList<IndexedFile> files, KeepRule rule, IReadOnlySet<string>? keptScripts = null, CategoryCatalog? names = null)
+    /// <param name="names">The library's categories: a renamed category's folder, or a category's own folder, is the organized one.</param>
+    /// <param name="assignments">The files the user put in a category: they are organized in that category's folder.</param>
+    public static IndexedFile Pick(
+        IReadOnlyList<IndexedFile> files, KeepRule rule, IReadOnlySet<string>? keptScripts = null, CategoryCatalog? names = null,
+        IReadOnlyDictionary<long, CategoryKey>? assignments = null)
     {
         if (files.Count == 0)
         {
@@ -33,9 +36,9 @@ public static partial class DuplicateRanking
             .ThenBy(f => keptScripts is null || f.Kind != FileKind.Package || !keptScripts.Contains(PairKey(f)));
         var ordered = rule switch
         {
-            KeepRule.OrganizedFolder => first.ThenBy(f => !IsOrganized(f, names)).ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenByDescending(f => f.LastWriteUtc),
-            KeepRule.Newest => first.ThenByDescending(f => f.LastWriteUtc).ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenBy(f => !IsOrganized(f, names)),
-            _ => first.ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenBy(f => !IsOrganized(f, names)).ThenByDescending(f => f.LastWriteUtc),
+            KeepRule.OrganizedFolder => first.ThenBy(f => !IsOrganized(f, names, Assigned(f, assignments))).ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenByDescending(f => f.LastWriteUtc),
+            KeepRule.Newest => first.ThenByDescending(f => f.LastWriteUtc).ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenBy(f => !IsOrganized(f, names, Assigned(f, assignments))),
+            _ => first.ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenBy(f => !IsOrganized(f, names, Assigned(f, assignments))).ThenByDescending(f => f.LastWriteUtc),
         };
 
         return ordered.ThenBy(f => f.Disabled).ThenBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase).First();
@@ -73,17 +76,31 @@ public static partial class DuplicateRanking
     /// Already where Organize puts things: enabled, loaded by the game (no placement problem) and inside a folder
     /// named after its category ("Create-a-Sim\…", or the name the user gave it), which every built-in folder template produces.
     /// </summary>
-    public static bool IsOrganized(IndexedFile file, CategoryCatalog? names = null)
+    public static bool IsOrganized(IndexedFile file, CategoryCatalog? names = null, CategoryKey? assigned = null)
     {
         if (file.Disabled || (file.Problems & ModScanner.Placement) != 0)
         {
             return false;
         }
 
-        var folder = (names ?? CategoryCatalog.Default).FolderOf(file.Classification.Category);
-        var segments = Path.GetDirectoryName(file.RelativePath)?.Split(Path.DirectorySeparatorChar) ?? [];
-        return segments.Contains(folder, StringComparer.OrdinalIgnoreCase);
+        // By the category organize sorts it by: the one the user chose, else the detected one. Inside that category's own
+        // folder (Feature F) counts as organized, like a folder named after the category.
+        var catalog = names ?? CategoryCatalog.Default;
+        var key = catalog.Resolve(assigned, file.Classification.Category, file.Classification.CasSubcategory);
+        var directory = Path.GetDirectoryName(file.RelativePath) ?? "";
+        if (catalog.OwnFolderFor(key) is { } own
+            && (string.Equals(directory, own.Path, StringComparison.OrdinalIgnoreCase)
+                || directory.StartsWith(own.Path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        var folder = catalog.FolderOf(catalog.TopOf(key));
+        return directory.Split(Path.DirectorySeparatorChar).Contains(folder, StringComparer.OrdinalIgnoreCase);
     }
+
+    private static CategoryKey? Assigned(IndexedFile file, IReadOnlyDictionary<long, CategoryKey>? assignments) =>
+        assignments is not null && assignments.TryGetValue(file.Id, out var key) ? key : null;
 
     [GeneratedRegex(@"(?:\s*\(\d+\)|\s+-\s+copy(?:\s*\(\d+\))?|[\s_]copy(?:\s*\d+)?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CopySuffix();

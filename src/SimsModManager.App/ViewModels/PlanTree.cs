@@ -1,4 +1,5 @@
 using System.Globalization;
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Files;
 using SimsModManager.Core.Locking;
 using SimsModManager.Core.Operations;
@@ -13,7 +14,7 @@ namespace SimsModManager.App.ViewModels;
 /// </summary>
 internal static class PlanTree
 {
-    public static PlanTreeNode Before(IReadOnlyList<OrganizeItem> items, OrganizePlan plan, LockSet? locks = null)
+    public static PlanTreeNode Before(IReadOnlyList<OrganizeItem> items, OrganizePlan plan, LockSet? locks = null, CategoryCatalog? categories = null)
     {
         locks ??= LockSet.Empty;
         var moves = plan.Moves.ToDictionary(m => m.From, StringComparer.OrdinalIgnoreCase);
@@ -59,12 +60,12 @@ internal static class PlanTree
         {
             TreeRowState.Removed => "emptied",
             TreeRowState.Locked => $"locked · {folder.FileCount:N0}",
-            _ => null,
+            _ => OwnFolderMeta(folder, categories),
         });
     }
 
     /// <summary>Mods as it will be, and Tray when tray files go there (only those: Tray isn't in the library).</summary>
-    public static IReadOnlyList<PlanTreeNode> After(IReadOnlyList<OrganizeItem> items, OrganizePlan plan, LockSet? locks = null)
+    public static IReadOnlyList<PlanTreeNode> After(IReadOnlyList<OrganizeItem> items, OrganizePlan plan, LockSet? locks = null, CategoryCatalog? categories = null)
     {
         locks ??= LockSet.Empty;
         var moves = plan.Moves.ToDictionary(m => m.From, StringComparer.OrdinalIgnoreCase);
@@ -102,7 +103,7 @@ internal static class PlanTree
             }
         }
 
-        var trees = new List<PlanTreeNode> { mods.Finish(folder => folder.State == TreeRowState.Locked ? $"locked · {folder.FileCount:N0}" : null) };
+        var trees = new List<PlanTreeNode> { mods.Finish(folder => folder.State == TreeRowState.Locked ? $"locked · {folder.FileCount:N0}" : OwnFolderMeta(folder, categories)) };
         if (tray.HasFiles)
         {
             trees.Add(tray.Finish(_ => null));
@@ -114,6 +115,19 @@ internal static class PlanTree
     /// <summary>Like Explorer: "_Unknown Creator" before letters, "v2" before "v10", case ignored.</summary>
     private static readonly StringComparer NameOrder =
         StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
+
+    // "Hair folder" on the folder the user chose for Hair (Feature F), in both trees.
+    private static string? OwnFolderMeta(PlanTreeNode folder, CategoryCatalog? categories)
+    {
+        if (categories is null || !categories.HasOwnFolders || folder.ModsPath is not { } path)
+        {
+            return null;
+        }
+
+        var labels = new CategoryLabels(categories);
+        return categories.Keys.Where(k => string.Equals(categories.OwnFolderOf(k), path, StringComparison.OrdinalIgnoreCase))
+            .Select(k => $"{labels.Of(k)} folder · {folder.FileCount:N0}").FirstOrDefault();
+    }
 
     private static bool IsLocked(OrganizeItem item, LockSet locks) => item.Locked || locks.FolderHolding(item.RelativePath) is not null;
 
@@ -177,9 +191,13 @@ internal static class PlanTree
                 folder.State = TreeRowState.Locked; // the folder the user locked; its subfolders just hold locked files
             }
 
+            if (offerLock || rootName == "Mods")
+            {
+                folder.ModsPath = modsPath; // also in the After tree: a category's own folder is marked there too
+            }
+
             if (offerLock)
             {
-                folder.ModsPath = modsPath;
                 folder.CanLock = lockedBy is null;
                 folder.CanUnlock = folder.State == TreeRowState.Locked;
             }

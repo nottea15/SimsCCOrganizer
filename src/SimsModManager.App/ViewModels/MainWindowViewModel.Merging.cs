@@ -1,4 +1,5 @@
 using System.Globalization;
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Creators;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
@@ -62,6 +63,12 @@ public sealed partial class MainWindowViewModel
 
     private async Task RunMergeAsync(LibraryInfo library, MergeRequest request, IProgress<MergeProgress> progress)
     {
+        // A merged package keeps the category the user chose only if every original had that same one. From the database,
+        // not the library's items, which a reload still running may not have caught up with.
+        var assignments = await categoryRepository.AssignmentsAsync(library.Id, _lifetime.Token);
+        var chosen = request.Check.Included.Select(f => assignments.TryGetValue(f.Id, out var key) ? key : (CategoryKey?)null).Distinct().ToList();
+        var shared = chosen.Count == 1 ? chosen[0] : null;
+
         var merged = false;
         await RunAsync(library, "Merging…", touchesMods: true, async (_, ct) =>
         {
@@ -69,6 +76,13 @@ public sealed partial class MainWindowViewModel
             merged = result.Succeeded;
             return result;
         });
+
+        var target = request.TargetPath.Trim().Replace('/', '\\');
+        if (merged && shared is { } key
+            && _items.FirstOrDefault(i => string.Equals(i.RootRelativePath, target, StringComparison.OrdinalIgnoreCase)) is { } made)
+        {
+            await AssignCategoryAsync(new CategoryAssignRequest([made.Id], key), offerUndo: false);
+        }
 
         // The reload closed the dialog; show what was made (or the banner says why not).
         Overlay = null;

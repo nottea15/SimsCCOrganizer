@@ -98,9 +98,13 @@ public sealed partial class DuplicatesViewModel(IThumbnailCache thumbnails, Time
     /// <summary>The library's category names: "organized folder" means the folder organize uses now.</summary>
     internal CategoryCatalog Names { get; private set; } = CategoryCatalog.Default;
 
+    /// <summary>The files the user put in a category (Feature D): their organized folder is that category's.</summary>
+    internal IReadOnlyDictionary<long, CategoryKey> Assignments { get; private set; } = new Dictionary<long, CategoryKey>();
+
     public void Load(IReadOnlyList<DuplicateSet> sets, IReadOnlyDictionary<long, LibraryItem> items)
     {
         Names = items.Values.FirstOrDefault()?.CategoryNames.Catalog ?? CategoryCatalog.Default;
+        Assignments = items.Values.Where(i => i.AssignedKey is not null).ToDictionary(i => i.Id, i => i.AssignedKey ?? default);
         var old = ExactGroups.Concat(VersionGroups).ToList();
         var groups = sets.Select(s => new DuplicateGroupViewModel(this, s, items, time.LocalTimeZone)).ToList();
 

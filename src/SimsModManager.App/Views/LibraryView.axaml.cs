@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using SimsModManager.App.ViewModels;
 
 namespace SimsModManager.App.Views;
@@ -37,6 +38,15 @@ public sealed partial class LibraryView : UserControl
         if (!onCard && ViewModel is not { SelectedItems.Count: > 0 })
         {
             e.Handled = true;
+        }
+    }
+
+    // The "Move to category…" picker's search box takes the keyboard as soon as it shows.
+    private void OnPickerSearchAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is TextBox box)
+        {
+            Dispatcher.UIThread.Post(() => box.Focus());
         }
     }
 

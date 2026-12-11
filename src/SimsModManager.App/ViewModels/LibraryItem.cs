@@ -1,4 +1,6 @@
 using System.Text;
+using SimsModManager.Core.Categories;
+using SimsModManager.Core.Classification;
 using SimsModManager.Core.Creators;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
@@ -19,13 +21,17 @@ public sealed class LibraryItem
     /// </summary>
     public static IReadOnlyList<LibraryItem> BuildAll(
         IReadOnlyList<IndexedFile> files, GamePaths paths, IReadOnlySet<long> duplicateIds, CreatorRuleSet rules,
-        IReadOnlyDictionary<long, int>? mergedFrom = null, LockSet? locks = null, CategoryLabels? names = null)
+        IReadOnlyDictionary<long, int>? mergedFrom = null, LockSet? locks = null, CategoryLabels? names = null,
+        IReadOnlyDictionary<long, CategoryKey>? assignments = null)
     {
+        names ??= CategoryLabels.Default;
         var creators = CreatorDetector.Detect([.. files.Select(f => new CreatorInput(f.RelativePath, f.Zone))], rules);
         var items = files.Select((f, i) => new LibraryItem(f, paths, duplicateIds.Contains(f.Id), creators[i])
         {
             MergedFrom = mergedFrom?.GetValueOrDefault(f.Id) ?? 0,
-            CategoryNames = names ?? CategoryLabels.Default,
+            CategoryNames = names,
+            // A category deleted since (or from a newer version) shows the file as detected.
+            AssignedKey = assignments is not null && assignments.TryGetValue(f.Id, out var key) && names.Catalog.Knows(key) ? key : null,
         }).ToList();
         foreach (var item in items)
         {
@@ -47,7 +53,6 @@ public sealed class LibraryItem
         FileName = file.RelativePath[(separator + 1)..];
         Folder = separator < 0 ? "" : file.RelativePath[..separator];
         DisplayName = ReadableName(FileName, detected);
-        Style = CategoryStyle.For(file.Classification.Category, file.Problems);
 
         // Everything search looks at, upper-cased once so each keystroke is a plain ordinal Contains.
         SearchKey = string.Join('\n', DisplayName, file.RelativePath, Creator?.Name ?? "").ToUpperInvariant();
@@ -78,18 +83,42 @@ public sealed class LibraryItem
     /// <summary>The creator the library sorts and groups by: the detected one when it is sure enough.</summary>
     public CreatorMatch? Creator => Detected is { IsConfident: true } ? Detected : null;
     public bool IsDuplicate { get; }
-    public CategoryStyle Style { get; }
+    /// <summary>The colour family of the category the file is shown in (worked out once: the category can't change in place).</summary>
+    public CategoryStyle Style => field ??= CategoryStyle.For(Key, CategoryNames.Catalog, File.Problems);
 
     /// <summary>The library's category names (the user's renames included), for the tag and the category texts.</summary>
     public CategoryLabels CategoryNames { get; init; } = CategoryLabels.Default;
 
-    /// <summary>The card's tag: "Hair", "Build/Buy", or the user's name for it.</summary>
-    public string Tag => CategoryNames.Tag(File.Classification);
+    /// <summary>
+    /// What the classifier detected, as a category key: Create-a-Sim files by subcategory (Other when it couldn't
+    /// tell), as the sidebar lists them.
+    /// </summary>
+    public CategoryKey DetectedKey => File.Classification.Category == Category.CreateASim
+        ? new(Category.CreateASim, File.Classification.CasSubcategory ?? CasSubcategory.Other)
+        : new(File.Classification.Category);
 
-    public string CategoryLabel => CategoryNames.Category(File.Classification.Category);
+    /// <summary>The category the user put this file in ("Move to category…"), or null.</summary>
+    public CategoryKey? AssignedKey { get; init; }
 
-    /// <summary>The Create-a-Sim subcategory's name, or null.</summary>
-    public string? SubcategoryLabel => File.Classification.CasSubcategory is { } sub ? CategoryNames.Subcategory(sub) : null;
+    public bool IsAssigned => AssignedKey is not null;
+
+    /// <summary>The category the library shows, groups and filters the file by: the user's choice, else what was detected.</summary>
+    public CategoryKey Key => AssignedKey ?? DetectedKey;
+
+    /// <summary>The category itself, or the subcategory's category.</summary>
+    public CategoryKey TopKey => CategoryNames.Catalog.TopOf(Key);
+
+    /// <summary>The card's tag: "Hair", "Build/Buy", the user's name for it, or the category they chose.</summary>
+    public string Tag => AssignedKey is { } key ? CategoryNames.Of(key) : CategoryNames.Tag(File.Classification);
+
+    public string CategoryLabel => CategoryNames.Of(TopKey);
+
+    /// <summary>The subcategory's name (Hair, or one of the user's), or null.</summary>
+    public string? SubcategoryLabel =>
+        CategoryNames.Catalog.IsSubcategory(Key) && (IsAssigned || File.Classification.CasSubcategory is not null) ? CategoryNames.Of(Key) : null;
+
+    /// <summary>"Create-a-Sim › Hair": what the classifier detected, for the details pane's "Detected:".</summary>
+    public string DetectedLabel => CategoryNames.Path(DetectedKey);
     public string SearchKey { get; }
 
     public long Id => File.Id;

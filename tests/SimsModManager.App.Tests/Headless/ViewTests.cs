@@ -665,6 +665,9 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         Snapshot(window, "22-categories");
 
         screen.Rows.Single(r => r.Name == "Tops" && r.Key.Subcategory == Core.Classification.CasSubcategory.Hair).Name = "Hairstyles";
+        var hairRow = screen.Rows.Single(r => r.Key.Subcategory == Core.Classification.CasSubcategory.Hair);
+        hairRow.Folder = "CAS";
+        hairRow.IsEditingFolder = true;
         Dispatcher.UIThread.RunJobs();
         Assert.Contains(view.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("catNotice") && b.IsEffectivelyVisible);
         Snapshot(window, "22b-categories-valid");
@@ -672,9 +675,69 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         await shell.OpenCategoriesCommand.ExecutionTask!;
         Dispatcher.UIThread.RunJobs();
         Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Hairstyles");
+        shell.Library.SetGroupByCommand.Execute(GroupBy.Folder);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Hairstyles folder" && t.IsEffectivelyVisible);
         Snapshot(window, "23-categories-renamed-library");
         window.Close();
     });
+    [Fact]
+    public Task YourOwnCategories_ThePicker_TheLibrary_AndTheScreen() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        // "Move to category…" with a new name.
+        var sofa = shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).Single(c => c.Item.FileName == "sofa.package");
+        shell.Library.Click(sofa, toggle: false, range: false);
+        shell.Library.MoveToCategoryCommand.Execute(null);
+        shell.Library.CategoryPicker!.SearchText = "Holiday";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "New category “Holiday”" && t.IsEffectivelyVisible);
+        Snapshot(window, "24-move-to-category");
+        await shell.Library.CategoryPicker.SubmitCommand.ExecuteAsync(null);
+        await shell.LastOperation;
+        shell.Details.Show([shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).Single(c => c.Item.FileName == "sofa.package").Item]);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Detected: Build/Buy" && t.IsEffectivelyVisible);
+        Snapshot(window, "25-assigned-library");
+
+        // The screen: the new category with its "yours" tag, the form for another, then the delete box.
+        shell.Sidebar.ManageCategoriesCommand.Execute(null);
+        for (var wait = 0; shell.Overlay is not CategoriesViewModel && wait < 400; wait++)
+        {
+            await Task.Delay(5);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        var screen = Assert.IsType<CategoriesViewModel>(shell.Overlay);
+        screen.AddNewCommand.Execute(null);
+        screen.NewName = "Long hair";
+        screen.NewParent = screen.ParentChoices.Single(p => p.Key == new Core.Categories.CategoryKey(Core.Classification.Category.CreateASim));
+        Dispatcher.UIThread.RunJobs();
+        var view = Assert.Single(window.GetVisualDescendants().OfType<CategoriesView>());
+        view.FindControl<ScrollViewer>("RowsScroller")?.ScrollToEnd();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "yours" && t.IsEffectivelyVisible);
+        Snapshot(window, "26-categories-new");
+
+        screen.CreateCommand.Execute(null);
+        screen.Rows.Single(r => r.Name == "Holiday").DeleteCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Delete “Holiday”?" && t.IsEffectivelyVisible);
+        Snapshot(window, "27-categories-delete");
+        screen.CancelCommand.Execute(null);
+        window.Close();
+    });
+
     private static void Snapshot(Window window, string name)
     {
         if (Environment.GetEnvironmentVariable("SMM_SNAPSHOT_DIR") is not { Length: > 0 } folder)

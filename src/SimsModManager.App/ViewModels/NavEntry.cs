@@ -96,13 +96,12 @@ public sealed partial class NavEntry(NavKind kind, LibraryScope scope, string la
     /// <summary>The category a category or subcategory row stands for, or null for every other row.</summary>
     public CategoryKey? EditKey => Kind switch
     {
-        NavKind.Category when Scope.Category is { } category => new CategoryKey(category),
-        NavKind.Subcategory when Scope.Category is { } category => new CategoryKey(category, Scope.Subcategory),
+        NavKind.Category or NavKind.Subcategory => Scope.Key,
         _ => null,
     };
 
     /// <summary>The pencil on hover: categories that can be renamed (design/categories.html frame 3).</summary>
-    public bool CanEdit => EditKey is { } key && CategoryCatalog.IsRenamable(key);
+    public bool CanEdit => EditKey is { } key && (key.IsCustom || CategoryCatalog.IsRenamable(key));
 
     [RelayCommand]
     private void Edit() => OnEdit?.Invoke(this);

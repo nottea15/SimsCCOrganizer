@@ -232,7 +232,7 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
             var rules = await _creators.GetRuleSetAsync();
             var (items, ids, size, free) = await Task.Run(() =>
             {
-                var items = OrganizeItem.FromLibrary(_files, rules, Locks);
+                var items = OrganizeItem.FromLibrary(_files, rules, Locks, Assignments);
                 var ids = _files.Where(f => !f.Disabled).GroupBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
                 var size = _files.Where(f => !f.Disabled).Sum(f => f.SizeBytes);
@@ -276,14 +276,15 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
         var version = ++_planVersion;
         var items = _items;
         var locks = Locks;
-        var options = new OrganizeOptions(Selected.Template, MaxPackageDepth, UnknownCreatorFolder, MoveTrayFiles) { Locks = locks, Categories = Categories };
+        var categories = Categories;
+        var options = new OrganizeOptions(Selected.Template, MaxPackageDepth, UnknownCreatorFolder, MoveTrayFiles) { Locks = locks, Categories = categories };
         IsPlanning = true;
         try
         {
             var (plan, before, after) = await Task.Run(() =>
             {
                 var plan = OrganizePlanner.Plan(_paths, items, options);
-                return (plan, PlanTree.Before(items, plan, locks), PlanTree.After(items, plan, locks));
+                return (plan, PlanTree.Before(items, plan, locks, categories), PlanTree.After(items, plan, locks, categories));
             });
             if (version != _planVersion)
             {
@@ -322,13 +323,27 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(CategoriesSummary))]
     public partial CategoryCatalog Categories { get; set; } = CategoryCatalog.Default;
 
-    /// <summary>"2 renamed", or "Built-in names".</summary>
-    public string CategoriesSummary => Categories.Names.Count switch
+    /// <summary>"2 renamed · 1 own folder", or "Built-in names and folders".</summary>
+    public string CategoriesSummary
     {
-        0 => "Built-in names",
-        1 => "1 renamed",
-        var n => $"{n} renamed",
-    };
+        get
+        {
+            var renamed = Categories.Names.Count(e => e.Name is not null || e.ShortName is not null);
+            var folders = Categories.Names.Count(e => e.Folder is not null);
+            List<string> parts = [];
+            if (renamed > 0)
+            {
+                parts.Add($"{renamed} renamed");
+            }
+
+            if (folders > 0)
+            {
+                parts.Add(folders == 1 ? "1 own folder" : $"{folders} own folders");
+            }
+
+            return parts.Count == 0 ? "Built-in names and folders" : string.Join(" · ", parts);
+        }
+    }
 
     /// <summary>Opens the Categories screen over the wizard; returns the saved names, or null when cancelled.</summary>
     internal Func<CategoryCatalog, Task<CategoryCatalog?>>? EditCategories { get; set; }
@@ -351,6 +366,9 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
 
     /// <summary>What the user locked when the wizard opened; replaced when a row of the Before tree is locked.</summary>
     public LockSet Locks { get; set; } = LockSet.Empty;
+
+    /// <summary>The files the user put in another category (Feature D): organize sorts them by it.</summary>
+    public IReadOnlyDictionary<long, CategoryKey> Assignments { get; set; } = new Dictionary<long, CategoryKey>();
 
     /// <summary>Saves a lock (the shell's, with its Undo notice) and returns the locks as they are now. Null: no Lock buttons.</summary>
     public Func<LockRequest, Task<LockSet>>? RequestLock

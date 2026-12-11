@@ -1,3 +1,4 @@
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Classification;
 using SimsModManager.Core.Creators;
 using SimsModManager.Core.Files;
@@ -141,12 +142,55 @@ public static class OrganizePlanner
             return;
         }
 
-        var levels = context.Options.Template.Render(context.ValuesOf(item)).Take(context.MaxDepth);
+        var values = context.ValuesOf(item);
+        if (context.Options.Categories.OwnFolderFor(context.CategoryOf(item)) is { } own)
+        {
+            PlanIntoOwnFolder(context, item, values, own);
+            return;
+        }
+
+        var levels = context.Options.Template.Render(values).Take(context.MaxDepth);
         var folder = Path.Combine([Mods, .. levels]);
         if (!IsIn(item, folder))
         {
             var (targets, renamed) = context.FreeName(folder, [name]);
             context.Add(item, targets[0], MoveReason.Template, renamed);
+        }
+    }
+
+    /// <summary>
+    /// A category's own folder (Feature F): a file already anywhere in it stays (unless it sits in a deeper own folder
+    /// of another category, such as Hair's <c>CC\Hair</c> inside Create-a-Sim's <c>CC</c>); others go into it, with
+    /// the template's subcategory level (for a category's folder) and creator level inside, when the template has them.
+    /// </summary>
+    private static void PlanIntoOwnFolder(Context context, OrganizeItem item, FolderValues values, OwnFolder own)
+    {
+        var current = Path.GetDirectoryName(item.RelativePath) ?? "";
+        var holder = context.Options.Categories.OwnFolders
+            .Where(f => string.Equals(current, f, StringComparison.OrdinalIgnoreCase) || current.StartsWith(f + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            .MaxBy(f => f.Length);
+        if (string.Equals(holder, own.Path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var tokens = context.Options.Template.Tokens;
+        List<string> levels = [.. own.Path.Split(Path.DirectorySeparatorChar)];
+        if (!own.IsSubcategory && tokens.Contains(FolderToken.Subcategory) && values.Subcategory is { } subcategory)
+        {
+            levels.Add(subcategory);
+        }
+
+        if (tokens.Contains(FolderToken.Creator) && values.Creator is { } creator)
+        {
+            levels.Add(creator);
+        }
+
+        var folder = Path.Combine([Mods, .. levels.Take(context.MaxDepth)]);
+        if (!IsIn(item, folder))
+        {
+            var (targets, renamed) = context.FreeName(folder, [Path.GetFileName(item.RelativePath)]);
+            context.Add(item, targets[0], MoveReason.OwnFolder, renamed);
         }
     }
 
@@ -259,11 +303,13 @@ public static class OrganizePlanner
         public string? CreatorOf(OrganizeItem item) =>
             item.Creator is { } creator && _spellings.TryGetValue(CreatorNames.KeyOf(creator), out var spelling) ? spelling : null;
 
-        public FolderValues ValuesOf(OrganizeItem item) => new(
-            item.Classification.Category,
-            item.Classification.CasSubcategory,
-            CreatorOf(item) ?? (Options.UnknownCreatorFolder ? FolderNames.UnknownCreator : null),
-            Options.Categories);
+        /// <summary>The category the file is sorted by: what the user assigned (Feature D), or what was detected.</summary>
+        public CategoryKey CategoryOf(OrganizeItem item) =>
+            Options.Categories.Resolve(item.Assigned, item.Classification.Category, item.Classification.CasSubcategory);
+
+        public FolderValues ValuesOf(OrganizeItem item) => Options.Categories.ValuesFor(
+            CategoryOf(item),
+            CreatorOf(item) ?? (Options.UnknownCreatorFolder ? FolderNames.UnknownCreator : null));
 
         public bool IsTaken(string path) => _taken.Contains(path) || disk.FileExists(path) || disk.DirectoryExists(path);
 

@@ -94,6 +94,26 @@ public sealed class MergeShellTests
         Assert.False(File.Exists(Path.Combine(harness.Game.Mods, Bob)));
     }
 
+    [Fact]
+    public async Task AMergedPackage_KeepsTheCategory_AllItsOriginalsHad()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        shell.Library.SelectAllCommand.Execute(null);
+        shell.Library.MoveToCategoryCommand.Execute(null);
+        shell.Library.CategoryPicker!.SearchText = "Holiday";
+        await shell.Library.CategoryPicker.SubmitCommand.ExecuteAsync(null);
+        await shell.LastOperation;
+
+        var dialog = await OpenDialogAsync(shell);
+        await dialog.MergeCommand.ExecuteAsync(null);
+        await shell.LastOperation;
+
+        var made = shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).Single(c => c.Item.IsMerged).Item;
+        Assert.Equal("Holiday", made.Tag);
+        Assert.True((await harness.Categories.AssignmentsAsync(shell.CurrentLibrary!.Id)).ContainsKey(made.Id));
+    }
+
     private static async Task<MergeDialogViewModel> OpenDialogAsync(MainWindowViewModel shell)
     {
         shell.Library.SelectAllCommand.Execute(null);

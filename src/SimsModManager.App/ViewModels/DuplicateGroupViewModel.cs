@@ -121,7 +121,7 @@ public sealed partial class DuplicateGroupViewModel : ViewModelBase, IDisposable
         }
         else
         {
-            Kept = pickedCard ?? Cards.First(c => c.File.Id == DuplicateRanking.Pick([.. Cards.Select(c => c.File)], rule, keptScripts, _owner.Names).Id);
+            Kept = pickedCard ?? Cards.First(c => c.File.Id == DuplicateRanking.Pick([.. Cards.Select(c => c.File)], rule, keptScripts, _owner.Names, _owner.Assignments).Id);
             var why = pickedCard is null ? RuleReason(Kept, rule, _owner.Names) : picked?.ByNewest == true ? "newest" : "picked by you";
             foreach (var card in Cards)
             {
@@ -150,7 +150,7 @@ public sealed partial class DuplicateGroupViewModel : ViewModelBase, IDisposable
             reasons.Add("original name");
         }
 
-        if (DuplicateRanking.IsOrganized(kept.File, names))
+        if (DuplicateRanking.IsOrganized(kept.File, names, kept.Item?.AssignedKey))
         {
             reasons.Add("organized folder");
         }

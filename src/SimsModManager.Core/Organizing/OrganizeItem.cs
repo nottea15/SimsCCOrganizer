@@ -1,3 +1,4 @@
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Classification;
 using SimsModManager.Core.Creators;
 using SimsModManager.Core.Data;
@@ -17,12 +18,16 @@ public sealed record OrganizeItem(
     /// <summary>The user locked the file, or the folder it is in: organize leaves it where it is.</summary>
     public bool Locked { get; init; }
 
+    /// <summary>The category the user put the file in (Feature D), or null: the detected one.</summary>
+    public CategoryKey? Assigned { get; init; }
+
     /// <summary>
     /// The enabled files of a library, with creators detected over all of them (disabled ones included, as the
     /// library does, so shared names and same-zip groups agree) using the user's saved rules. Only confident
     /// creators count: a file whose creator is a suggestion goes to "_Unknown Creator" rather than a guess.
     /// </summary>
-    public static IReadOnlyList<OrganizeItem> FromLibrary(IReadOnlyList<IndexedFile> files, CreatorRuleSet rules, LockSet? locks = null)
+    public static IReadOnlyList<OrganizeItem> FromLibrary(
+        IReadOnlyList<IndexedFile> files, CreatorRuleSet rules, LockSet? locks = null, IReadOnlyDictionary<long, CategoryKey>? assignments = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         locks ??= LockSet.Empty;
@@ -34,6 +39,7 @@ public sealed record OrganizeItem(
                 .Select(x => new OrganizeItem(x.File.RelativePath, x.File.Kind, x.File.Classification, x.File.Problems, x.Creator)
                 {
                     Locked = locks.IsLocked(x.File.Id, x.File.RelativePath),
+                    Assigned = assignments is not null && assignments.TryGetValue(x.File.Id, out var assigned) ? assigned : null,
                 }),
         ];
     }

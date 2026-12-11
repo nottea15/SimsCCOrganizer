@@ -14,4 +14,7 @@ public enum MoveReason
 
     /// <summary>A tray file found in Mods, to the Tray folder where the game looks for it.</summary>
     Tray,
+
+    /// <summary>Into the folder the user chose for its category or subcategory (Feature F).</summary>
+    OwnFolder,
 }

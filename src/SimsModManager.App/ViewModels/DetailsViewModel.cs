@@ -76,6 +76,27 @@ public sealed partial class DetailsViewModel(
     public string? SubcategoryText => Item?.SubcategoryLabel;
     public bool IsMixed => Item?.File.Classification.Hints.HasFlag(Core.Classification.ClassificationHints.Mixed) == true;
 
+    /// <summary>The user put this file in a category ("Move to category…"): the pane says what was detected, with Reset.</summary>
+    public bool IsAssigned => Item?.IsAssigned == true;
+
+    public string CategoryHeader => IsAssigned ? "CATEGORY · YOU CHOSE THIS" : "CATEGORY · FROM PACKAGE CONTENTS";
+
+    public string DetectedText => Item is null ? "" : $"Detected: {Item.DetectedLabel}";
+
+    public string ResetCategoryText => Item is null ? "" : $"Reset to {Item.CategoryNames.Of(Item.DetectedKey)}";
+
+    /// <summary>"Reset": back to what was detected.</summary>
+    public event EventHandler<CategoryAssignRequest>? CategoryAssignRequested;
+
+    [RelayCommand]
+    private void ResetCategory()
+    {
+        if (Item is { IsAssigned: true } item)
+        {
+            CategoryAssignRequested?.Invoke(this, new CategoryAssignRequest([item.Id], null));
+        }
+    }
+
     public bool HasCreator => Item?.Creator is not null;
     public string CreatorName => Item?.Creator?.Name ?? "Unknown creator";
     public string CreatorInitials => Item?.Creator is { } c ? Labels.Initials(c.Name) : "?";
