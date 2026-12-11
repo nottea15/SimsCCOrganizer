@@ -32,7 +32,7 @@ public sealed partial class MergedRowViewModel : ViewModelBase
         SizeText = Formatting.FileSize(merge.File.SizeBytes, culture);
         IsChanged = merge.Changed;
         StateText = merge.Changed ? "⚠ changed since merging" : "✓ archive checked";
-        Tag = item is null ? "Merged" : Labels.TagName(item.File.Classification);
+        Tag = item?.Tag ?? "Merged";
         Style = item?.Style ?? CategoryStyle.For(Core.Classification.Category.Unknown);
 
         _files = [.. merge.Record.Files.Select(f => new MergedFileLine(Path.GetFileName(f.RelativePath), Formatting.FileSize(f.SizeBytes, culture), f.RelativePath))];

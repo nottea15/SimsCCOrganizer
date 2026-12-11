@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SimsModManager.Core.Categories;
 
 namespace SimsModManager.App.ViewModels;
 
@@ -25,6 +26,9 @@ public enum NavKind
     /// <summary>"Duplicates", "Disabled".</summary>
     Status,
 
+    /// <summary>"Locked": a lock icon before the label.</summary>
+    Locked,
+
     /// <summary>"History": opens a page instead of filtering the library, and has no count.</summary>
     Page,
 }
@@ -35,7 +39,12 @@ public sealed partial class NavEntry(NavKind kind, LibraryScope scope, string la
     public NavKind Kind { get; } = kind;
     public LibraryScope Scope { get; } = scope;
     public string Label { get; } = label;
-    public int Count { get; } = count;
+
+    /// <summary>Updated in place when a reload keeps the row (same kind, scope and label).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountText), nameof(IsWarning), nameof(ShowsCount))]
+    public partial int Count { get; internal set; } = count;
+
     public NavEntry? Parent { get; } = parent;
     public string CountText => Count.ToString("N0", CultureInfo.CurrentCulture);
 
@@ -43,11 +52,12 @@ public sealed partial class NavEntry(NavKind kind, LibraryScope scope, string la
     public bool IsChild => Kind == NavKind.Subcategory;
     public bool IsCreator => Kind is NavKind.Creator or NavKind.UnknownCreator;
     public bool IsUnknownCreator => Kind == NavKind.UnknownCreator;
+    public bool IsLocked => Kind == NavKind.Locked;
     public bool IsWarning => Kind == NavKind.Warning && Count > 0;
     public bool ShowsCount => Kind != NavKind.Page && !IsWarning;
 
     /// <summary>Category swatch color.</summary>
-    public Color Swatch { get; init; }
+    public Color Swatch { get; internal set; }
 
     public string Initials => IsUnknownCreator ? "?" : Labels.Initials(Label);
     public Color AvatarColor => IsUnknownCreator ? Labels.UnknownCreatorColor : Labels.AvatarColor(Scope.CreatorKey ?? "");
@@ -80,4 +90,20 @@ public sealed partial class NavEntry(NavKind kind, LibraryScope scope, string la
 
     [RelayCommand]
     private void Toggle() => OnToggle?.Invoke(this);
+
+    internal Action<NavEntry>? OnEdit { get; set; }
+
+    /// <summary>The category a category or subcategory row stands for, or null for every other row.</summary>
+    public CategoryKey? EditKey => Kind switch
+    {
+        NavKind.Category when Scope.Category is { } category => new CategoryKey(category),
+        NavKind.Subcategory when Scope.Category is { } category => new CategoryKey(category, Scope.Subcategory),
+        _ => null,
+    };
+
+    /// <summary>The pencil on hover: categories that can be renamed (design/categories.html frame 3).</summary>
+    public bool CanEdit => EditKey is { } key && CategoryCatalog.IsRenamable(key);
+
+    [RelayCommand]
+    private void Edit() => OnEdit?.Invoke(this);
 }

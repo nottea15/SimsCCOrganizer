@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:SimsModManager.App.Views.Controls">
     <!-- The Organize wizard (mockup .modal / .m-head / .stepper / .m-foot) and its creator review (.cr-*, .tr, .unknown-panel). -->
 
     <Style Selector="Border.wizard">
@@ -149,17 +150,15 @@
     </Style>
 
     <!-- Confidence bar (mockup .bar): green, amber below 85%, red below 50% -->
-    <Style Selector="ProgressBar.confidence">
+    <Style Selector="controls|MeterBar.confidence">
         <Setter Property="Height" Value="6" />
-        <Setter Property="MinHeight" Value="6" />
         <Setter Property="MinWidth" Value="40" />
-        <Setter Property="CornerRadius" Value="3" />
         <Setter Property="Background" Value="{StaticResource SegmentBgBrush}" />
         <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="ProgressBar.confidence.mid"><Setter Property="Foreground" Value="{StaticResource ConflictBrush}" /></Style>
-    <Style Selector="ProgressBar.confidence.low"><Setter Property="Foreground" Value="{StaticResource DangerBrush}" /></Style>
+    <Style Selector="controls|MeterBar.confidence.mid"><Setter Property="Foreground" Value="{StaticResource ConflictBrush}" /></Style>
+    <Style Selector="controls|MeterBar.confidence.low"><Setter Property="Foreground" Value="{StaticResource DangerBrush}" /></Style>
     <Style Selector="TextBlock.pct">
         <Setter Property="FontSize" Value="11.5" />
         <Setter Property="FontWeight" Value="Bold" />
@@ -920,7 +919,8 @@
         <Setter Property="Opacity" Value="0" />
         <Setter Property="Transitions">
             <Transitions>
-                <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+                <!-- Delayed: work that ends sooner never shows the veil, so quick actions don't flash. -->
+                <DoubleTransition Property="Opacity" Duration="0:0:0.2" Delay="0:0:0.15" />
             </Transitions>
         </Setter>
     </Style>
@@ -954,7 +954,9 @@
         <Setter Property="StrokeLineCap" Value="Round" />
         <Setter Property="Margin" Value="1.25" />
     </Style>
-    <Style Selector="Border.busyVeil.on Path.spinner">
+    <!-- A spinner outside a veil (the scan dialog, the activity pill, a busy card) turns only while its .on class is
+         set, together with its visibility: a hidden spinner that kept turning would keep asking for new frames. -->
+    <Style Selector="Panel.spinning.on Path.spinner, Border.busyVeil.on Path.spinner">
         <Style.Animations>
             <Animation Duration="0:0:0.8" IterationCount="Infinite">
                 <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>

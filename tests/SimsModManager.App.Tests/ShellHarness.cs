@@ -75,6 +75,9 @@ internal sealed class ShellHarness : IDisposable
 
     public CreatorRepository Creators => new(Database);
 
+    public LockRepository Locks => new(Database);
+    public CategoryRepository Categories => new(Database);
+
     public MainWindowViewModel CreateShell()
     {
         var library = new LibraryViewModel(Thumbnails, SystemShell, TimeProvider.System) { SearchDelay = TimeSpan.FromMilliseconds(1) };
@@ -103,6 +106,8 @@ internal sealed class ShellHarness : IDisposable
             new ProblemRepository(Database),
             new MergedViewModel(TimeProvider.System),
             new MergeRepository(Database),
+            new LockRepository(Database),
+            new CategoryRepository(Database),
             new Merger(journal, new MergeRepository(Database), new LibraryIndexer(Libraries, Files), TimeProvider.System),
             new Unmerger(journal, new LibraryIndexer(Libraries, Files)),
             TimeProvider.System,

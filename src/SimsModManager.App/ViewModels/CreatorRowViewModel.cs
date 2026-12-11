@@ -22,13 +22,13 @@ public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorR
     private IReadOnlyList<CreatorFileViewModel> _matching = [];
     private CreatorFileViewModel? _anchor;
 
-    public CreatorSummary Summary { get; } = summary;
+    public CreatorSummary Summary { get; private set; } = summary;
     public string Name => Summary.Name;
     public string Initials => Labels.Initials(Summary.Name);
     public Color AvatarColor => Labels.AvatarColor(Summary.Key);
     public string Basis => Summary.PossibleDuplicateOf is { } other ? $"possible duplicate of {other}" : Summary.Basis;
     public string FilesText => Summary.Files.Count.ToString("N0", CultureInfo.CurrentCulture);
-    public IReadOnlyList<SiteChip> Sites { get; } = [.. summary.Sites.Select(s => new SiteChip(Labels.SiteName(s), Labels.SiteColor(s)))];
+    public IReadOnlyList<SiteChip> Sites { get; private set; } = MakeSites(summary);
     public IReadOnlyList<CreatorSample> Samples => Summary.Samples;
 
     public int Percent => Summary.Percent;
@@ -65,8 +65,14 @@ public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorR
 
     /// <summary>The file list under the row is open.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowFilesText))]
+    [NotifyPropertyChangedFor(nameof(ShowFilesText), nameof(OpenFiles))]
     public partial bool IsExpanded { get; set; }
+
+    /// <summary>
+    /// This row while its file list is open, else null. The list's controls are built from it, so a closed row
+    /// builds none (a hidden list would still cost its controls on every row of the table).
+    /// </summary>
+    public CreatorRowViewModel? OpenFiles => IsExpanded ? this : null;
 
     public string ShowFilesText => IsExpanded ? "Hide files" : Summary.Files.Count == 1 ? "Show its file" : $"Show its {FilesText} files";
 
@@ -195,6 +201,40 @@ public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorR
         OnPropertyChanged(nameof(HasMoreFiles));
         RefreshAllState();
     }
+
+    /// <summary>
+    /// Takes this creator's summary from a fresh detection (after a correction), keeping the row itself: the review
+    /// list then keeps the controls it shows for it. Bindings refresh only when something the row shows changed. The
+    /// file list is always rebuilt, because a file's reason ("set by you") can change while the summary does not.
+    /// </summary>
+    internal void Update(CreatorSummary summary)
+    {
+        var changed = !SameContent(Summary, summary);
+        Summary = summary;
+        if (_files is not null)
+        {
+            _files = null;
+            _anchor = null;
+            if (IsExpanded)
+            {
+                RefreshFiles();
+            }
+        }
+
+        if (changed)
+        {
+            Sites = MakeSites(summary);
+            OnPropertyChanged(string.Empty); // every property reads from Summary
+        }
+    }
+
+    private static bool SameContent(CreatorSummary a, CreatorSummary b) =>
+        a.Name == b.Name && a.Key == b.Key && a.Confidence.Equals(b.Confidence) && a.BasisSignal == b.BasisSignal
+        && a.Basis == b.Basis && a.IsConfirmed == b.IsConfirmed && a.PossibleDuplicateOf == b.PossibleDuplicateOf
+        && a.Files.SequenceEqual(b.Files) && a.Sites.SequenceEqual(b.Sites) && a.Samples.SequenceEqual(b.Samples);
+
+    private static IReadOnlyList<SiteChip> MakeSites(CreatorSummary summary) =>
+        [.. summary.Sites.Select(s => new SiteChip(Labels.SiteName(s), Labels.SiteColor(s)))];
 
     private static int IndexOf(IReadOnlyList<CreatorFileViewModel> files, CreatorFileViewModel file)
     {

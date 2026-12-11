@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
-using SimsModManager.Core.Classification;
 
 namespace SimsModManager.Core.Organizing;
 
@@ -32,7 +31,7 @@ public sealed class FolderTemplate : IEquatable<FolderTemplate>
     {
         _segments = segments;
         Pattern = string.Join('/', segments.Select(s => string.Concat(s.Select(p => p.Token is { } t ? "{" + t + "}" : p.Literal))));
-        DisplayName = string.Join(" / ", segments.Select(s => string.Concat(s.Select(p => p.Token?.ToString() ?? p.Literal))));
+        DisplayName = string.Join(" / ", segments.Select(s => string.Concat(s.Select(p => p.Token is { } t ? DisplayNameOf(t) : p.Literal))));
         Tokens = [.. segments.SelectMany(s => s).Select(p => p.Token).OfType<FolderToken>().Distinct()];
     }
 
@@ -45,8 +44,14 @@ public sealed class FolderTemplate : IEquatable<FolderTemplate>
     /// <summary>"Category / Subcategory": ignores creators.</summary>
     public static FolderTemplate CategorySubcategory { get; } = Parse("{Category}/{Subcategory}");
 
+    /// <summary>
+    /// "Category_Subcategory / Creator": one flat level of short-named types (<c>CAS_Hair</c>, <c>CAS_Tops</c>,
+    /// <c>BB</c>), then the creator. Fewer levels than <see cref="CategorySubcategory"/> plus creators.
+    /// </summary>
+    public static FolderTemplate FlatCategoryCreator { get; } = Parse("{Cat}_{Subcategory}/{Creator}");
+
     /// <summary>The template cards of the organize screen, in order.</summary>
-    public static IReadOnlyList<FolderTemplate> BuiltIn { get; } = [CategoryCreator, CreatorCategory, CategorySubcategory];
+    public static IReadOnlyList<FolderTemplate> BuiltIn { get; } = [CategoryCreator, CreatorCategory, CategorySubcategory, FlatCategoryCreator];
 
     /// <summary>The normalized pattern: <c>{Category}/{Creator}</c>, without "Mods/" or trailing slashes.</summary>
     public string Pattern { get; }
@@ -60,7 +65,9 @@ public sealed class FolderTemplate : IEquatable<FolderTemplate>
     /// <summary>
     /// The folders for one file, outermost first, each a safe folder name. A level whose tokens have no value and
     /// that has no words of its own is left out ("Build-Buy" for a template with <c>{Subcategory}</c>: Build/Buy has
-    /// none yet).
+    /// none yet). A joiner between two tokens (only <c>_ - . + &amp; ~</c> and spaces) goes when either token has no
+    /// value: <c>{Cat}_{Subcategory}</c> gives "BB", not "BB_". Other words always stay, so the "] " of
+    /// <c>[{Cat}] {Subcategory}</c> still closes its bracket.
     /// </summary>
     public IReadOnlyList<string> Render(FolderValues values)
     {
@@ -68,8 +75,20 @@ public sealed class FolderTemplate : IEquatable<FolderTemplate>
         var folders = new List<string>(_segments.Count);
         foreach (var segment in _segments)
         {
-            var text = string.Concat(segment.Select(p => p.Token is { } token ? ValueOf(token, values) : p.Literal));
-            if (FolderNameSanitizer.Sanitize(text) is { } name)
+            var text = new StringBuilder();
+            for (var i = 0; i < segment.Count; i++)
+            {
+                if (segment[i].Token is { } token)
+                {
+                    text.Append(ValueOf(token, values));
+                }
+                else if (!IsSeparator(segment, i) || (HasValue(segment[i - 1], values) && HasValue(segment[i + 1], values)))
+                {
+                    text.Append(segment[i].Literal);
+                }
+            }
+
+            if (FolderNameSanitizer.Sanitize(text.ToString()) is { } name)
             {
                 folders.Add(name);
             }
@@ -143,10 +162,22 @@ public sealed class FolderTemplate : IEquatable<FolderTemplate>
 
     public override string ToString() => Pattern;
 
+    // Only joining characters, with a token on both sides: "_" in {Cat}_{Subcategory}, " - " in {Creator} - {Category}.
+    private static bool IsSeparator(IReadOnlyList<Part> segment, int i) =>
+        i > 0 && i < segment.Count - 1 && segment[i - 1].Token is not null && segment[i + 1].Token is not null
+        && segment[i].Literal is { } words && words.All(c => c is '_' or '-' or '.' or '+' or '&' or '~' or ' ');
+
+    private static bool HasValue(Part part, FolderValues values) =>
+        part.Token is { } token && !string.IsNullOrWhiteSpace(ValueOf(token, values));
+
+    // {Cat} reads as "Category" on a card: it is the same thing, shorter.
+    private static string DisplayNameOf(FolderToken token) => token == FolderToken.Cat ? "Category" : token.ToString();
+
     private static string? ValueOf(FolderToken token, FolderValues values) => token switch
     {
-        FolderToken.Category => FolderNames.Of(values.Category),
-        FolderToken.Subcategory => values is { Category: Category.CreateASim, Subcategory: { } sub } ? FolderNames.Of(sub) : null,
+        FolderToken.Category => values.Category,
+        FolderToken.Cat => values.CategoryShort,
+        FolderToken.Subcategory => values.Subcategory,
         _ => values.Creator,
     };
 
@@ -183,7 +214,7 @@ public sealed class FolderTemplate : IEquatable<FolderTemplate>
                 var name = level[(i + 1)..close];
                 if (!TokenNames.TryGetValue(name.Trim(), out var token))
                 {
-                    error = $"“{{{name}}}” isn't a folder token. Use {{Category}}, {{Subcategory}} or {{Creator}}.";
+                    error = $"“{{{name}}}” isn't a folder token. Use {{Category}}, {{Cat}} (short: CAS, BB…), {{Subcategory}} or {{Creator}}.";
                     return false;
                 }
 

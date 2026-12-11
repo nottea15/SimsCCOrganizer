@@ -14,6 +14,9 @@ public enum ScopeKind
     Duplicates,
     Disabled,
 
+    /// <summary>Files locked on their own or with their folder: organize leaves them where they are.</summary>
+    Locked,
+
     /// <summary>Not a filter: the Merged page (merged packages, with Unmerge).</summary>
     Merged,
 
@@ -33,17 +36,18 @@ public sealed record LibraryScope(ScopeKind Kind, string Title, Category? Catego
     public static LibraryScope Problems { get; } = new(ScopeKind.Problems, "Problems");
     public static LibraryScope Duplicates { get; } = new(ScopeKind.Duplicates, "Duplicates");
     public static LibraryScope Disabled { get; } = new(ScopeKind.Disabled, "Disabled");
+    public static LibraryScope Locked { get; } = new(ScopeKind.Locked, "Locked");
     public static LibraryScope Merged { get; } = new(ScopeKind.Merged, "Merged");
     public static LibraryScope History { get; } = new(ScopeKind.History, "History");
 
     /// <summary>Opens a page in place of the library grid (History, Duplicates, Problems, Merged) instead of filtering it.</summary>
     public bool IsPage => Kind is ScopeKind.History or ScopeKind.Duplicates or ScopeKind.Problems or ScopeKind.Merged;
 
-    public static LibraryScope ForCategory(Category category) =>
-        new(ScopeKind.Category, Labels.CategoryName(category), category);
+    public static LibraryScope ForCategory(Category category, CategoryLabels? names = null) =>
+        new(ScopeKind.Category, (names ?? CategoryLabels.Default).Category(category), category);
 
-    public static LibraryScope ForSubcategory(CasSubcategory subcategory) =>
-        new(ScopeKind.Subcategory, $"{Labels.CategoryName(Core.Classification.Category.CreateASim)} › {Labels.SubcategoryName(subcategory)}",
+    public static LibraryScope ForSubcategory(CasSubcategory subcategory, CategoryLabels? names = null) =>
+        new(ScopeKind.Subcategory, $"{(names ?? CategoryLabels.Default).Category(Core.Classification.Category.CreateASim)} › {(names ?? CategoryLabels.Default).Subcategory(subcategory)}",
             Core.Classification.Category.CreateASim, subcategory);
 
     public static LibraryScope ForCreator(string name, string key) => new(ScopeKind.Creator, name, CreatorKey: key);
@@ -60,7 +64,16 @@ public sealed record LibraryScope(ScopeKind Kind, string Title, Category? Catego
         ScopeKind.Problems => item.HasProblem,
         ScopeKind.Duplicates => item.IsDuplicate,
         ScopeKind.Disabled => item.IsDisabled,
+        ScopeKind.Locked => item.IsLocked,
         ScopeKind.History or ScopeKind.Merged => false,
         _ => true,
     };
+
+    /// <summary>
+    /// The same thing picked, whatever it is called now: after a rename the sidebar keeps the user on the renamed
+    /// category, and takes its new title.
+    /// </summary>
+    public bool IsSameAs(LibraryScope other) =>
+        other is not null && Kind == other.Kind && Category == other.Category && Subcategory == other.Subcategory
+        && CreatorKey == other.CreatorKey;
 }

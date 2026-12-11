@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CC Organizer – Proposal: categories (rename, own folders, your own)</title>
+<style>
+:root{
+  --bg:#F7F8FB; --panel:#FFFFFF; --panel-2:#FBFCFE; --line:#E6E9F0; --line-2:#EEF0F5;
+  --text:#1A1F2C; --text-2:#4A5163; --muted:#8A91A3; --faint:#B5BBC9;
+  --primary:#16B47E; --primary-600:#0F9A6A; --primary-50:#E7F8F1; --primary-100:#C9F0E0;
+  --cas:#F06BA8; --cas-50:#FDEBF3; --cas-700:#B8336F;
+  --bb:#4C8DF6; --bb-50:#EAF2FE; --bb-700:#2A62C2;
+  --script:#8B5CF6; --script-50:#F1ECFE; --script-700:#6236C9;
+  --tuning:#F5A524; --tuning-50:#FEF4E2; --tuning-700:#A86A06;
+  --pose:#14B8C4; --pose-50:#E4F8F9; --pose-700:#0B7F88;
+  --default:#64748B; --default-50:#EEF1F5;
+  --danger:#EF4444; --danger-50:#FDECEC; --danger-700:#B42323;
+  --moved:#3B82F6; --moved-50:#EAF2FE; --renamed:#8B5CF6; --renamed-50:#F1ECFE; --conflict:#F59E0B; --conflict-50:#FEF5E1;
+  --r-sm:6px; --r:8px; --r-lg:12px; --r-xl:16px;
+  --sh-1:0 1px 2px rgba(20,28,45,.06),0 1px 1px rgba(20,28,45,.04);
+  --sh-2:0 4px 12px rgba(20,28,45,.06),0 1px 3px rgba(20,28,45,.05);
+  --sh-3:0 24px 64px rgba(20,28,45,.18),0 4px 16px rgba(20,28,45,.08);
+  --font:"Segoe UI Variable","Segoe UI",Inter,-apple-system,system-ui,Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#DCE0E8;font-family:var(--font);color:var(--text);font-size:13px;line-height:1.4;display:flex;flex-direction:column;align-items:center;gap:80px;padding:80px 0}
+.frame{width:1440px;height:900px;background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column;border-radius:10px;box-shadow:var(--sh-3)}
+svg{display:block;flex-shrink:0}
+.row{display:flex;align-items:center}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)}
+.mono{font-family:"Cascadia Code",Consolas,"SF Mono",monospace;font-size:12px}
+
+/* ---------- window chrome ---------- */
+.titlebar{height:32px;background:var(--panel);display:flex;align-items:center;padding:0 0 0 16px;border-bottom:1px solid var(--line-2);font-size:12px;color:var(--muted);gap:8px}
+.titlebar .win-ctrls{margin-left:auto;display:flex;height:100%}
+.titlebar .win-ctrl{width:46px;display:flex;align-items:center;justify-content:center;color:var(--text-2)}
+
+/* ---------- buttons / chips ---------- */
+.btn{height:32px;padding:0 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--text);box-shadow:var(--sh-1);white-space:nowrap}
+.btn-primary{background:var(--primary);border-color:var(--primary-600);color:#fff;box-shadow:0 1px 2px rgba(15,154,106,.3),inset 0 1px 0 rgba(255,255,255,.18)}
+.btn-ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--text-2)}
+.btn-sm{height:28px;padding:0 10px;font-size:12px}
+.btn-lg{height:40px;padding:0 20px;font-size:14px;font-weight:600}
+.btn-danger-ghost{color:var(--danger-700)}
+.kbd{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px;background:var(--panel-2)}
+.chip{height:32px;padding:0 10px 0 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2);white-space:nowrap}
+.chip .caret{color:var(--faint);font-size:10px}
+.chip.active{background:var(--primary-50);border-color:var(--primary-100);color:var(--primary-600);font-weight:600}
+.chip .count{background:var(--primary);color:#fff;font-size:10.5px;font-weight:700;border-radius:999px;padding:0 6px;line-height:16px}
+.tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.tag-cas{background:var(--cas-50);color:var(--cas-700)}
+.tag-bb{background:var(--bb-50);color:var(--bb-700)}
+.tag-script{background:var(--script-50);color:var(--script-700)}
+.tag-tuning{background:var(--tuning-50);color:var(--tuning-700)}
+.tag-pose{background:var(--pose-50);color:var(--pose-700)}
+.tag-default{background:var(--default-50);color:var(--default)}
+.tag-danger{background:var(--danger-50);color:var(--danger-700)}
+.tag-green{background:var(--primary-50);color:var(--primary-600)}
+.tag-neutral{background:#F0F2F6;color:var(--text-2)}
+.badge{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.src{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:5px;font-size:11px;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--text-2)}
+.src i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.src-patreon i{background:#FF5A4E}.src-tsr i{background:#3A9BDC}.src-tumblr i{background:#36465D}.src-curse i{background:#F16436}.src-local i{background:#A0A7B6}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
+
+/* ---------- top bar ---------- */
+.topbar{height:64px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 16px;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;width:232px}
+.brand-mark{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#2BD49A,#12A3A0);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,180,126,.35)}
+.brand-name{font-weight:700;font-size:15px;letter-spacing:-.01em}
+.brand-sub{font-size:11px;color:var(--muted);margin-top:-2px}
+.search{height:40px;width:380px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 12px;color:var(--muted);font-size:13.5px}
+.search .kbd{margin-left:auto}
+.filters{display:flex;gap:8px}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.game-pill{height:32px;border-radius:999px;padding:0 12px 0 10px;background:var(--primary-50);color:var(--primary-600);display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border:1px solid var(--primary-100)}
+.game-pill .pulse{width:8px;height:8px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.2)}
+.vsep{width:1px;height:24px;background:var(--line)}
+
+/* ---------- three pane ---------- */
+.body{flex:1;display:flex;min-height:0}
+.sidebar{width:264px;background:var(--panel);border-right:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.side-sec{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--muted);padding:12px 10px 6px;display:flex;align-items:center;justify-content:space-between}
+.side-sec .act{font-size:11px;letter-spacing:0;font-weight:600;color:var(--primary-600);text-transform:none}
+.nav{height:28px;border-radius:var(--r-sm);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;color:var(--text-2)}
+.nav .n{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.nav.active{background:var(--primary-50);color:var(--primary-600);font-weight:600}
+.nav.active .n{color:var(--primary-600)}
+.nav.parent{font-weight:600;color:var(--text)}
+.nav.child{padding-left:34px;height:26px;font-size:12.5px}
+.nav .tw{width:10px;color:var(--faint);font-size:9px}
+.nav .sw{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.nav.warn{color:var(--danger-700)}
+.nav.warn .n{background:var(--danger);color:#fff;border-radius:999px;padding:0 6px;font-weight:700;line-height:17px}
+.nav.unknown{background:var(--tuning-50);color:var(--tuning-700);font-weight:600}
+.nav.unknown .n{color:var(--tuning-700);font-weight:700}
+.avatar{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff;flex-shrink:0}
+.avatar.lg{width:32px;height:32px;font-size:12px}
+.avatar.md{width:28px;height:28px;font-size:11px}
+.side-divider{height:1px;background:var(--line-2);margin:8px 6px}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.toolbar{height:52px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--panel-2)}
+.crumb{display:flex;align-items:baseline;gap:8px;white-space:nowrap;font-size:15px;font-weight:700}
+.crumb small{font-size:12px;color:var(--muted);font-weight:500}
+.seg{display:flex;background:#EEF0F5;border-radius:var(--r);padding:3px;gap:2px}
+.seg span{height:26px;padding:0 12px;border-radius:6px;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2);font-weight:500}
+.seg span.on{background:var(--panel);color:var(--text);font-weight:600;box-shadow:var(--sh-1)}
+.seg.icon span{padding:0 8px}
+.seg-label{font-size:12px;color:var(--muted);white-space:nowrap}
+.content{flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:18px}
+.group-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.group-head .gname{font-weight:700;font-size:14px}
+.group-head .gcount{font-size:12px;color:var(--muted)}
+.group-head .line{flex:1;height:1px;background:var(--line)}
+.conf{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;background:var(--primary-50);color:var(--primary-600)}
+.conf.mid{background:var(--tuning-50);color:var(--tuning-700)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--sh-1);display:flex;flex-direction:column;position:relative}
+.card.selected{border-color:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.22),var(--sh-2)}
+.card.disabled .thumb{filter:grayscale(.85);opacity:.6}
+.thumb{height:104px;display:flex;align-items:center;justify-content:center;font-size:40px;position:relative}
+.thumb .badges{position:absolute;top:8px;left:8px;display:flex;gap:4px}
+.thumb .check{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:6px;background:var(--primary);display:flex;align-items:center;justify-content:center}
+.thumb .sw-count{position:absolute;bottom:6px;right:8px;font-size:10px;font-weight:600;color:var(--text-2);background:rgba(255,255,255,.85);border-radius:4px;padding:1px 5px}
+.card-body{padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px}
+.card-name{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-meta{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.card-meta .size{font-size:11px;color:var(--muted)}
+.b-script{background:var(--script);color:#fff}.b-merged{background:#0EA5E9;color:#fff}.b-dup{background:var(--conflict);color:#fff}.b-dis{background:#6B7280;color:#fff}
+
+/* gradients */
+.g-pink{background:linear-gradient(135deg,#FFE0EE,#FBC7DF)}
+.g-peach{background:linear-gradient(135deg,#FFE9DC,#FFD0B8)}
+.g-rose{background:linear-gradient(135deg,#FCE3F1,#E9D5FF)}
+.g-blue{background:linear-gradient(135deg,#DDEBFF,#C5DBFD)}
+.g-sky{background:linear-gradient(135deg,#E0F4FF,#C9E6FA)}
+.g-violet{background:linear-gradient(135deg,#ECE4FF,#D9CBFE)}
+.g-amber{background:linear-gradient(135deg,#FFF3D6,#FDE2A6)}
+.g-mint{background:linear-gradient(135deg,#DDF7EC,#BFEEDA)}
+.g-teal{background:linear-gradient(135deg,#D9F6F7,#B5EBEE)}
+.g-gray{background:linear-gradient(135deg,#EEF1F5,#DDE2EA)}
+
+/* ---------- details panel ---------- */
+.details{width:340px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.details-scroll{flex:1;padding:16px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.hero{height:150px;flex-shrink:0;border-radius:var(--r-lg);display:flex;align-items:center;justify-content:center;font-size:80px;position:relative}
+.hero .swatches{position:absolute;bottom:10px;left:10px;display:flex;gap:4px}
+.hero .swatches i{width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:var(--sh-1);display:block}
+.hero .swatches span{font-size:11px;font-weight:600;color:var(--text-2);background:rgba(255,255,255,.85);border-radius:999px;padding:0 6px;line-height:16px;margin-left:2px}
+.d-title{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.d-file{font-size:11.5px;color:var(--muted);margin-top:2px}
+.prop{display:flex;flex-direction:column;gap:6px}
+.prop-label{font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--muted);text-transform:uppercase}
+.creator-box{border:1px solid var(--line);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--panel-2)}
+.creator-box .who{display:flex;align-items:center;gap:8px}
+.creator-box .who b{font-size:13.5px}
+.creator-box .from{font-size:11.5px;color:var(--text-2);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ev{display:inline-flex;align-items:center;gap:4px;font-size:11px;background:#F0F2F6;border-radius:4px;padding:1px 6px;color:var(--text-2)}
+.link{color:var(--primary-600);font-weight:600;font-size:12px}
+.catpath{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.catpath .sep{color:var(--faint)}
+.restable{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.restable .rr{display:flex;align-items:center;height:26px;padding:0 10px;font-size:12px;border-top:1px solid var(--line-2);gap:8px}
+.restable .rr:first-child{border-top:none}
+.restable .rr.h{background:var(--panel-2);font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.restable .rr .t{color:var(--muted);font-size:11px;width:80px}
+.restable .rr .c{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.kv{display:grid;grid-template-columns:84px 1fr;row-gap:6px;font-size:12px}
+.kv dt{color:var(--muted)}
+.kv dd{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-actions{padding:12px 16px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.d-actions .btn{justify-content:center}
+
+.statusbar{height:30px;background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;padding:0 16px;gap:16px;font-size:11.5px;color:var(--text-2)}
+.statusbar .sep{color:var(--faint)}
+.statusbar .right{margin-left:auto;display:flex;gap:16px;align-items:center}
+
+/* ---------- wizard ---------- */
+.dim-bg{position:absolute;inset:0;display:flex;flex-direction:column;filter:blur(1.5px);opacity:.55}
+.scrim{position:absolute;inset:0;background:rgba(26,31,44,.38)}
+.modal{position:absolute;left:48px;top:48px;width:1344px;height:804px;background:var(--bg);border-radius:var(--r-xl);box-shadow:var(--sh-3);display:flex;flex-direction:column;overflow:hidden}
+.m-head{height:72px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:24px}
+.m-title{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.m-sub{font-size:12px;color:var(--muted)}
+.stepper{display:flex;align-items:center;gap:8px;margin-left:auto;margin-right:auto}
+.step{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);font-weight:500}
+.step .num{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:var(--panel)}
+.step.done{color:var(--text-2)}
+.step.done .num{background:var(--primary-50);border-color:var(--primary-100);color:var(--primary-600)}
+.step.cur{color:var(--text);font-weight:700}
+.step.cur .num{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 0 0 4px rgba(22,180,126,.18)}
+.step-line{width:40px;height:2px;background:var(--line);border-radius:2px}
+.step-line.done{background:var(--primary)}
+.close-x{width:32px;height:32px;border-radius:var(--r);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.m-body{flex:1;display:flex;min-height:0}
+.m-left{width:380px;border-right:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:12px;background:var(--panel-2)}
+.h-sec{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.tpl{border:1px solid var(--line);background:var(--panel);border-radius:var(--r-lg);padding:12px 14px;display:flex;gap:12px;align-items:flex-start;box-shadow:var(--sh-1)}
+.tpl.on{border-color:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.18)}
+.radio{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--faint);margin-top:2px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.tpl.on .radio{border-color:var(--primary)}
+.tpl.on .radio::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--primary)}
+.tpl-name{font-weight:700;font-size:13.5px;display:flex;gap:8px;align-items:center}
+.tpl-desc{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.pattern{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;background:#F2F4F8;border-radius:6px;padding:5px 8px;color:var(--text-2);display:inline-block}
+.pattern b{color:var(--primary-600);font-weight:600}
+.pattern em{color:var(--cas-700);font-style:normal;font-weight:600}
+.rules{border:1px solid var(--line);background:var(--panel);border-radius:var(--r-lg);padding:6px 0}
+.rule{display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:12.5px;color:var(--text-2)}
+.cbox{width:18px;height:18px;border-radius:5px;background:var(--primary);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cbox.off{background:var(--panel);border:1.5px solid var(--faint)}
+.rule .lock{margin-left:auto;font-size:10.5px;color:var(--muted)}
+.m-right{flex:1;min-width:0;padding:20px 24px;display:flex;flex-direction:column;gap:14px}
+.summary{display:flex;gap:12px}
+.stat{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--sh-1)}
+.stat .v{font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .l{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.stat.safe{background:var(--primary-50);border-color:var(--primary-100)}
+.stat.safe .v{color:var(--primary-600)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--text-2);align-items:center}
+.legend .lg{display:flex;align-items:center;gap:6px}
+.legend .lg i{width:10px;height:10px;border-radius:3px;display:block}
+.trees{flex:1;display:flex;gap:12px;min-height:0}
+.tree-col{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--sh-1)}
+.tree-head{height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);font-weight:700;font-size:13px}
+.tree-head .pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px}
+.tree-head .path{margin-left:auto;font-weight:400}
+.tree{padding:6px 0;display:flex;flex-direction:column;overflow:hidden;flex:1}
+.tn{height:25px;display:flex;align-items:center;gap:6px;font-size:12.5px;padding-right:12px;color:var(--text-2);border-left:3px solid transparent;white-space:nowrap}
+.tn .ic{width:16px;text-align:center;font-size:12px;flex-shrink:0}
+.tn .nm{overflow:hidden;text-overflow:ellipsis}
+.tn .meta{margin-left:auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tn.folder{color:var(--text);font-weight:600}
+.tn.mv{background:var(--moved-50);border-left-color:var(--moved)}
+.tn.mv .meta{color:var(--moved);font-weight:600}
+.tn.rn{background:var(--renamed-50);border-left-color:var(--renamed)}
+.tn.rn .meta{color:var(--renamed);font-weight:600}
+.tn.cf{background:var(--conflict-50);border-left-color:var(--conflict)}
+.tn.cf .meta{color:#B4690E;font-weight:600}
+.tn.newf .nm::after{content:"NEW";font-size:9px;font-weight:800;color:var(--primary-600);background:var(--primary-50);border-radius:3px;padding:1px 4px;margin-left:6px;letter-spacing:.04em}
+.tn.out{opacity:.45;text-decoration:line-through}
+.m-foot{height:72px;background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:16px}
+.m-foot .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2)}
+.m-foot .right{margin-left:auto;display:flex;gap:10px;align-items:center}
+.notice{display:flex;align-items:center;gap:8px;background:var(--conflict-50);border:1px solid #FBE2B0;color:#8A5309;border-radius:var(--r);padding:8px 12px;font-size:12px}
+
+/* ---------- creator review ---------- */
+.cr-body{flex:1;display:flex;flex-direction:column;padding:20px 24px;gap:14px;min-height:0}
+.cr-toolbar{display:flex;align-items:center;gap:10px}
+.cr-search{height:34px;width:280px;border-radius:var(--r);background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:13px}
+.cr-split{flex:1;display:flex;gap:16px;min-height:0}
+.table{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--sh-1)}
+.tr{display:grid;grid-template-columns:28px 172px 48px 120px 112px minmax(0,1fr) 212px;align-items:center;gap:10px;padding:0 16px;height:52px;border-top:1px solid var(--line-2);font-size:12.5px}
+.tr.th{height:36px;border-top:none;background:var(--panel-2);font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--line)}
+.tr.sel{background:#F5FBF8}
+.tr .name{display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px}
+.tr .name>div{min-width:0}.tr .name small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--muted);font-size:11px}
+.tr .files{font-variant-numeric:tabular-nums;font-weight:600}
+.srcs{display:flex;gap:4px;flex-wrap:wrap}
+.bar{display:flex;align-items:center;gap:8px}
+.bar .track{flex:1;height:6px;border-radius:999px;background:#EEF0F5;overflow:hidden}
+.bar .fill{height:100%;border-radius:999px;background:var(--primary)}
+.bar .fill.mid{background:var(--conflict)}
+.bar .fill.low{background:var(--danger)}
+.bar .pct{font-size:11.5px;font-weight:700;width:32px;text-align:right;font-variant-numeric:tabular-nums}
+.samples{display:flex;flex-direction:column;gap:2px;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--text-2);overflow:hidden}
+.samples span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.samples span b{color:var(--primary-600);font-weight:600}
+.acts{display:flex;gap:4px;justify-content:flex-end;flex-wrap:nowrap;min-width:0}
+.acts .btn{flex-shrink:0}
+.btn-ok{background:var(--primary-50);border-color:var(--primary-100);color:var(--primary-600);box-shadow:none}
+.btn-ok.done{background:var(--primary);color:#fff;border-color:var(--primary-600)}
+.unknown-panel{width:360px;background:var(--panel);border:1px solid #FBE2B0;border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--sh-1)}
+.up-head{padding:14px 16px;background:linear-gradient(180deg,#FFF7E8,#FFFDF8);border-bottom:1px solid #FBE2B0;display:flex;gap:12px;align-items:center}
+.up-icon{width:40px;height:40px;border-radius:12px;background:var(--tuning);display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:800}
+.up-title{font-size:15px;font-weight:700}
+.up-sub{font-size:12px;color:#8A5309}
+.up-body{padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:hidden}
+.cluster{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.cluster-top{display:flex;align-items:center;gap:8px}
+.cluster-top .pfx{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;font-weight:700;background:#F2F4F8;border-radius:4px;padding:1px 6px}
+.cluster-top .cnt{font-size:11.5px;color:var(--muted)}
+.suggest{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
+.suggest .arrow{color:var(--faint)}
+.rule-box{border:1.5px dashed var(--primary-100);background:var(--primary-50);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.rule-box .rl{font-size:12.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.input{height:28px;border:1px solid var(--line);border-radius:6px;background:#fff;display:inline-flex;align-items:center;padding:0 8px;font-size:12px;gap:6px}
+.loose{display:flex;flex-direction:column;gap:4px}
+.loose .lf{display:flex;align-items:center;gap:8px;font-size:11.5px;font-family:"Cascadia Code",Consolas,monospace;color:var(--text-2);height:22px}
+.loose .lf .q{margin-left:auto;font-family:var(--font);font-size:11px;color:var(--muted)}
+
+/* ---------- creator actions (proposal) ---------- */
+.pop{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-3);z-index:5;overflow:hidden}
+.menu{width:264px;padding:6px}
+.mi{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:6px;font-size:13px;color:var(--text)}
+.mi.hover{background:#F2F4F8}
+.mi svg{color:var(--muted)}
+.mi .k{margin-left:auto;font-size:11px;color:var(--muted)}
+.mi.danger{color:var(--danger-700)}
+.mi.danger svg{color:var(--danger-700)}
+.mi-sub{font-size:11px;color:var(--muted);padding:0 10px 6px 38px;margin-top:-6px}
+.msep{height:1px;background:var(--line-2);margin:5px 4px}
+.btn.open{background:#F2F4F8;color:var(--text)}
+.undo-bar{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--text-2);border-radius:var(--r);padding:9px 14px;font-size:12.5px;color:var(--text-2);box-shadow:var(--sh-1)}
+.undo-bar b{color:var(--text)}
+.undo-bar .link{margin-left:auto}
+.link{color:var(--primary-600);font-weight:600;font-size:12px}
+.ignored{border-top:1px solid var(--line-2);padding:10px 16px 12px;display:flex;flex-direction:column;gap:7px}
+.ignored .h{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:flex;gap:6px;align-items:center}
+.ignored .h span{font-weight:400;text-transform:none;letter-spacing:0}
+.ign{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 4px 0 9px;border-radius:999px;background:#F0F2F6;color:var(--text-2);font-size:12px;text-decoration:line-through;text-decoration-color:var(--faint)}
+.ign i{font-style:normal;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--primary-600);font-size:11px;font-weight:700;border:1px solid var(--line)}
+.cb{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--faint);background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.cb.on{background:var(--primary);border-color:var(--primary)}
+.cb.mixed{background:var(--primary);border-color:var(--primary)}
+.cb.mixed::after{content:"";width:8px;height:2px;background:#fff;border-radius:1px}
+.files-pane{background:#FAFBFD;border-top:1px solid var(--line-2);padding:8px 16px 10px 54px;display:flex;flex-direction:column;gap:2px}
+.fp-tools{display:flex;align-items:center;gap:10px;height:34px}
+.fp-search{height:28px;width:220px;border:1px solid var(--line);border-radius:6px;background:#fff;display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--muted);font-size:12px}
+.fr{display:grid;grid-template-columns:22px minmax(0,1fr) 120px 190px 150px;align-items:center;gap:10px;height:28px;padding:0 8px;border-radius:6px;font-size:12px}
+.fr.on{background:var(--primary-50)}
+.fr .fn{font-family:"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .fn b{color:var(--primary-600);font-weight:600}
+.fr .fo{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .why{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.byyou{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:999px;background:var(--moved-50);color:#2A62C2;font-size:10.5px;font-weight:700}
+.selbar{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;background:var(--text);color:#fff;font-size:13px;margin-top:auto}
+.selbar .n{font-weight:700}
+.selbar .btn{background:#2B3243;border-color:#3A4256;color:#fff;box-shadow:none}
+.selbar .btn.primary{background:var(--primary);border-color:var(--primary-600)}
+.selbar .x{margin-left:auto;color:#B5BBC9;font-size:12.5px}
+.picker{width:340px}
+.pk-head{padding:12px 14px 8px;font-size:12px;color:var(--muted)}
+.pk-head b{color:var(--text);font-size:13px}
+.pk-search{margin:0 12px 8px;height:34px;border:1.5px solid var(--primary);border-radius:var(--r);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;box-shadow:0 0 0 3px rgba(22,180,126,.15)}
+.pk-search .caret{width:1px;height:16px;background:var(--text);margin-left:-6px}
+.pk-list{padding:0 6px 6px;display:flex;flex-direction:column;gap:1px}
+.pk-sec{font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;padding:6px 8px 4px}
+.pk-item{display:flex;align-items:center;gap:10px;height:38px;padding:0 8px;border-radius:6px;font-size:13px}
+.pk-item.hover{background:var(--primary-50)}
+.pk-item .c{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.pk-item .ok{font-size:11px;color:var(--primary-600);font-weight:600}
+.pk-new{display:flex;align-items:center;gap:10px;height:40px;padding:0 8px;border-radius:6px;font-size:13px;color:var(--primary-600);font-weight:600;border-top:1px solid var(--line-2);margin:4px 0 0;border-radius:0 0 6px 6px}
+.pk-new .plus{width:28px;height:28px;border-radius:50%;border:1.5px dashed var(--primary);display:flex;align-items:center;justify-content:center;font-size:15px}
+.pk-foot{background:var(--panel-2);border-top:1px solid var(--line-2);padding:9px 14px;font-size:11.5px;color:var(--muted);display:flex;gap:6px}
+.lf .cb{width:14px;height:14px}
+.lf.on{background:var(--primary-50);border-radius:4px}
+.up-sel{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--r);background:var(--primary-50);border:1px solid var(--primary-100);font-size:12px;color:var(--primary-600);font-weight:600}
+.notes{width:1440px;background:var(--panel);border-radius:10px;box-shadow:var(--sh-2);padding:28px 36px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;font-size:13px;color:var(--text-2);line-height:1.55}
+.notes h2{grid-column:1/-1;font-size:18px;color:var(--text)}
+.notes h3{font-size:13.5px;color:var(--text);margin-bottom:6px}
+.notes ul{padding-left:18px;display:flex;flex-direction:column;gap:5px}
+.notes .q{grid-column:1/-1;background:var(--tuning-50);border:1px solid #FBE2B0;border-radius:var(--r);padding:12px 16px;color:#7A4A06}
+.notes .q b{color:#5C3700}
+.frame-label{width:1440px;font-size:15px;font-weight:700;color:#4A5163;margin-bottom:-64px}
+
+/* ---------- Phase 8 (proposal) ---------- */
+.ml{margin-left:auto}
+.main.full .content{padding:16px 24px 20px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.notice{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:var(--r);padding:9px 14px;font-size:12.5px;color:var(--text-2);box-shadow:var(--sh-1)}
+.notice b{color:var(--text)}
+.notice .link{margin-left:auto}
+.dsec{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--muted)}
+.dsec b{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+.dsec .pill{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--primary-50);color:var(--primary-600)}
+.dsec.warn .pill{background:var(--conflict-50);color:#A86A06}
+.dgroup{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.dgroup.ver{border-color:#F6DDA6}
+.dg-head{display:flex;align-items:center;gap:10px;font-size:13px}
+.dg-head .muted{font-size:12px}
+.dg-cards{display:flex;gap:10px}
+.dc{width:330px;border:1.5px solid var(--line);border-radius:var(--r);padding:8px;display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 10px;position:relative;background:#fff}
+.dc .th{grid-row:1/5;width:64px;height:64px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:26px}
+.dc .fn{font-family:"Cascadia Code",Consolas,monospace;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:62px}
+.dc .fo{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc .meta{font-size:11.5px;color:var(--text-2)}
+.dc .why{font-size:11px;color:var(--muted)}
+.dc .badge2{position:absolute;top:7px;right:8px;font-size:10px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:999px}
+.dc.keep{border-color:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.14)}
+.dc.keep .badge2{background:var(--primary);color:#fff}
+.dc.drop{border-style:dashed;border-color:#F3B4B4;background:#FFFBFB}
+.dc.drop .badge2{background:var(--danger-50);color:var(--danger-700)}
+.dc.drop .th{opacity:.55}
+.dc.open .badge2{background:#F0F2F6;color:var(--text-2)}
+.dc .newer{color:var(--primary-600);font-weight:700}
+.dc .act{font-size:11.5px;color:var(--primary-600);font-weight:600}
+.g-bb{background:linear-gradient(135deg,#EAF2FE,#D6E6FD)}
+.g-cas{background:linear-gradient(135deg,#FDEBF3,#FAD3E5)}
+.menu .mi .tick2{width:14px;color:var(--primary-600);font-weight:800}
+.menu .mi-sub2{font-size:11px;color:var(--muted);padding:0 10px 6px 34px;margin-top:-7px}
+
+/* Problems */
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+.pc{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);padding:14px 16px;display:flex;flex-direction:column;gap:9px;position:relative}
+.pc.danger{border-left:3px solid var(--danger)}
+.pc.amber{border-left:3px solid var(--conflict)}
+.pc.grey{border-left:3px solid var(--faint)}
+.pc .ph{display:flex;align-items:center;gap:10px}
+.pc .pi{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.pc.danger .pi{background:var(--danger-50);color:var(--danger-700)}
+.pc.amber .pi{background:var(--conflict-50);color:#A86A06}
+.pc.grey .pi{background:#F0F2F6;color:var(--text-2)}
+.pc .pt{font-size:14px;font-weight:700}
+.pc .pn{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:#F0F2F6;color:var(--text-2)}
+.pc .pd{font-size:12.5px;color:var(--text-2);line-height:1.45}
+.pc .pl{display:flex;flex-direction:column;gap:3px;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--text-2)}
+.pc .pl .to{color:var(--primary-600)}
+.pc .pl .more{font-family:var(--font);color:var(--muted)}
+.pc .pa{display:flex;gap:8px;align-items:center;margin-top:2px}
+.pc .pa .note{font-size:11.5px;color:var(--muted)}
+.cf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:7px 0;border-top:1px solid var(--line-2);font-size:11.5px}
+.cf .fx{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cf .rt{font-size:11px;color:var(--muted)}
+.cf .acts{grid-row:1/3;grid-column:2;display:flex;gap:6px}
+.confirm{width:420px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.confirm .t{font-size:14px;font-weight:700}
+.confirm .d{font-size:12.5px;color:var(--text-2)}
+.confirm .mv{display:flex;flex-direction:column;gap:3px;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:6px;padding:8px 10px;color:var(--text-2)}
+.confirm .mv .to{color:var(--primary-600)}
+.confirm .row2{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.confirm .row2 .note{margin-right:auto;font-size:11.5px;color:var(--muted)}
+.allclear{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--text-2);background:var(--primary-50);border:1px solid var(--primary-100);border-radius:var(--r);padding:9px 14px}
+
+/* Merge dialog */
+.veil{position:absolute;inset:0;background:rgba(26,31,44,.38)}
+.dialog{position:absolute;left:50%;top:84px;transform:translateX(-50%);width:760px;background:var(--panel);border-radius:var(--r-xl);box-shadow:var(--sh-3);display:flex;flex-direction:column;overflow:hidden}
+.dlg-h{padding:18px 22px 12px;border-bottom:1px solid var(--line-2)}
+.dlg-h .t{font-size:18px;font-weight:700}
+.dlg-h .s{font-size:12.5px;color:var(--muted);margin-top:2px}
+.dlg-b{padding:16px 22px;display:flex;flex-direction:column;gap:14px}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld .l{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.namebox{display:flex;align-items:center;height:36px;border:1.5px solid var(--primary);border-radius:var(--r);padding:0 10px;font-family:"Cascadia Code",Consolas,monospace;font-size:12.5px;box-shadow:0 0 0 3px rgba(22,180,126,.14)}
+.namebox .ext{margin-left:auto;color:var(--muted)}
+.fld .h{font-size:11.5px;color:var(--muted)}
+.chk2{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.ck{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;padding:9px 12px;border-top:1px solid var(--line-2);font-size:12.5px;align-items:start}
+.ck:first-child{border-top:0}
+.ck .ic{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
+.ck .ic.ok{background:var(--primary-50);color:var(--primary-600)}
+.ck .ic.out{background:#F0F2F6;color:var(--text-2)}
+.ck .ic.warn{background:var(--conflict-50);color:#A86A06}
+.ck .sub{grid-column:2/4;font-size:11.5px;color:var(--muted)}
+.ck .sub .mono{font-size:11px}
+.ck .r{font-size:11.5px;color:var(--muted)}
+.ck.conflict{background:#FFFCF4}
+.rad2{display:flex;flex-direction:column;gap:5px;grid-column:2/4;margin-top:4px}
+.rad2 span{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
+.rad2 i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--faint);display:inline-block}
+.rad2 i.on{border:4.5px solid var(--primary)}
+.info{font-size:12px;color:var(--text-2);background:var(--panel-2);border:1px solid var(--line-2);border-radius:var(--r);padding:9px 12px}
+.dlg-f{display:flex;align-items:center;gap:10px;padding:14px 22px;border-top:1px solid var(--line-2);background:var(--panel-2)}
+.dlg-f .s{font-size:12px;color:var(--muted);margin-right:auto}
+.prog{position:absolute;right:28px;bottom:70px;width:330px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.prog .t{font-size:13px;font-weight:700}
+.stages{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-2)}
+.stages span{display:flex;gap:8px;align-items:center}
+.stages .d{color:var(--primary-600)}
+.stages .now{font-weight:700;color:var(--text)}
+.stages .todo{color:var(--faint)}
+.bar{height:6px;border-radius:999px;background:var(--line-2);overflow:hidden}
+.bar i{display:block;height:100%;width:58%;background:var(--primary);border-radius:999px}
+.prog .s{font-size:11.5px;color:var(--muted)}
+
+/* Merged view */
+.mtable{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);overflow:hidden}
+.mrow{display:grid;grid-template-columns:40px minmax(0,1.6fr) 150px 120px 150px 200px;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line-2);font-size:12.5px}
+.mrow.h{border-top:0;padding:9px 16px;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted);background:var(--panel-2)}
+.mrow .mi2{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px}
+.mrow .nm{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .fo{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .st{font-size:12px;color:var(--primary-600);font-weight:600}
+.mrow .st.warn{color:#A86A06}
+.mrow .ac{display:flex;gap:6px;justify-content:flex-end}
+.mrow.open{background:#F5FBF8}
+.orig{padding:6px 16px 12px 68px;background:#FAFBFD;border-top:1px solid var(--line-2);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 24px}
+.orig span{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--text-2);display:flex;gap:8px;white-space:nowrap;overflow:hidden}
+.orig span em{font-style:normal;margin-left:auto;color:var(--muted)}
+.orig .h2{grid-column:1/-1;font-family:var(--font);font-size:11.5px;color:var(--muted);padding:4px 0}
+.cardm{width:180px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);overflow:hidden}
+.cardm .tm{height:110px;display:flex;align-items:center;justify-content:center;font-size:34px;position:relative}
+.cardm .tm .stack{position:absolute;left:8px;top:8px;font-size:10.5px;font-weight:800;background:var(--text);color:#fff;border-radius:999px;padding:2px 8px}
+.cardm .cb2{padding:8px 10px;font-size:12px}
+.cardm .cb2 .n2{font-weight:600}
+.cardm .cb2 .m{font-size:11px;color:var(--muted)}
+
+/* ---------- lock (this proposal) ---------- */
+.callout{position:absolute;background:var(--tuning-50);border:1px solid #FBE2B0;color:#7A4A06;border-radius:var(--r);padding:8px 12px;font-size:12px;max-width:300px;box-shadow:var(--sh-2);z-index:7}
+.callout b{color:#5C3700}
+.tip{position:absolute;background:#1A1F2C;color:#fff;font-size:11.5px;line-height:1.45;border-radius:6px;padding:7px 10px;box-shadow:var(--sh-2);z-index:8;max-width:260px}
+.tip b{color:#fff}
+.tip::before{content:"";position:absolute;width:8px;height:8px;background:#1A1F2C;transform:rotate(45deg)}
+.tip.up::before{top:-4px;left:14px}
+.tip.up-r::before{top:-4px;right:18px}
+.lock{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;background:var(--bb-50);color:var(--bb-700);flex-shrink:0}
+.lock svg{width:11px;height:11px}
+.card-lock{position:absolute;left:8px;top:8px;width:22px;height:22px;border-radius:50%;background:var(--bb-700);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.card-lock svg{width:12px;height:12px}
+.card.hovered{box-shadow:var(--sh-2)}
+.group-head .gpath{font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--text)}
+.group-head .gpath small{color:var(--muted);font-weight:400;font-size:12.5px}
+.ghint{font-size:12px;color:var(--bb-700)}
+.ghint.muted{color:var(--muted)}
+.lockbtn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px;border-radius:7px;border:1px solid var(--line);background:var(--panel);font-size:12px;font-weight:600;color:var(--text-2);white-space:nowrap;box-shadow:var(--sh-1)}
+.lockbtn svg{width:13px;height:13px}
+.lockbtn.hover{border-color:#B9C3D6;background:#F7F9FC}
+.tn.locked{background:var(--bb-50);border-left-color:var(--bb)}
+.tn.locked .meta{color:var(--bb-700);font-weight:600}
+.tn.locked .nm{display:flex;align-items:center;gap:6px}
+.tn .rowlock{margin-left:8px;display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 7px;border-radius:5px;background:var(--panel);border:1px solid var(--line);font-size:10.5px;font-weight:700;color:var(--bb-700)}
+.tn .rowlock svg{width:10px;height:10px}
+.tn.hov{background:#F2F4F8}
+.stat.lockstat{background:var(--bb-50);border-color:#CFE0FD}
+.stat.lockstat .v{color:var(--bb-700)}
+.d-lock{border:1px solid #CFE0FD;background:var(--bb-50);border-radius:var(--r);padding:10px 12px;font-size:12px;color:var(--bb-700);display:flex;gap:10px;align-items:flex-start}
+.d-lock b{color:#1C3F86}
+.d-lock .link{color:var(--bb-700)}
+.banner2{display:flex;align-items:center;gap:10px;background:var(--conflict-50);border:1px solid #FBE2B0;color:#7A4A06;border-radius:var(--r);padding:9px 14px;font-size:12.5px}
+.banner2 .acts{margin-left:auto;display:flex;gap:8px}
+.mini{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:6px;background:var(--panel);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--text-2)}
+table.rules{width:100%;border-collapse:collapse;font-size:12.5px}
+table.rules td{padding:7px 10px;border-bottom:1px solid var(--line-2);vertical-align:top}
+table.rules td:first-child{font-weight:600;color:var(--text);width:22%}
+</style>
+</head>
+<body>
+
+<style>
+/* ---------- categories (proposal) ---------- */
+.cdlg{position:absolute;left:50%;top:56px;transform:translateX(-50%);width:960px;height:770px;background:var(--panel);border-radius:var(--r-xl);box-shadow:var(--sh-3);display:flex;flex-direction:column;overflow:hidden}
+.cdlg .dlg-h{display:flex;align-items:flex-start;gap:16px}
+.cdlg .dlg-h .grow{flex:1}
+.ct{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.ct-head,.ct-row{display:grid;grid-template-columns:30px minmax(0,1.3fr) 110px minmax(0,1.5fr) 76px 120px;align-items:center;gap:12px;padding:0 22px}
+.ct-head{height:34px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line-2);background:var(--panel-2)}
+.ct-head .fx{font-size:9.5px;font-weight:800;letter-spacing:0;background:#EEF0F5;color:var(--text-2);border-radius:4px;padding:1px 5px;margin-left:6px;text-transform:none}
+.ct-row{height:40px;border-bottom:1px solid var(--line-2);font-size:13px}
+.ct-row.top{font-weight:600;background:#FCFCFE}
+.ct-row.sub .nmc{padding-left:22px}
+.ct-row.hov{background:#F5F7FB}
+.ct-row .sw{width:12px;height:12px;border-radius:4px;display:inline-block}
+.ct-row .sw.ghost{border:1.5px dashed var(--faint);background:none}
+.nmc{display:flex;align-items:center;gap:8px;min-width:0}
+.nmc .was{font-size:11.5px;font-weight:400;color:var(--muted)}
+.nmc .was .link{color:var(--primary-600);font-weight:600}
+.yours{font-size:10px;font-weight:700;color:var(--script-700);background:var(--script-50);border-radius:4px;padding:1px 6px}
+.short{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;color:var(--text-2)}
+.tdec{font-size:12px;color:var(--muted)}
+.tdec .mono{font-size:11.5px}
+.fchip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:6px;background:var(--primary-50);border:1px solid var(--primary-100);color:var(--primary-600);font-size:12px;font-weight:600;font-family:"Cascadia Code",Consolas,monospace}
+.fchip.dim{background:#F3F4F7;border-color:var(--line);color:var(--muted);font-family:var(--font);font-weight:500}
+.cnt{font-size:12px;color:var(--muted);text-align:right}
+.acts{display:flex;gap:6px;justify-content:flex-end}
+.ib{height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:11.5px;font-weight:600;color:var(--text-2);display:inline-flex;align-items:center;gap:4px}
+.ib.ghost{border-color:transparent;background:none;color:var(--muted)}
+.ib.dng{color:var(--danger-700)}
+.editbox{display:flex;align-items:center;height:28px;border:1.5px solid var(--primary);border-radius:6px;padding:0 8px;font-size:13px;box-shadow:0 0 0 3px rgba(22,180,126,.14);background:#fff;min-width:150px}
+.editbox.bad{border-color:var(--danger);box-shadow:0 0 0 3px rgba(239,68,68,.12)}
+.editbox.mono{font-family:"Cascadia Code",Consolas,monospace;font-size:12px}
+.err{font-size:11.5px;color:var(--danger-700)}
+.addrow{display:flex;align-items:center;gap:10px;padding:12px 22px}
+.cnotice{margin:0 22px 12px;display:flex;align-items:flex-start;gap:10px;background:var(--moved-50);border:1px solid #CFE0FD;color:#1D4C9C;border-radius:var(--r);padding:9px 14px;font-size:12.5px}
+.cnotice b{color:#173E80}
+.panes{flex:1;display:grid;grid-template-columns:repeat(2,1fr);gap:28px;padding:36px 44px;background:var(--bg)}
+.card2{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-2);display:flex;flex-direction:column;overflow:hidden}
+.card2 .hd{padding:12px 16px;border-bottom:1px solid var(--line-2);font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:8px}
+.card2 .hd small{font-weight:500;color:var(--muted);font-size:12px}
+.card2 .bd{padding:14px 16px;display:flex;flex-direction:column;gap:10px;font-size:12.5px;color:var(--text-2)}
+.card2 .ft{padding:10px 16px;border-top:1px solid var(--line-2);background:var(--panel-2);display:flex;justify-content:flex-end;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border:1px solid var(--line);border-radius:var(--r)}
+.opt.on{border-color:var(--primary);box-shadow:0 0 0 3px rgba(22,180,126,.12)}
+.opt i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--faint);flex:none;margin-top:2px}
+.opt.on i{border:4.5px solid var(--primary)}
+.opt .t{font-weight:600;color:var(--text)}
+.opt .s{font-size:11.5px;color:var(--muted)}
+.swatches{display:flex;gap:8px}
+.swatches span{width:22px;height:22px;border-radius:6px}
+.swatches span.on{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--text)}
+.sel{display:inline-flex;align-items:center;justify-content:space-between;height:30px;border:1px solid var(--line);border-radius:6px;padding:0 10px;font-size:12.5px;background:#fff;min-width:220px}
+.pathprev{font-family:"Cascadia Code",Consolas,monospace;font-size:11.5px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:6px;padding:7px 10px;color:var(--text-2)}
+.pathprev b{color:var(--primary-600)}
+.picker{width:300px}
+.picker .srch{margin:8px;height:30px;border:1.5px solid var(--primary);border-radius:6px;display:flex;align-items:center;padding:0 8px;font-size:12.5px}
+.picker .pi{display:flex;align-items:center;gap:8px;height:30px;padding:0 12px;font-size:12.5px}
+.picker .pi.hover{background:#F2F4F8}
+.picker .pi .crumbs{color:var(--muted)}
+.picker .pi .n{margin-left:auto;font-size:11px;color:var(--muted)}
+.picker .pnote{padding:6px 12px 10px;font-size:11.5px;color:var(--muted);border-top:1px solid var(--line-2)}
+.ownfolder{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:5px;background:var(--primary-50);color:var(--primary-600);font-size:11px;font-weight:700}
+.navp{display:flex;align-items:center}
+.navp .pen{margin-left:auto;margin-right:6px;color:var(--muted);font-size:12px}
+.d-cat{display:flex;flex-direction:column;gap:4px;font-size:12.5px;background:var(--script-50);border:1px solid #E2D6FD;border-radius:var(--r);padding:9px 11px;color:#4B2A99}
+.d-cat .link{color:var(--script-700);font-weight:600}
+.tn .own{margin-left:6px}
+</style>
+
+<div class="notes">
+  <h2>Categories: rename, your own folders, custom categories (proposal)</h2>
+  <div class="wide">
+    One screen, <b>Categories</b>, for everything about where a category lives and what it's called. It is designed
+    whole now and built in three steps: <b>C</b> names (rename “Create-a-Sim” to “CAS”), <b>F</b> folders (“my
+    <span class="mono">Mods\CC Hair</span> is the Hair folder”), <b>D</b> your own categories and subcategories. Each
+    step adds columns to the same screen, so nothing built earlier has to change. No step moves a file by itself:
+    files move the next time you organize, and the preview shows exactly which.
+  </div>
+  <div>
+    <h3>Names (C)</h3>
+    <ul>
+      <li>A category has <b>one name</b>: the label in the library <b>and</b> its folder name.</li>
+      <li>A <b>short name</b> is used by the <span class="mono">{Cat}</span> templates (<span class="mono">CAS_Hair</span>).</li>
+      <li>Renamed rows show the default and “Reset”.</li>
+      <li>Files already organized under the old name move at the next organize.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Folders (F)</h3>
+    <ul>
+      <li>By default the template decides where a category's files go.</li>
+      <li>You can give a category or subcategory <b>its own folder</b> instead. Its files go into it, with creator folders inside when the template has them.</li>
+      <li>Set it here, or from a folder header in the library: “Use as category folder…”.</li>
+      <li>Works with locks: a locked Hair folder keeps what's in it, and new hair still goes in.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Your own categories (D)</h3>
+    <ul>
+      <li><b>+ New category</b>: on its own (with a colour), or as a subcategory of any category, like Hair.</li>
+      <li>Put files in it from the library: select cards → <b>Move to category…</b>.</li>
+      <li>The app never forgets what it detected: “Reset” puts a file back.</li>
+      <li>Deleting a category sends its files back to what was detected.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="frame-label">1 · The Categories screen (all three steps built: C names, F folders, D your own)</div>
+<section class="frame">
+  <div class="titlebar"><span>CC Organizer — Library</span><div class="win-ctrls"><span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl">✕</span></div></div>
+  <div style="flex:1;position:relative;background:var(--bg)">
+    <div class="scrim"></div>
+    <div class="cdlg">
+      <div class="dlg-h"><div class="grow"><div class="t">Categories</div><div class="s">Names are also folder names. Nothing moves until you organize.</div></div><span class="input" style="width:220px;height:30px">🔍 <span class="muted">Find a category</span></span><span class="close-x">✕</span></div>
+      <div class="ct">
+        <div class="ct-head"><span></span><span>Name <span class="fx">C</span></span><span>Short <span class="fx">C</span></span><span>Folder <span class="fx">F</span></span><span style="text-align:right">Files</span><span></span></div>
+        <div class="ct-row top"><span class="sw" style="background:var(--cas)"></span><span class="nmc">CAS <span class="was">was Create-a-Sim · <span class="link">Reset</span></span></span><span class="short">CAS</span><span class="tdec">Template decides</span><span class="cnt">1,102</span><span class="acts"></span></div>
+        <div class="ct-row sub"><span></span><span class="nmc">Hair</span><span class="short">Hair</span><span><span class="fchip">📁 Mods\CC Hair</span></span><span class="cnt">412</span><span class="acts"></span></div>
+        <div class="ct-row sub hov"><span></span><span class="nmc">Long hair <span class="yours">yours</span></span><span class="short">LongHair</span><span class="tdec">Template decides</span><span class="cnt">38</span><span class="acts"><span class="ib">✎ Rename</span><span class="ib ghost">⋯</span></span></div>
+        <div class="ct-row sub"><span></span><span class="nmc">Tops</span><span class="short">Tops</span><span class="tdec">Template decides</span><span class="cnt">220</span><span class="acts"></span></div>
+        <div class="ct-row sub"><span></span><span class="nmc">Shoes</span><span class="short">Shoes</span><span class="tdec">Template decides</span><span class="cnt">141</span><span class="acts"></span></div>
+        <div class="ct-row sub"><span></span><span class="nmc muted">… 8 more</span><span></span><span></span><span class="cnt">291</span><span class="acts"></span></div>
+        <div class="ct-row top"><span class="sw" style="background:var(--bb)"></span><span class="nmc">Build-Buy</span><span class="short">BB</span><span class="tdec">Template decides</span><span class="cnt">391</span><span class="acts"></span></div>
+        <div class="ct-row sub"><span></span><span class="nmc">Kitchen <span class="yours">yours</span></span><span class="short">Kitchen</span><span><span class="fchip">📁 Mods\Kitchen stuff</span></span><span class="cnt">54</span><span class="acts"></span></div>
+        <div class="ct-row top"><span class="sw" style="background:var(--script)"></span><span class="nmc">Script Mods</span><span class="short">Script</span><span><span class="fchip dim">Scripts stay where they load</span></span><span class="cnt">58</span><span class="acts"></span></div>
+        <div class="ct-row top"><span class="sw" style="background:var(--tuning)"></span><span class="nmc">Gameplay &amp; Tuning</span><span class="short">Tuning</span><span class="tdec">Template decides</span><span class="cnt">31</span><span class="acts"></span></div>
+        <div class="ct-row top"><span class="sw" style="background:var(--pose)"></span><span class="nmc">Poses &amp; Animations</span><span class="short">Poses</span><span class="tdec">Template decides</span><span class="cnt">22</span><span class="acts"></span></div>
+        <div class="ct-row top"><span class="sw" style="background:#E8590C"></span><span class="nmc">Holiday <span class="yours">yours</span></span><span class="short">Holiday</span><span class="tdec">Template decides</span><span class="cnt">64</span><span class="acts"></span></div>
+        <div class="ct-row sub"><span></span><span class="nmc">Christmas <span class="yours">yours</span></span><span class="short">Xmas</span><span class="tdec">Template decides</span><span class="cnt">41</span><span class="acts"></span></div>
+        <div class="ct-row top"><span class="sw" style="background:var(--default)"></span><span class="nmc">Other</span><span class="short">Other</span><span class="tdec">Template decides</span><span class="cnt">18</span><span class="acts"></span></div>
+        <div class="addrow"><span class="ib" style="height:28px;padding:0 12px;color:var(--primary-600)">＋ New category <span class="fx" style="font-size:9.5px;background:#EEF0F5;color:var(--text-2);border-radius:4px;padding:1px 5px">D</span></span><span class="muted" style="font-size:12px">On its own, or inside any category as a subcategory.</span></div>
+      </div>
+      <div class="cnotice"><span>ℹ</span><div><b>Next time you organize:</b> 846 files already in <span class="mono">Create-a-Sim</span> move to <span class="mono">CAS</span>, and 412 hair files go to <span class="mono">Mods\CC Hair</span>. The organize preview shows each one before anything moves.</div></div>
+      <div class="dlg-f"><span class="s">3 changes</span><span class="btn">Cancel</span><span class="btn btn-primary">Save changes</span></div>
+    </div>
+    <div class="callout" style="left:16px;top:150px;max-width:210px"><b>Renamed:</b> the old name and “Reset” show next to the new one. The same name is the library label and the folder.</div>
+    <div class="callout" style="left:16px;top:330px;max-width:210px"><b>Your own</b> categories and subcategories carry a “yours” tag. Subcategories show the parent's colour, like Hair.</div>
+    <div class="callout" style="left:1214px;top:180px;max-width:210px"><b>On hover:</b> Rename, and ⋯ for Short name, Folder…, Reset, Delete (yours only). Double-click a name to rename it.</div>
+    <div class="callout" style="left:1214px;top:460px;max-width:210px"><b>Script Mods</b> has no folder choice: scripts that already load stay where they are (their settings live next to them).</div>
+    <div class="callout" style="left:16px;top:560px;max-width:210px"><b>Save changes</b> saves the names and folders in one go. Cancel drops them. They're settings: History doesn't list them, but the next organize is undoable as always.</div>
+  </div>
+</section>
+
+<div class="frame-label">2 · Editing: rename, a category's own folder, a new category, deleting one</div>
+<section class="frame">
+  <div class="titlebar"><span>CC Organizer — Categories (close-ups)</span><div class="win-ctrls"><span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl">✕</span></div></div>
+  <div class="panes">
+    <div class="card2">
+      <div class="hd">Rename <small>(C) · inline in the list</small></div>
+      <div class="bd">
+        <div class="ct-row top" style="padding:0;grid-template-columns:20px 1fr;border:0"><span class="sw" style="background:var(--cas)"></span><span class="editbox">CAS▍</span></div>
+        <div class="fld"><span class="h">Short name, for <span class="mono">{Cat}</span> templates: <span class="editbox mono" style="min-width:90px;height:24px;display:inline-flex">CAS</span></span></div>
+        <div class="info">Folder name: <b class="mono">CAS</b>. 846 files already in <span class="mono">Create-a-Sim</span> will move to <span class="mono">CAS</span> next time you organize.</div>
+        <div style="height:6px"></div>
+        <div class="ct-row sub" style="padding:0;grid-template-columns:1fr;border:0"><span class="editbox bad">Tops▍</span></div>
+        <span class="err">Another subcategory of CAS is already called “Tops”.</span>
+        <span class="muted" style="font-size:11.5px">Also refused: an empty name, “Tray”, and a short name another category already uses (two categories would share one <span class="mono">CAS_…</span> folder). Characters a folder can't have are replaced as you type.</span>
+      </div>
+      <div class="ft"><span class="ib">Esc: cancel</span><span class="ib" style="color:var(--primary-600)">Enter: keep</span></div>
+    </div>
+
+    <div class="card2">
+      <div class="hd">Folder for Hair <small>(F) · from ⋯ → Folder…</small></div>
+      <div class="bd">
+        <div class="opt"><i></i><div><div class="t">Template decides</div><div class="s">Today: <span class="mono">Mods\CAS\Hair\{Creator}</span> with “Category / Subcategory / Creator”</div></div></div>
+        <div class="opt on"><i></i><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div class="t">My own folder</div><div style="display:flex;gap:8px;align-items:center"><span class="input mono" style="flex:1;height:30px">Mods\CC Hair</span><span class="ib" style="height:30px">Choose…</span></div><div class="s">Hair goes into it, with creator folders inside: <span class="mono">CC Hair\simsTrouble</span>. Files already in it stay where they are.</div></div></div>
+        <div class="pathprev">Mods\<b>CC Hair</b>\simsTrouble\simsTrouble_WavyBob_Hair.package</div>
+        <span class="err">Refused with a reason: Mods itself, Tray, Mods_Disabled, a folder another category uses, or one deeper than Resource.cfg allows (“Mods\a\b\c\d\e is 5 deep; your Resource.cfg allows 5 with the creator folder”).</span>
+      </div>
+      <div class="ft"><span class="btn">Cancel</span><span class="btn btn-primary">Use this folder</span></div>
+    </div>
+
+    <div class="card2">
+      <div class="hd">New category <small>(D)</small></div>
+      <div class="bd">
+        <div class="fld"><span class="l">Name</span><span class="editbox">Long hair▍</span></div>
+        <div class="fld"><span class="l">Inside</span><span class="sel">CAS <span class="muted">▾</span></span><span class="h">“Nothing (a category of its own)”, or any category: the new one becomes its subcategory, like Hair.</span></div>
+        <div class="fld"><span class="l">Colour</span><div class="swatches"><span style="background:#E8590C"></span><span style="background:#0CA678"></span><span style="background:#7048E8" class="on"></span><span style="background:#1098AD"></span><span style="background:#D6336C"></span><span style="background:#495057"></span></div><span class="h">Only for a category of its own; a subcategory shows its parent's colour.</span></div>
+        <div class="pathprev">Folder: Mods\<b>CAS\Long hair</b>\{Creator} · short name <b>LongHair</b></div>
+      </div>
+      <div class="ft"><span class="btn">Cancel</span><span class="btn btn-primary">Create</span></div>
+    </div>
+
+    <div class="card2">
+      <div class="hd">Delete “Long hair”? <small>(D) · yours only</small></div>
+      <div class="bd">
+        <div>Its <b>38 files</b> go back to what the app detected for them: <b>Hair</b> (35), <b>Hats</b> (3).</div>
+        <div class="info">Nothing moves now. Next time you organize, they go to Hair's and Hats' folders.</div>
+        <span class="muted" style="font-size:11.5px">Built-in categories can't be deleted, only renamed and reset.</span>
+      </div>
+      <div class="ft"><span class="btn">Cancel</span><span class="btn" style="background:var(--danger);color:#fff;border-color:var(--danger)">Delete category</span></div>
+    </div>
+  </div>
+</section>
+
+<div class="frame-label">3 · In the library: the sidebar pencil, “Move to category…”, “Use as category folder…”, the details pane</div>
+<section class="frame">
+  <div class="titlebar"><span>CC Organizer — Library</span><div class="win-ctrls"><span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl">✕</span></div></div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M4 7.5 12 12l8-4.5M12 12v9" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+      </div>
+      <div><div class="brand-name">CC Organizer</div><div class="brand-sub">for The Sims 4</div></div>
+    </div>
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#8A91A3" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="#8A91A3" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Search 1,636 items, creators, files…</span>
+      <span class="kbd">Ctrl K</span>
+    </div>
+    <div class="filters">
+      <span class="chip">Category <span class="caret">▼</span></span>
+      <span class="chip">Creator <span class="caret">▼</span></span>
+      <span class="chip">Source <span class="caret">▼</span></span>
+      <span class="chip">Status <span class="caret">▼</span></span>
+    </div>
+    <div class="topbar-right">
+      <span class="game-pill"><span class="pulse"></span>Game not running ✓</span>
+      <span class="vsep"></span>
+      <span class="btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" stroke="#4A5163" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Scan</span>
+      <span class="btn btn-primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 7h7l2 2h9v10H3V7Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="m10 14 2 2 4-4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Organize…</span>
+    </div>
+  </header>
+  <div class="body">
+    <aside class="sidebar">
+      <div class="nav">All items <span class="n">1,636</span></div>
+      <div class="nav">Recently added <span class="n">214</span></div>
+      <div class="side-sec">CATEGORIES</div>
+      <div class="nav parent navp hov" style="background:#F2F4F8"><span class="sw" style="background:var(--cas)"></span>CAS<span class="pen">✎</span><span class="n" style="margin-left:0">1,102</span></div>
+      <div class="nav" style="padding-left:36px">Hair <span class="n">374</span></div>
+      <div class="nav active" style="padding-left:36px">Long hair <span class="n">38</span></div>
+      <div class="nav" style="padding-left:36px">Tops <span class="n">220</span></div>
+      <div class="nav parent"><span class="sw" style="background:var(--bb)"></span>Build-Buy <span class="n">391</span></div>
+      <div class="nav parent"><span class="sw" style="background:#E8590C"></span>Holiday <span class="n">64</span></div>
+      <div class="nav" style="color:var(--primary-600);font-weight:600">✎ Manage categories…</div>
+      <div class="side-sec">STATUS</div>
+      <div class="nav warn">Problems <span class="n">6</span></div>
+      <div class="nav">Disabled <span class="n">31</span></div>
+    </aside>
+    <main class="main" style="position:relative">
+      <div class="toolbar"><div class="crumb">CAS › Long hair <small>38 items</small></div><span class="grow"></span><div class="seg"><span>Creator</span><span>Category</span><span class="on">Folder</span></div></div>
+      <div class="content">
+        <div>
+          <div class="group-head"><span style="font-size:15px">📁</span><span class="gpath"><small>Mods\</small>CC Hair</span><span class="gcount">412 items</span><span class="ownfolder">📁 Hair folder</span><span class="line"></span><span class="lockbtn">Change…</span></div>
+          <div class="grid">
+<div class="card"><div class="thumb g-pink">💇</div><div class="card-body"><div class="card-name">Hailey Hair</div><div class="card-meta"><span class="tag tag-cas">Long hair</span><span class="size">2.1 MB</span></div></div></div>
+<div class="card selected"><div class="thumb g-rose">💇</div><div class="card-body"><div class="card-name">Luxe Chignon</div><div class="card-meta"><span class="tag tag-cas">Long hair</span><span class="size">1.7 MB</span></div></div></div>
+<div class="card selected"><div class="thumb g-peach">💇</div><div class="card-body"><div class="card-name">Curly Afro v3</div><div class="card-meta"><span class="tag tag-cas">Hair</span><span class="size">2.4 MB</span></div></div></div>
+<div class="card"><div class="thumb g-pink">💇</div><div class="card-body"><div class="card-name">Ribbon Ponytail</div><div class="card-meta"><span class="tag tag-cas">Long hair</span><span class="size">1.1 MB</span></div></div></div>
+          </div>
+        </div>
+        <div>
+          <div class="group-head"><span style="font-size:15px">📁</span><span class="gpath"><small>Mods\</small>new stuff dec</span><span class="gcount">846 items</span><span class="line"></span><span class="lockbtn hover">📁 Use as category folder…</span><span class="lockbtn">Lock folder</span></div>
+          <div class="grid">
+<div class="card"><div class="thumb g-blue">🛋️</div><div class="card-body"><div class="card-name">Velvet Sofa</div><div class="card-meta"><span class="tag tag-bb">Build-Buy</span><span class="size">4.8 MB</span></div></div></div>
+<div class="card"><div class="thumb g-sky">🎄</div><div class="card-body"><div class="card-name">Tinsel Tree</div><div class="card-meta"><span class="tag" style="background:#FDEBDD;color:#A9440A">Christmas</span><span class="size">0.9 MB</span></div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="pop menu" style="left:200px;top:250px">
+        <div class="mi">Show in Explorer</div>
+        <div class="msep"></div>
+        <div class="mi hover">🏷 Move 2 files to category…<span class="k">▸</span></div>
+        <div class="mi">Lock 2 files</div>
+        <div class="msep"></div>
+        <div class="mi">Disable</div>
+      </div>
+      <div class="pop picker" style="left:468px;top:290px">
+        <div class="srch">long▍</div>
+        <div class="pi hover"><span class="sw" style="background:var(--cas);width:10px;height:10px;border-radius:3px;display:inline-block"></span><span class="crumbs">CAS ›</span> Long hair<span class="n">38</span></div>
+        <div class="pi"><span class="sw" style="background:var(--cas);width:10px;height:10px;border-radius:3px;display:inline-block"></span><span class="crumbs">CAS › Hair ›</span>…</div>
+        <div class="pi" style="color:var(--primary-600);font-weight:600">＋ New category “long”…</div>
+        <div class="pnote">Changes no file now: they move to the category's folder next time you organize.</div>
+      </div>
+    </main>
+    <aside class="details">
+      <div class="details-scroll">
+        <div class="hero g-rose">💇</div>
+        <div><div class="d-title">Luxe Chignon</div><div class="d-file mono">luxe_chignon_paris.package</div></div>
+        <div class="d-cat"><div><b>CAS › Long hair</b>: you chose this.</div><div>Detected: Hair · <span class="link">Reset to Hair</span></div></div>
+        <dl class="kv"><dt>Path</dt><dd class="mono">Mods\CC Hair\luxe_chignon_paris.package</dd><dt>Size</dt><dd>1.7 MB</dd></dl>
+      </div>
+      <div class="d-actions"><span class="btn">Disable</span><span class="btn">Show in Explorer</span></div>
+    </aside>
+  </div>
+  <div class="statusbar"><span><b>1,636 files</b></span><span class="sep">·</span><span>5.9 GB</span><span class="right"><span>2 selected</span></span></div>
+  <div class="callout" style="left:16px;top:600px;max-width:226px"><b>Sidebar:</b> a pencil on the hovered category row opens Categories at that row. “Manage categories…” opens it at the top. Your own categories and subcategories are listed with the built-in ones.</div>
+  <div class="callout" style="left:280px;top:610px;max-width:250px"><b>A category's own folder</b> is marked on its folder header (“Hair folder”); “Change…” opens Categories at Hair. Any other folder offers “Use as category folder…” (pick the category, or “+ New category”).</div>
+  <div class="callout" style="left:548px;top:610px;max-width:270px"><b>Move to category…</b> works like the creator picker: type to filter, or create one. Assigned files show the new tag at once; they move at the next organize. A locked file can be assigned but stays put (the picker says so).</div>
+  <div class="callout" style="left:1117px;top:500px;max-width:300px"><b>Details:</b> what you chose and what was detected, with “Reset”.</div>
+</section>
+
+<div class="frame-label">4 · Organize preview: renamed folders, a category's own folder, your own categories</div>
+<section class="frame">
+  <div class="titlebar"><span>CC Organizer — Library</span><div class="win-ctrls"><span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl">✕</span></div></div>
+  <div style="flex:1;position:relative;background:var(--bg)">
+    <div class="scrim"></div>
+    <div class="modal">
+      <div class="m-head"><div><div class="m-title">Organize Mods folder</div><div class="m-sub">1,636 files · nothing changes until you press Apply</div></div>
+        <div class="stepper"><span class="step done"><span class="num">✓</span>Template</span><span class="step-line done"></span><span class="step done"><span class="num">✓</span>Review creators</span><span class="step-line done"></span><span class="step cur"><span class="num">3</span>Preview</span><span class="step-line"></span><span class="step"><span class="num">4</span>Apply</span></div><span class="close-x">✕</span></div>
+      <div class="m-body">
+        <div class="m-left">
+          <div class="h-sec">Folder template</div>
+          <div class="tpl on"><b>Category / Creator</b><div class="tpl-desc mono" style="margin:4px 0 0">CAS/simsTrouble</div></div>
+          <div class="tpl"><b>Creator / Category</b></div>
+          <div class="tpl"><b>Category / Subcategory</b></div>
+          <div class="tpl"><b>Category_Subcategory / Creator</b><div class="tpl-desc mono" style="margin:4px 0 0">CAS_LongHair/simsTrouble</div></div>
+          <div class="h-sec" style="margin-top:6px">Categories</div>
+          <div class="info" style="display:flex;flex-direction:column;gap:4px"><span>2 renamed · 2 with their own folder · 3 of yours</span><span class="link" style="color:var(--primary-600);font-weight:600">✎ Names and folders…</span></div>
+        </div>
+        <div class="m-right">
+          <div class="row" style="gap:12px">
+            <div class="stat"><span class="v">1,260</span><span class="l">files will move</span></div>
+            <div class="stat"><span class="v">96</span><span class="l">new folders</span></div>
+            <div class="stat safe"><span class="v">0 deleted</span><span class="l">✓ fully undoable · 1 batch</span></div>
+          </div>
+          <div class="trees">
+            <div class="tree-col">
+              <div class="tree-head">Before <span class="pill" style="background:#F0F2F6;color:var(--text-2)">current</span><span class="path mono muted">Documents\EA\The Sims 4\Mods</span></div>
+              <div class="tree">
+                <div class="tn folder" style="padding-left:12px"><span class="ic">📁</span><span class="nm">Mods</span><span class="meta">1,636</span></div>
+                <div class="tn folder out" style="padding-left:30px"><span class="ic">▾</span><span class="nm">Create-a-Sim</span><span class="meta">emptied · renamed to CAS</span></div>
+                <div class="tn mv" style="padding-left:48px"><span class="ic">📄</span><span class="nm">velvet_heels_01.package</span><span class="meta">→ CAS</span></div>
+                <div class="tn mv" style="padding-left:48px"><span class="ic">📄</span><span class="nm">simsTrouble_WavyBob_Hair.package</span><span class="meta">→ CC Hair</span></div>
+                <div class="tn folder" style="padding-left:30px"><span class="ic">▾</span><span class="nm">CC Hair</span><span class="ownfolder own">📁 Hair folder</span><span class="meta">374 stay</span></div>
+                <div class="tn folder" style="padding-left:30px"><span class="ic">▾</span><span class="nm">new stuff dec</span><span class="meta">846</span></div>
+                <div class="tn mv" style="padding-left:48px"><span class="ic">📄</span><span class="nm">luxe_chignon_paris.package</span><span class="meta">→ CAS\Long hair</span></div>
+                <div class="tn mv" style="padding-left:48px"><span class="ic">📄</span><span class="nm">tinsel_tree.package</span><span class="meta">→ Holiday\Christmas</span></div>
+              </div>
+            </div>
+            <div class="tree-col">
+              <div class="tree-head">After <span class="pill" style="background:var(--primary-50);color:var(--primary-600)">preview</span><span class="path mono muted">Mods/{Category}/{Creator}/</span></div>
+              <div class="tree">
+                <div class="tn folder" style="padding-left:12px"><span class="ic">📁</span><span class="nm">Mods</span><span class="meta">1,636</span></div>
+                <div class="tn folder newf" style="padding-left:30px"><span class="ic">▾</span><span class="nm">CAS</span><span class="meta">690</span></div>
+                <div class="tn folder newf" style="padding-left:48px"><span class="ic">▸</span><span class="nm">Long hair</span><span class="meta">38</span></div>
+                <div class="tn folder newf" style="padding-left:48px"><span class="ic">▸</span><span class="nm">simsTrouble</span><span class="meta">64</span></div>
+                <div class="tn folder" style="padding-left:30px"><span class="ic">▾</span><span class="nm">CC Hair</span><span class="ownfolder own">📁 Hair folder</span><span class="meta">412</span></div>
+                <div class="tn folder newf" style="padding-left:48px"><span class="ic">▸</span><span class="nm">simsTrouble</span><span class="meta">← 38 move in</span></div>
+                <div class="tn folder newf" style="padding-left:30px"><span class="ic">▸</span><span class="nm">Holiday</span><span class="meta">64</span></div>
+                <div class="tn folder" style="padding-left:30px"><span class="ic">▸</span><span class="nm">Kitchen stuff</span><span class="ownfolder own">📁 Kitchen folder</span><span class="meta">54</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="m-foot"><span class="chk">☑ Create backup first</span><div class="right"><span class="btn">Cancel</span><span class="btn btn-primary">Apply organize · 1,260 files</span></div></div>
+    </div>
+    <div class="callout" style="left:60px;top:700px"><b>“Names and folders…”</b> opens Categories over the wizard. Saving there plans again at once, so a rename shows up in the trees before you leave.</div>
+    <div class="callout" style="left:560px;top:690px"><b>Rename:</b> “Create-a-Sim” is emptied and removed; its files reappear under “CAS”. Undo after Apply moves them all back, as for any organize.</div>
+    <div class="callout" style="left:1060px;top:690px"><b>Own folders</b> are marked in both trees. Hair already in “CC Hair” stays; new hair joins it in creator folders.</div>
+  </div>
+</section>
+
+<div class="notes">
+  <h2>Rules in detail</h2>
+  <div class="wide">
+    <table class="rules">
+      <tr><td>Where a file goes</td><td>1. Locked → stays. 2. The fixed rules (scripts that load stay, tray files to Tray, Resource.cfg and damaged files stay). 3. Its category (the one you chose, otherwise the detected one) has its own folder, or its parent does → there (the subcategory's folder wins). 4. Otherwise the template, with your names.</td></tr>
+      <tr><td>Names</td><td>One name per category, used as the label and as the folder (characters a folder can't have become “-”). Unique among siblings, also for short names. “Tray” is refused. Reset brings back the default.</td></tr>
+      <tr><td>Own folders</td><td>Somewhere under Mods, not Mods itself, not Tray or Mods_Disabled, not used by another category (a subcategory may sit inside its parent's folder), and within Resource.cfg's depth. Not for Script Mods. If the folder disappears, organize creates it again.</td></tr>
+      <tr><td>Your categories</td><td>On their own (with a colour), or a subcategory of any category (Build-Buy too), one level deep like Hair. Assigned by exact file: the choice follows the file through disable, enable and organize. A merged package keeps a category only if all its originals had the same one.</td></tr>
+      <tr><td>Deleting</td><td>Only your own. Its files go back to the detected category; its own folder setting goes with it. A top-level one with subcategories asks to delete those too.</td></tr>
+      <tr><td>Locks</td><td>Always win. A locked folder can also be a category's own folder: what's in it stays, new files of that category still go in.</td></tr>
+      <tr><td>Saving</td><td>Settings only, per library (per Mods folder). Nothing moves until you organize; the organize itself is one batch with Undo, as now.</td></tr>
+    </table>
+  </div>
+</div>
+
+</body>
+</html>

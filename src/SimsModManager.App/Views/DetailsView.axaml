@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SimsModManager.App.ViewModels"
              xmlns:conv="using:SimsModManager.App.Converters"
+             xmlns:controls="using:SimsModManager.App.Views.Controls"
              x:Class="SimsModManager.App.Views.DetailsView"
              x:DataType="vm:DetailsViewModel">
 
@@ -22,7 +23,7 @@
         <DockPanel IsVisible="{Binding IsSingle}">
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="16,12">
                 <Button Classes="secondary sm" Content="{Binding ToggleDisabledText}" Command="{Binding ToggleDisabledCommand}"
-                        ToolTip.Tip="Disabled files move to Mods_Disabled, where the game doesn't load them." />
+                        ToolTip.Tip="{Binding ToggleDisabledTip}" ToolTip.ShowOnDisabled="True" />
                 <Button Classes="secondary sm" Content="Show in Explorer" Command="{Binding RevealInExplorerCommand}" />
                 <Button Classes="secondary sm" Content="Copy path" Command="{Binding CopyPathCommand}" />
             </StackPanel>
@@ -55,6 +56,17 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </Border>
+                    <Border Classes="lockBox" IsVisible="{Binding IsLocked}">
+                        <DockPanel>
+                            <Border Classes="lockTile" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,0,10,0">
+                                <controls:LockGlyph />
+                            </Border>
+                            <StackPanel Spacing="4">
+                                <TextBlock TextWrapping="Wrap" Text="{Binding LockText}" />
+                                <Button Classes="link" Content="{Binding UnlockText}" Command="{Binding UnlockCommand}" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </DockPanel>
                     </Border>
                     <Border Classes="banner" IsVisible="{Binding IsDisabled}">
                         <TextBlock TextWrapping="Wrap" Text="Disabled: this file is in Mods_Disabled, so the game doesn't load it. Enable puts it back." />

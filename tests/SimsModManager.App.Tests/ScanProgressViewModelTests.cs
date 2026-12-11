@@ -29,6 +29,20 @@ public sealed class ScanProgressViewModelTests
     }
 
     [Fact]
+    public void Preparing_SaysSo_AndCanNoLongerBeCancelled()
+    {
+        using var vm = new ScanProgressViewModel(@"D:\The Sims 4");
+        vm.Report(new ScanProgress(10, 10, @"D:\The Sims 4\Mods\CAS\hair.package", EnumerationComplete: true));
+
+        vm.ShowPreparing();
+
+        Assert.Equal("Preparing your library…", vm.CountText);
+        Assert.True(vm.IsIndeterminate);
+        Assert.Null(vm.CurrentFile);
+        Assert.False(vm.CancelCommand.CanExecute(null));
+    }
+
+    [Fact]
     public void NoFilesYet_IsZeroPercent()
     {
         using var vm = new ScanProgressViewModel(@"D:\The Sims 4");

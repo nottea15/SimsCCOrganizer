@@ -65,6 +65,16 @@ public sealed partial class OrganizeWizardViewModel : ViewModelBase
     public OrganizePreviewViewModel Preview { get; }
     public OrganizeApplyViewModel Apply { get; }
 
+    /// <summary>A screen shown over the wizard (Categories, from the preview's "Category names…"), or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSheet))]
+    public partial ViewModelBase? Sheet { get; set; }
+
+    public bool HasSheet => Sheet is not null;
+
+    /// <summary>Category names were saved from the wizard: closing it reloads the library with them.</summary>
+    public bool CategoriesChanged { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Current), nameof(Steps), nameof(Title), nameof(Subtitle), nameof(IsReview), nameof(IsPreview), nameof(IsApply))]
     [NotifyCanExecuteChangedFor(nameof(BackCommand))]

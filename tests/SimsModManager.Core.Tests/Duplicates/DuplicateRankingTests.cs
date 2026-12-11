@@ -1,3 +1,4 @@
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Classification;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Duplicates;
@@ -59,6 +60,19 @@ public sealed class DuplicateRankingTests
 
         Assert.Same(organized, DuplicateRanking.Pick([loose, organized], KeepRule.OrganizedFolder));
         Assert.Same(loose, DuplicateRanking.Pick([loose, organized], KeepRule.OriginalName));
+    }
+
+    [Fact]
+    public void OrganizedFolder_FollowsARenamedCategory()
+    {
+        var names = CategoryCatalog.Default.With(new(new(Category.CreateASim), "CAS"));
+        var loose = Indexed("WavyBob.package");
+        var organized = Indexed(@"CAS\simsTrouble\WavyBob (1).package");
+        var oldFolder = Indexed(@"Create-a-Sim\simsTrouble\WavyBob (2).package");
+
+        Assert.True(DuplicateRanking.IsOrganized(organized, names));
+        Assert.False(DuplicateRanking.IsOrganized(oldFolder, names)); // the next organize moves it to CAS
+        Assert.Same(organized, DuplicateRanking.Pick([loose, oldFolder, organized], KeepRule.OrganizedFolder, names: names));
     }
 
     [Fact]

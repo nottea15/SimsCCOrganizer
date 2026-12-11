@@ -48,6 +48,34 @@ public sealed class CreatorActionsTests
     }
 
     [Fact]
+    public async Task ACorrection_KeepsTheRows_SoTheTableKeepsItsControls()
+    {
+        using var harness = new ShellHarness();
+        await AddTwoCreatorsAsync(harness);
+        var (_, wizard) = await OpenAsync(harness);
+        var review = wizard.Review;
+        var rows = review.Rows;
+        List<CreatorRowViewModel> before = [.. review.Rows];
+        var peacemaker = review.Rows.Single(r => r.Name == "Peacemaker");
+        var changed = new List<string?>();
+        peacemaker.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        var others = review.Rows.Where(r => r != peacemaker).ToList();
+        var othersChanged = false;
+        foreach (var other in others)
+        {
+            other.PropertyChanged += (_, _) => othersChanged = true;
+        }
+
+        await peacemaker.ToggleConfirmCommand.ExecuteAsync(null);
+
+        Assert.Same(rows, review.Rows);
+        Assert.Equal(before.OrderBy(r => r.Name), review.Rows.OrderBy(r => r.Name), ReferenceEqualityComparer.Instance);
+        Assert.True(peacemaker.IsConfirmed);
+        Assert.Contains("", changed); // the row tells its bindings to read everything again
+        Assert.False(othersChanged); // the rows the correction didn't change aren't touched
+    }
+
+    [Fact]
     public async Task AConfirmedCreator_IsNotOfferedNotACreator()
     {
         using var harness = new ShellHarness();

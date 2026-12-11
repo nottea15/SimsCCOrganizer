@@ -162,9 +162,17 @@
     </Style>
 
     <!-- Status bar: the running batch, and the "● Undo available" link -->
-    <Style Selector="TextBlock.working">
-        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
-        <Setter Property="FontStyle" Value="Italic" />
+    <!-- The activity pill (design/busy-feedback.html): a running batch, its count and a thin progress line. -->
+    <Style Selector="Border.activityPill">
+        <Setter Property="Padding" Value="10,3" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Background" Value="{StaticResource Primary50Brush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.activityPill TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource Primary600Brush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.undoLink">
         <Setter Property="Background" Value="Transparent" />

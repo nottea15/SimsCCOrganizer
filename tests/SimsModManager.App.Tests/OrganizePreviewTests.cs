@@ -92,6 +92,24 @@ public sealed class OrganizePreviewTests
     }
 
     [Fact]
+    public async Task TheFlatTemplate_NamesFoldersCasHair_ThenTheCreator()
+    {
+        using var harness = new ShellHarness();
+        var (_, wizard) = await OpenPreviewAsync(harness);
+        var preview = wizard.Preview;
+
+        preview.Templates[3].SelectCommand.Execute(null); // Category_Subcategory / Creator
+        await preview.Planning;
+
+        Assert.Equal("Mods/{Cat}_{Subcategory}/{Creator}/", preview.AfterPath);
+        var names = preview.After.Rows.Select(r => r.Name).ToList();
+        Assert.Contains("CAS_Hair", names);
+        Assert.Contains("CAS_Tops", names);
+        Assert.Contains("BB", names); // Build/Buy has no subcategory yet: no trailing "_"
+        Assert.DoesNotContain(names, n => n.EndsWith('_'));
+    }
+
+    [Fact]
     public async Task ACustomPattern_IsCheckedThenBecomesACard()
     {
         using var harness = new ShellHarness();
@@ -110,8 +128,8 @@ public sealed class OrganizePreviewTests
         await preview.Planning;
 
         Assert.False(preview.IsEditingCustom);
-        Assert.Equal(4, preview.Templates.Count);
-        Assert.True(preview.Templates[3].IsSelected);
+        Assert.Equal(5, preview.Templates.Count); // the four built-ins, then the custom one
+        Assert.True(preview.Templates[4].IsSelected);
         Assert.Equal("Mods/CC/{Category}/", preview.AfterPath);
         Assert.Contains("    ▸Create-a-Sim [3] NEW", Lines(preview.After)); // third level: starts closed
     }

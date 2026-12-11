@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -22,8 +23,11 @@ public enum CreatorFilter
 /// to…" (an existing or a new creator), rules for unknown clusters. The last one can be undone from the notice bar.
 /// </summary>
 public sealed partial class CreatorReviewViewModel(
-    CreatorRepository creators, IReadOnlyList<IndexedFile> files, TimeProvider time, ILogger logger) : ViewModelBase
+    CreatorRepository creators, IReadOnlyList<IndexedFile> files, TimeProvider time, ILogger logger, CategoryLabels? names = null) : ViewModelBase
 {
+    /// <summary>The library's category names, for the file tags.</summary>
+    internal CategoryLabels Names { get; } = names ?? CategoryLabels.Default;
+
     /// <summary>The Unknown panel lists this many loose files, then "and N more".</summary>
     public const int MaxLooseFiles = 40;
 
@@ -40,7 +44,10 @@ public sealed partial class CreatorReviewViewModel(
     private bool _selecting;
     private Func<Task>? _undo;
 
-    public IReadOnlyList<CreatorRowViewModel> Rows { get; private set; } = [];
+    private readonly ObservableCollection<CreatorRowViewModel> _rows = [];
+
+    /// <summary>The rows shown (filtered and sorted). Updated in place, so rows that stay keep their controls.</summary>
+    public IReadOnlyList<CreatorRowViewModel> Rows => _rows;
     public IReadOnlyList<UnknownClusterViewModel> Clusters { get; private set; } = [];
     public IReadOnlyList<CreatorFileViewModel> LooseFiles { get; private set; } = [];
 
@@ -211,10 +218,26 @@ public sealed partial class CreatorReviewViewModel(
         _selecting = true; // building rows and files restores their ticks; count once at the end
         try
         {
-            _allRows = [.. review.Creators.Select(c => new CreatorRowViewModel(c, this)
+            // A creator that is still there keeps its row (and the controls showing it); only new creators get rows.
+            var previous = new Dictionary<string, CreatorRowViewModel>(StringComparer.Ordinal);
+            foreach (var row in _allRows)
             {
-                IsExpanded = _expanded.Contains(c.Key),
-                IsChecked = _checked.Contains(c.Key),
+                previous.TryAdd(row.Summary.Key, row);
+            }
+
+            _allRows = [.. review.Creators.Select(c =>
+            {
+                if (previous.Remove(c.Key, out var row))
+                {
+                    row.Update(c);
+                }
+                else
+                {
+                    row = new CreatorRowViewModel(c, this) { IsExpanded = _expanded.Contains(c.Key) };
+                }
+
+                row.IsChecked = _checked.Contains(c.Key);
+                return row;
             })];
             LooseFiles = [.. review.LooseFiles.Take(MaxLooseFiles).Select(i => MakeFile(i, row: null))];
         }
@@ -422,7 +445,7 @@ public sealed partial class CreatorReviewViewModel(
         var file = _reviewFiles[index];
         var match = file.Match;
         var setByYou = match?.Evidence.Any(e => e.Signal == CreatorSignal.Assigned) == true;
-        return new CreatorFileViewModel(index, FileName(file.RelativePath), Labels.TagName(file.Classification), FolderOf(file.RelativePath),
+        return new CreatorFileViewModel(index, FileName(file.RelativePath), Names.Tag(file.Classification), FolderOf(file.RelativePath),
             match is null || setByYou ? "" : Labels.EvidenceList(match), setByYou, row, this)
         {
             IsSelected = _selected.Contains(index),
@@ -631,14 +654,14 @@ public sealed partial class CreatorReviewViewModel(
         }
 
         var byName = StringComparer.CurrentCultureIgnoreCase;
-        Rows = Sort switch
+        List<CreatorRowViewModel> shown = Sort switch
         {
             CreatorSort.LeastSure => [.. rows.OrderBy(r => r.Summary.Confidence).ThenBy(r => r.Name, byName)],
             CreatorSort.MostSure => [.. rows.OrderByDescending(r => r.Summary.Confidence).ThenBy(r => r.Name, byName)],
             CreatorSort.Name => [.. rows.OrderBy(r => r.Name, byName)],
             _ => [.. rows], // the summary's order: most files first
         };
-        OnPropertyChanged(nameof(Rows));
+        _rows.SyncTo(shown);
         UpdateCreatorChecks();
     }
 

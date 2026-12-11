@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:SimsModManager.App.ViewModels"
         xmlns:views="using:SimsModManager.App.Views"
+        xmlns:controls="using:SimsModManager.App.Views.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1440" d:DesignHeight="900"
@@ -145,7 +146,17 @@
                 <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="16">
                     <TextBlock Text="{Binding SelectionText}" />
-                    <TextBlock Classes="working" Text="{Binding WorkingText}" IsVisible="{Binding IsWorking}" />
+                    <Border Classes="activityPill" IsVisible="{Binding IsWorking}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Panel Width="12" Height="12" Classes="spinning" Classes.on="{Binding IsWorking}">
+                                <Ellipse Classes="spinnerTrack" />
+                                <Path Classes="spinner"><Path.RenderTransform><RotateTransform /></Path.RenderTransform></Path>
+                            </Panel>
+                            <TextBlock Text="{Binding WorkingText}" />
+                            <controls:MeterBar Width="60" Height="4" Value="{Binding WorkingFraction}" IsVisible="{Binding IsWorkingProgressKnown}"
+                                               Background="{StaticResource Line2Brush}" Foreground="{StaticResource PrimaryBrush}" />
+                        </StackPanel>
+                    </Border>
                     <!-- The mockup's "● Undo available: “Disabled 3 items”": the newest batch, one click to undo. -->
                     <Button Classes="undoLink" Command="{Binding UndoLastCommand}" IsVisible="{Binding HasUndo}"
                             ToolTip.Tip="Put the files back where they were. History lists every change.">
@@ -218,6 +229,18 @@
                         <Panel IsVisible="{Binding ShowMerged}">
                             <views:MergedView DataContext="{Binding Merged}" />
                         </Panel>
+                        <!-- Start-up: the saved library is being read (design/busy-feedback.html, frame 1). -->
+                        <Border Classes="busyVeil" Classes.on="{Binding IsOpening}" IsHitTestVisible="{Binding IsOpening}" CornerRadius="0">
+                            <Border Classes="loaderPill">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Panel Width="18" Height="18" VerticalAlignment="Center">
+                                        <Ellipse Classes="spinnerTrack" />
+                                        <Path Classes="spinner"><Path.RenderTransform><RotateTransform /></Path.RenderTransform></Path>
+                                    </Panel>
+                                    <TextBlock Text="Opening your library…" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </Border>
                     </Panel>
                 </DockPanel>
 

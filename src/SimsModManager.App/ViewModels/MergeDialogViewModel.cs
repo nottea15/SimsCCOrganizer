@@ -342,7 +342,7 @@ public sealed partial class MergeDialogViewModel : ViewModelBase, IDisposable
 
         if (classes.All(c => c.Category == Category.CreateASim) && classes.Select(c => c.CasSubcategory).Distinct().Count() == 1 && classes[0].CasSubcategory is { } sub)
         {
-            return Labels.SubcategoryName(sub);
+            return items[0].CategoryNames.Subcategory(sub);
         }
 
         return classes.All(c => c.Category == Category.BuildBuy) ? "BuildBuy" : classes.All(c => c.Category == Category.CreateASim) ? "CAS" : "CC";

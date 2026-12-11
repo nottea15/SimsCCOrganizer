@@ -138,7 +138,19 @@ public sealed class ViewTests(AvaloniaSession avalonia)
 
         var hair = shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).Single(c => c.Item.FileName.Contains("Hair", StringComparison.Ordinal));
         shell.Library.Click(hair, toggle: false, range: false);
+        // The batch is held at its game check (on the thread pool), so the busy state can be drawn: the pill, the
+        // dimmed card and the waiting details button.
+        using var gate = new ManualResetEventSlim();
+        harness.GameCheck = () => gate.Wait(TimeSpan.FromSeconds(10)) && false;
         shell.Library.DisableCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(30);
+        var pill = Assert.Single(window.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("activityPill"));
+        Assert.True(pill.IsEffectivelyVisible);
+        Assert.Single(window.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("libraryCard") && b.Classes.Contains("busy"));
+        Snapshot(window, "06-disabling");
+        harness.GameCheck = () => false;
+        gate.Set();
         await shell.LastOperation;
         Dispatcher.UIThread.RunJobs();
         await Task.WhenAll(shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).Select(c => c.Loading));
@@ -515,7 +527,7 @@ public sealed class ViewTests(AvaloniaSession avalonia)
 
         var preview = Assert.Single(window.GetVisualDescendants().OfType<OrganizePreviewView>());
         var buttons = preview.GetVisualDescendants().OfType<Button>().ToList();
-        Assert.Equal(3, buttons.Count(b => b.Classes.Contains("tpl")));
+        Assert.Equal(4, buttons.Count(b => b.Classes.Contains("tpl"))); // the four built-in templates
         Assert.Single(buttons, b => b.Classes.Contains("tpl") && b.Classes.Contains("on"));
         Assert.Contains(buttons, b => b.Classes.Contains("treeRow") && b.Classes.Contains("mv"));
         Assert.Contains(buttons, b => b.Classes.Contains("treeRow") && b.Classes.Contains("out"));
@@ -572,6 +584,97 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         return Task.CompletedTask;
     });
 
+
+    [Fact]
+    public Task Locks_ShowOnCards_FolderHeaders_TheSidebar_AndTheOrganizePreview() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+        shell.Library.SetGroupByCommand.Execute(GroupBy.Folder);
+        await shell.LockAsync(LockRequest.ForFolder(LockAction.LockFolder, "CAS"));
+        var sofa = shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).Single(c => c.Item.FileName == "sofa.package");
+        shell.Library.Click(sofa, toggle: false, range: false);
+        shell.Library.LockFilesCommand.Execute(null);
+        await shell.LastOperation;
+        var hair = shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards).Single(c => c.Item.FileName.Contains("Hair", StringComparison.Ordinal));
+        shell.Library.Click(hair, toggle: false, range: false);
+        Dispatcher.UIThread.RunJobs();
+
+        var library = Assert.Single(window.GetVisualDescendants().OfType<LibraryView>());
+        Assert.Equal(3, library.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("cardLock") && b.IsEffectivelyVisible));
+        var lockButtons = library.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("lockBtn") && b.IsEffectivelyVisible).ToList();
+        Assert.Equal(2, lockButtons.Count); // "Unlock" on CAS, "Lock folder" on BB (Mods itself has none)
+        Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Locked: Organize won't move these files" && t.IsEffectivelyVisible);
+        Assert.Contains(window.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("lockBox") && b.IsEffectivelyVisible);
+        Assert.Contains(window.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("lockNotice") && b.IsEffectivelyVisible);
+        Snapshot(window, "20-locked-library");
+
+        await shell.OrganizeCommand.ExecuteAsync(null);
+        var wizard = Assert.IsType<OrganizeWizardViewModel>(shell.Overlay);
+        wizard.ContinueCommand.Execute(null);
+        await wizard.Working;
+        Dispatcher.UIThread.RunJobs();
+
+        var preview = Assert.Single(window.GetVisualDescendants().OfType<OrganizePreviewView>());
+        Assert.Contains(preview.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("lockStat") && b.IsEffectivelyVisible);
+        Assert.Contains(preview.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("treeRow") && b.Classes.Contains("locked"));
+        Snapshot(window, "21-locked-organize-preview");
+
+        wizard.CloseCommand.Execute(null);
+        await shell.WizardClosing;
+        window.Close();
+    });
+
+    [Fact]
+    public Task TheCategoriesScreen_RenamesInPlace_AndShowsProblemsAndTheNotice() => avalonia.RunAsync(async () =>
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        var shell = harness.CreateShell();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        await shell.StartAsync();
+        var firstRun = Assert.IsType<FirstRunViewModel>(shell.Overlay);
+        firstRun.FolderPath = harness.Game.Root;
+        await firstRun.ScanCommand.ExecuteAsync(null);
+
+        shell.Sidebar.Categories.Single(e => e.Label == "Hair").EditCommand.Execute(null);
+        for (var wait = 0; shell.Overlay is not CategoriesViewModel && wait < 400; wait++)
+        {
+            await Task.Delay(5); // the names are read from the database first
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        var screen = Assert.IsType<CategoriesViewModel>(shell.Overlay);
+        screen.Rows.Single(r => r.Key == new Core.Categories.CategoryKey(Core.Classification.Category.CreateASim)).Name = "CAS";
+        screen.Rows.Single(r => r.Key == new Core.Categories.CategoryKey(Core.Classification.Category.BuildBuy)).Name = "Build/Buy stuff";
+        screen.Rows.Single(r => r.Key == new Core.Categories.CategoryKey(Core.Classification.Category.CreateASim, Core.Classification.CasSubcategory.Hair)).Name = "Tops";
+        Dispatcher.UIThread.RunJobs();
+
+        var view = Assert.Single(window.GetVisualDescendants().OfType<CategoriesView>());
+        Assert.Contains(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Another subcategory already uses the folder name “Tops”." && t.IsEffectivelyVisible);
+        Assert.Contains(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "was Create-a-Sim" && t.IsEffectivelyVisible);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("catNotice") && b.IsEffectivelyVisible); // not while a name has a problem
+        Snapshot(window, "22-categories");
+
+        screen.Rows.Single(r => r.Name == "Tops" && r.Key.Subcategory == Core.Classification.CasSubcategory.Hair).Name = "Hairstyles";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(view.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("catNotice") && b.IsEffectivelyVisible);
+        Snapshot(window, "22b-categories-valid");
+        await screen.SaveCommand.ExecuteAsync(null);
+        await shell.OpenCategoriesCommand.ExecutionTask!;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Hairstyles");
+        Snapshot(window, "23-categories-renamed-library");
+        window.Close();
+    });
     private static void Snapshot(Window window, string name)
     {
         if (Environment.GetEnvironmentVariable("SMM_SNAPSHOT_DIR") is not { Length: > 0 } folder)

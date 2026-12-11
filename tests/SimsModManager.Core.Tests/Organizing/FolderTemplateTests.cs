@@ -10,12 +10,37 @@ public sealed class FolderTemplateTests
     private static readonly FolderValues Sofa = new(Category.BuildBuy, null, "Pierisim");
 
     [Fact]
-    public void BuiltIns_AreTheMockupsThree()
+    public void BuiltIns_AreTheMockupsThree_ThenTheFlatOne()
     {
         Assert.Equal(
-            ["{Category}/{Creator}", "{Creator}/{Category}", "{Category}/{Subcategory}"],
+            ["{Category}/{Creator}", "{Creator}/{Category}", "{Category}/{Subcategory}", "{Cat}_{Subcategory}/{Creator}"],
             FolderTemplate.BuiltIn.Select(t => t.Pattern));
-        Assert.Equal(["Category / Creator", "Creator / Category", "Category / Subcategory"], FolderTemplate.BuiltIn.Select(t => t.DisplayName));
+        Assert.Equal(
+            ["Category / Creator", "Creator / Category", "Category / Subcategory", "Category_Subcategory / Creator"],
+            FolderTemplate.BuiltIn.Select(t => t.DisplayName));
+    }
+
+    [Fact]
+    public void Flat_PutsTheShortCategory_AndTheSubcategory_InOneFolder()
+    {
+        Assert.Equal(["CAS_Hair", "simsTrouble"], FolderTemplate.FlatCategoryCreator.Render(Hair));
+        Assert.Equal(["CAS_Tops", "simsTrouble"], FolderTemplate.FlatCategoryCreator.Render(new FolderValues(Category.CreateASim, CasSubcategory.Top, "simsTrouble")));
+    }
+
+    [Fact]
+    public void Flat_WithoutASubcategory_DropsTheSeparator() // Build/Buy has none yet: "BB", not "BB_"
+    {
+        Assert.Equal(["BB", "Pierisim"], FolderTemplate.FlatCategoryCreator.Render(Sofa));
+        Assert.Equal(["Script"], FolderTemplate.FlatCategoryCreator.Render(new FolderValues(Category.ScriptMod, null, null)));
+    }
+
+    [Fact]
+    public void OnlyAJoinerBetweenTwoTokens_GoesWithAnEmptyOne()
+    {
+        // " - " only joins: it goes. "] " closes the bracket opened before {Cat}: it stays, as do words at the edges.
+        Assert.Equal(["Pierisim"], FolderTemplate.Parse("{Creator} - {Subcategory}").Render(Sofa));
+        Assert.Equal(["[CAS] Hair only"], FolderTemplate.Parse("[{Cat}] {Subcategory} only").Render(Hair));
+        Assert.Equal(["[BB] only"], FolderTemplate.Parse("[{Cat}] {Subcategory} only").Render(Sofa));
     }
 
     [Fact]
@@ -55,6 +80,16 @@ public sealed class FolderTemplateTests
     public void EveryCategory_HasASafeFolderName(Category category)
     {
         var name = FolderNames.Of(category);
+
+        Assert.False(string.IsNullOrWhiteSpace(name));
+        Assert.Equal(name, FolderNameSanitizer.Sanitize(name));
+    }
+
+    [Theory]
+    [MemberData(nameof(AllCategories))]
+    public void EveryCategory_HasASafeShortName(Category category)
+    {
+        var name = FolderNames.ShortOf(category);
 
         Assert.False(string.IsNullOrWhiteSpace(name));
         Assert.Equal(name, FolderNameSanitizer.Sanitize(name));
@@ -103,7 +138,7 @@ public sealed class FolderTemplateTests
     }
 
     [Theory]
-    [InlineData("{Colour}/{Creator}", "“{Colour}” isn't a folder token. Use {Category}, {Subcategory} or {Creator}.")]
+    [InlineData("{Colour}/{Creator}", "“{Colour}” isn't a folder token. Use {Category}, {Cat} (short: CAS, BB…), {Subcategory} or {Creator}.")]
     [InlineData("{Category/{Creator}", "A “{” has no closing “}”.")]
     [InlineData("Category}/{Creator}", "A “}” has no opening “{”.")]
     [InlineData("{Category}{Creator}", "Put something between {Category} and {Creator}, or each in its own folder.")]

@@ -4,8 +4,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using SimsModManager.Core.Backups;
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Locking;
 using SimsModManager.Core.Operations;
 using SimsModManager.Core.Organizing;
 
@@ -26,6 +28,8 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
     private readonly ILogger _logger;
     private IReadOnlyList<OrganizeItem> _items = [];
     private int _planVersion;
+    private Dictionary<string, long> _ids = [];
+    private readonly Func<LockRequest, Task<LockSet>>? _requestLock;
 
     public OrganizePreviewViewModel(
         GamePaths paths, LibraryInfo library, IReadOnlyList<IndexedFile> files, CreatorRepository creators, BackupOptions backups, ILogger logger)
@@ -42,6 +46,7 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
             new(FolderTemplate.CategoryCreator, "Browse by type first, then by who made it.", isRecommended: true, SelectTemplate),
             new(FolderTemplate.CreatorCategory, "One folder per creator: easy to update or remove a set.", isRecommended: false, SelectTemplate),
             new(FolderTemplate.CategorySubcategory, "Ignore creators; sort by body part or room.", isRecommended: false, SelectTemplate),
+            new(FolderTemplate.FlatCategoryCreator, "Type and body part in one folder name (CAS_Hair), then the creator.", isRecommended: false, SelectTemplate),
         ];
         Selected = Templates[0];
         Selected.IsSelected = true;
@@ -109,9 +114,10 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
             return;
         }
 
-        if (Templates.Count > 3)
+        // One custom card at most, after the built-ins: a new pattern replaces the last one.
+        if (Templates.Count > FolderTemplate.BuiltIn.Count)
         {
-            Templates.RemoveAt(3);
+            Templates.RemoveAt(FolderTemplate.BuiltIn.Count);
         }
 
         var card = new TemplateCardViewModel(template, "Your own pattern.", isRecommended: false, SelectTemplate);
@@ -224,14 +230,17 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
         try
         {
             var rules = await _creators.GetRuleSetAsync();
-            var (items, size, free) = await Task.Run(() =>
+            var (items, ids, size, free) = await Task.Run(() =>
             {
-                var items = OrganizeItem.FromLibrary(_files, rules);
+                var items = OrganizeItem.FromLibrary(_files, rules, Locks);
+                var ids = _files.Where(f => !f.Disabled).GroupBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
                 var size = _files.Where(f => !f.Disabled).Sum(f => f.SizeBytes);
-                return (items, size, ModsBackup.FreeSpace(_backups));
+                return (items, ids, size, ModsBackup.FreeSpace(_backups));
             });
             _items = items;
-            Subtitle = $"{items.Count:N0} files · nothing changes until you press Apply";
+            _ids = ids;
+            ShowLocked();
             ShowBackupSpace(size, free);
         }
         catch (Exception e)
@@ -266,14 +275,15 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
         // Each change starts a new plan; an older one that finishes later is dropped.
         var version = ++_planVersion;
         var items = _items;
-        var options = new OrganizeOptions(Selected.Template, MaxPackageDepth, UnknownCreatorFolder, MoveTrayFiles);
+        var locks = Locks;
+        var options = new OrganizeOptions(Selected.Template, MaxPackageDepth, UnknownCreatorFolder, MoveTrayFiles) { Locks = locks, Categories = Categories };
         IsPlanning = true;
         try
         {
             var (plan, before, after) = await Task.Run(() =>
             {
                 var plan = OrganizePlanner.Plan(_paths, items, options);
-                return (plan, PlanTree.Before(items, plan), PlanTree.After(items, plan));
+                return (plan, PlanTree.Before(items, plan, locks), PlanTree.After(items, plan, locks));
             });
             if (version != _planVersion)
             {
@@ -303,6 +313,128 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
                 IsPlanning = false;
             }
         }
+    }
+
+    // ---- category names ----
+
+    /// <summary>The library's category names (Feature C): what the plan calls the category folders.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CategoriesSummary))]
+    public partial CategoryCatalog Categories { get; set; } = CategoryCatalog.Default;
+
+    /// <summary>"2 renamed", or "Built-in names".</summary>
+    public string CategoriesSummary => Categories.Names.Count switch
+    {
+        0 => "Built-in names",
+        1 => "1 renamed",
+        var n => $"{n} renamed",
+    };
+
+    /// <summary>Opens the Categories screen over the wizard; returns the saved names, or null when cancelled.</summary>
+    internal Func<CategoryCatalog, Task<CategoryCatalog?>>? EditCategories { get; set; }
+
+    /// <summary>"Category names…": rename, save, and the plan is worked out again with the new folder names.</summary>
+    [RelayCommand]
+    private async Task EditCategoriesAsync()
+    {
+        if (EditCategories is null || await EditCategories(Categories) is not { } saved)
+        {
+            return;
+        }
+
+        Categories = saved;
+        Replan();
+        await Planning;
+    }
+
+    // ---- locks ----
+
+    /// <summary>What the user locked when the wizard opened; replaced when a row of the Before tree is locked.</summary>
+    public LockSet Locks { get; set; } = LockSet.Empty;
+
+    /// <summary>Saves a lock (the shell's, with its Undo notice) and returns the locks as they are now. Null: no Lock buttons.</summary>
+    public Func<LockRequest, Task<LockSet>>? RequestLock
+    {
+        get => _requestLock;
+        init
+        {
+            _requestLock = value;
+            Before.LockRequested = value is null ? null : node => Planning = LockAsync(node);
+        }
+    }
+
+    /// <summary>The summary tile: "236" and "locked · 3 folders, 5 files". Hidden when nothing is locked.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLocked))]
+    public partial int LockedCount { get; private set; }
+
+    public bool HasLocked => LockedCount > 0;
+
+    [ObservableProperty]
+    public partial string LockedDetail { get; private set; } = "";
+
+    private void ShowLocked()
+    {
+        LockedCount = _items.Count(i => i.Locked);
+        var folders = Locks.Folders.Count;
+        var files = _items.Count(i => i.Locked && Locks.FolderHolding(i.RelativePath) is null && _ids.TryGetValue(i.RelativePath, out var id) && Locks.FileIds.Contains(id));
+        var parts = new List<string>();
+        if (folders > 0)
+        {
+            parts.Add(folders == 1 ? "1 folder" : $"{folders:N0} folders");
+        }
+
+        if (files > 0)
+        {
+            parts.Add(files == 1 ? "1 file" : $"{files:N0} files");
+        }
+
+        LockedDetail = parts.Count == 0 ? "locked" : "locked · " + string.Join(", ", parts);
+        Subtitle = LockedCount > 0
+            ? $"{_items.Count:N0} files · {LockedCount:N0} locked · nothing changes until you press Apply"
+            : $"{_items.Count:N0} files · nothing changes until you press Apply";
+    }
+
+    /// <summary>"Lock" or "Unlock" on a Before row: saved for good (not just this run), then the plan is worked out again.</summary>
+    private async Task LockAsync(PlanTreeNode node)
+    {
+        if (_requestLock is null || node.ModsPath is not { } path)
+        {
+            return;
+        }
+
+        LockRequest? request = node.IsFolder
+            ? LockRequest.ForFolder(node.CanUnlock ? LockAction.UnlockFolder : LockAction.LockFolder, path)
+            : _ids.TryGetValue(path, out var id) ? new LockRequest(node.CanUnlock ? LockAction.UnlockFiles : LockAction.LockFiles, [id]) : null;
+        if (request is null)
+        {
+            return;
+        }
+
+        // Counts as planning from the click on: until the new plan is ready, Apply would run the old one, which
+        // still moves what is being locked (or keeps what is being unlocked).
+        var version = ++_planVersion;
+        IsPlanning = true;
+        try
+        {
+            Locks = await _requestLock(request);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            LogPreviewFailed(_logger, _paths.Root, e);
+            Error = $"The lock couldn't be saved: {e.Message}";
+            if (version == _planVersion)
+            {
+                IsPlanning = false;
+            }
+
+            return;
+        }
+
+        _items = [.. _items.Select(i => i with { Locked = Locks.IsLocked(_ids.GetValueOrDefault(i.RelativePath, -1), i.RelativePath) })];
+        ShowLocked();
+        Replan();
+        await Planning;
     }
 
     private static string Count(int? value) => value is { } n ? n.ToString("N0", CultureInfo.CurrentCulture) : "–";

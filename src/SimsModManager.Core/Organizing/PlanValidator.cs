@@ -1,5 +1,6 @@
 using SimsModManager.Core.Files;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Locking;
 using SimsModManager.Core.Operations;
 
 namespace SimsModManager.Core.Organizing;
@@ -12,17 +13,23 @@ namespace SimsModManager.Core.Organizing;
 /// </summary>
 public static class PlanValidator
 {
-    public static IReadOnlyList<PlanViolation> Validate(GamePaths paths, IReadOnlyList<OrganizeItem> items, IReadOnlyList<PlannedStep> steps, int maxPackageDepth)
+    public static IReadOnlyList<PlanViolation> Validate(
+        GamePaths paths, IReadOnlyList<OrganizeItem> items, IReadOnlyList<PlannedStep> steps, int maxPackageDepth, LockSet? locks = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        return Validate(items, steps, maxPackageDepth, PlanDisk.For(paths));
+        return Validate(items, steps, maxPackageDepth, PlanDisk.For(paths), locks);
     }
 
+    /// <summary>
+    /// <paramref name="locks"/> is checked on its own as well as through each item's <see cref="OrganizeItem.Locked"/>,
+    /// so a file locked by its folder is protected even if the items were built without the locks.
+    /// </summary>
     internal static IReadOnlyList<PlanViolation> Validate(
-        IReadOnlyList<OrganizeItem> items, IReadOnlyList<PlannedStep> steps, int maxPackageDepth, PlanDisk disk)
+        IReadOnlyList<OrganizeItem> items, IReadOnlyList<PlannedStep> steps, int maxPackageDepth, PlanDisk disk, LockSet? locks = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(steps);
+        locks ??= LockSet.Empty;
         var violations = new List<PlanViolation>();
         var at = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); // where each library file is, after the steps so far
         for (var i = 0; i < items.Count; i++)
@@ -60,6 +67,10 @@ public static class PlanValidator
                     {
                         Add(PlanRule.OutsideMods, step.Source, $"Organize only tidies folders inside Mods, not “{step.Source}”.");
                     }
+                    else if (locks.FolderLocking(OrganizePlanner.RelativeToMods(step.Source)) is not null)
+                    {
+                        Add(PlanRule.Locked, step.Source, $"“{step.Source}” is locked; organize never removes it.");
+                    }
 
                     break;
 
@@ -81,6 +92,11 @@ public static class PlanValidator
                     {
                         Add(PlanRule.UnknownFile, source, $"“{source}” isn't in the library (moved or deleted since the scan?).");
                         continue;
+                    }
+
+                    if (items[index].Locked || locks.FolderHolding(OrganizePlanner.RelativeToMods(source)) is not null)
+                    {
+                        Add(PlanRule.Locked, source, $"“{source}” is locked; organize leaves it where it is.");
                     }
 
                     if (final.ContainsKey(index))

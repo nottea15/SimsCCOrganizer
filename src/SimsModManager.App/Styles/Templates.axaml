@@ -4,7 +4,8 @@
 -->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:vm="using:SimsModManager.App.ViewModels">
+                    xmlns:vm="using:SimsModManager.App.ViewModels"
+                    xmlns:controls="using:SimsModManager.App.Views.Controls">
 
     <DataTemplate x:Key="NavRowTemplate" x:DataType="vm:NavEntry">
         <Panel IsVisible="{Binding IsVisible}">
@@ -33,12 +34,15 @@
                         </Border.Background>
                         <TextBlock Text="{Binding Initials}" />
                     </Border>
+                    <controls:LockGlyph Classes="navLock" IsVisible="{Binding IsLocked}" />
                     <TextBlock Classes="navLabel" Text="{Binding Label}" />
                 </DockPanel>
             </Button>
             <!-- On top of the row (later children draw above), so it gets the click on the triangle. -->
             <Button Classes="expander" Content="{Binding ExpanderGlyph}" IsVisible="{Binding HasChildren}"
                     Command="{Binding ToggleCommand}" ToolTip.Tip="Show or hide the subcategories" />
+            <Button Classes="navEdit" Content="✎" IsVisible="{Binding CanEdit}" Command="{Binding EditCommand}"
+                    ToolTip.Tip="Rename this category" />
         </Panel>
     </DataTemplate>
 </ResourceDictionary>

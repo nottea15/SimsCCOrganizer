@@ -24,8 +24,27 @@ public sealed partial class ScanProgressViewModel(string folder) : ViewModelBase
 
     /// <summary>True until the folder walk is complete; the total isn't known yet, so the bar can't show a percentage.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CountText))]
+    [NotifyPropertyChangedFor(nameof(CountText), nameof(IsIndeterminate))]
     public partial bool IsCounting { get; private set; } = true;
+
+    /// <summary>
+    /// Every file is read; the library screen is being built. The dialog stays up meanwhile, so the window never
+    /// sits frozen with nothing on it. Too short and too late to cancel.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountText), nameof(IsIndeterminate))]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
+    public partial bool IsPreparing { get; private set; }
+
+    /// <summary>The bar moves without a percentage: while counting files, and while preparing the library.</summary>
+    public bool IsIndeterminate => IsCounting || IsPreparing;
+
+    /// <summary>Called when the scan has finished reading, before the library is loaded.</summary>
+    public void ShowPreparing()
+    {
+        IsPreparing = true;
+        CurrentFile = null;
+    }
 
     [ObservableProperty]
     public partial string? CurrentFile { get; private set; }
@@ -39,7 +58,7 @@ public sealed partial class ScanProgressViewModel(string folder) : ViewModelBase
 
     public double Percent => FilesFound == 0 ? 0 : 100.0 * FilesProcessed / FilesFound;
 
-    public string CountText => IsCounting
+    public string CountText => IsPreparing ? "Preparing your library…" : IsCounting
         ? $"Looking for files… {FilesFound:N0} so far"
         : $"{FilesProcessed:N0} of {FilesFound:N0} files";
 
@@ -61,7 +80,7 @@ public sealed partial class ScanProgressViewModel(string folder) : ViewModelBase
         _cancellation.Cancel();
     }
 
-    private bool CanCancel() => !IsCancelling;
+    private bool CanCancel() => !IsCancelling && !IsPreparing;
 
     public void Dispose() => _cancellation.Dispose();
 }

@@ -40,6 +40,38 @@ public sealed class OperationsShellTests
     }
 
     [Fact]
+    public async Task WhileABatchRuns_ItsCardsDim_ThePillCounts_AndTheDetailsButtonWaits()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        Select(shell, Hair, Top);
+        var changing = new List<string>();
+        var cards = Cards(shell);
+        foreach (var card in cards)
+        {
+            card.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(CardViewModel.IsChanging) && card.IsChanging)
+                {
+                    changing.Add(card.Item.File.RelativePath);
+                }
+            };
+        }
+
+        shell.Library.DisableCommand.Execute(null);
+        Assert.Equal("Waiting for “Disabling” to finish", shell.Details.ToggleDisabledTip);
+        Assert.False(shell.Details.ToggleDisabledCommand.CanExecute(null));
+        Assert.Equal("Disabling…", shell.WorkingText); // before any report: the percentage comes from progress reports,
+        // which in tests run on the thread pool in no fixed order, so only the start and the end are checked here
+        await shell.LastOperation;
+
+        Assert.Equal(new[] { Hair, Top }.Order(StringComparer.Ordinal), changing.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(Cards(shell), c => c.IsChanging);
+        Assert.Null(shell.Details.WaitingFor);
+        Assert.False(shell.IsWorking);
+    }
+
+    [Fact]
     public async Task DetailsButton_EnablesADisabledFile()
     {
         using var harness = new ShellHarness();

@@ -12,6 +12,9 @@ public enum TreeRowState
     /// <summary>Its name was taken where it goes, so it gets " (2)": amber.</summary>
     Conflict,
 
+    /// <summary>Locked (on its own or with its folder): stays where it is. Blue background and a lock.</summary>
+    Locked,
+
     /// <summary>A folder the plan leaves empty and tidies away: faded and struck through.</summary>
     Removed,
 }

@@ -37,6 +37,8 @@ public static class AppServices
         services.AddSingleton<FileRepository>();
         services.AddSingleton<ProblemRepository>();
         services.AddSingleton<MergeRepository>();
+        services.AddSingleton<LockRepository>();
+        services.AddSingleton<CategoryRepository>();
         services.AddSingleton<Merger>();
         services.AddSingleton<Unmerger>();
         services.AddSingleton<LibraryIndexer>();

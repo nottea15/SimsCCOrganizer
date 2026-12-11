@@ -35,4 +35,7 @@ public enum PlanRule
 
     /// <summary>Organize never deletes or trashes.</summary>
     Delete,
+
+    /// <summary>A locked file moves, or a locked folder is removed: the user said to leave them alone.</summary>
+    Locked,
 }

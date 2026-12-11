@@ -1,4 +1,6 @@
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Locking;
 
 namespace SimsModManager.Core.Organizing;
 
@@ -10,4 +12,11 @@ public sealed record OrganizeOptions(
     FolderTemplate Template,
     int MaxPackageDepth = ResourceCfg.DefaultMaxPackageDepth,
     bool UnknownCreatorFolder = true,
-    bool MoveTrayFiles = true);
+    bool MoveTrayFiles = true)
+{
+    /// <summary>What the user locked: locked files never move, locked folders are never removed (files may still move in).</summary>
+    public LockSet Locks { get; init; } = LockSet.Empty;
+
+    /// <summary>The library's category names (renames included): what {Category}, {Cat} and {Subcategory} become.</summary>
+    public CategoryCatalog Categories { get; init; } = CategoryCatalog.Default;
+}

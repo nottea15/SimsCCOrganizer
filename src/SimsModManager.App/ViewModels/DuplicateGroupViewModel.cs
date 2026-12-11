@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Duplicates;
 
 namespace SimsModManager.App.ViewModels;
@@ -21,7 +22,7 @@ public sealed partial class DuplicateGroupViewModel : ViewModelBase, IDisposable
 
         var first = items.GetValueOrDefault(set.Files[0].Id);
         Title = first?.DisplayName ?? Path.GetFileNameWithoutExtension(set.Files[0].RelativePath);
-        Tag = Labels.TagName(set.Files[0].Classification);
+        Tag = first?.Tag ?? Labels.TagName(set.Files[0].Classification);
         Style = CategoryStyle.For(set.Files[0].Classification.Category);
 
         var creator = set.Files.Select(f => items.GetValueOrDefault(f.Id)?.Creator?.Name).FirstOrDefault(n => n is not null) ?? "Unknown creator";
@@ -120,8 +121,8 @@ public sealed partial class DuplicateGroupViewModel : ViewModelBase, IDisposable
         }
         else
         {
-            Kept = pickedCard ?? Cards.First(c => c.File.Id == DuplicateRanking.Pick([.. Cards.Select(c => c.File)], rule, keptScripts).Id);
-            var why = pickedCard is null ? RuleReason(Kept, rule) : picked?.ByNewest == true ? "newest" : "picked by you";
+            Kept = pickedCard ?? Cards.First(c => c.File.Id == DuplicateRanking.Pick([.. Cards.Select(c => c.File)], rule, keptScripts, _owner.Names).Id);
+            var why = pickedCard is null ? RuleReason(Kept, rule, _owner.Names) : picked?.ByNewest == true ? "newest" : "picked by you";
             foreach (var card in Cards)
             {
                 card.Show(card == Kept ? DuplicateCardState.Keep : DuplicateCardState.Trash, card == Kept ? why : "");
@@ -136,7 +137,7 @@ public sealed partial class DuplicateGroupViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(TrashCount));
     }
 
-    private static string RuleReason(DuplicateCardViewModel kept, KeepRule rule)
+    private static string RuleReason(DuplicateCardViewModel kept, KeepRule rule, CategoryCatalog names)
     {
         var reasons = new List<string>();
         if (rule == KeepRule.Newest)
@@ -149,7 +150,7 @@ public sealed partial class DuplicateGroupViewModel : ViewModelBase, IDisposable
             reasons.Add("original name");
         }
 
-        if (DuplicateRanking.IsOrganized(kept.File))
+        if (DuplicateRanking.IsOrganized(kept.File, names))
         {
             reasons.Add("organized folder");
         }

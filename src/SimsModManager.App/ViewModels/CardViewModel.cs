@@ -23,7 +23,7 @@ public sealed partial class CardViewModel(LibraryItem item, LibraryViewModel own
     public LibraryViewModel Owner { get; } = owner;
 
     public string Name => Item.DisplayName;
-    public string Tag => Labels.TagName(Item.File.Classification);
+    public string Tag => Item.Tag;
     public CategoryStyle Style => Item.Style;
     public string SizeText => Formatting.FileSize(Item.File.SizeBytes, CultureInfo.CurrentCulture);
     public bool IsDuplicate => Item.IsDuplicate;
@@ -37,11 +37,32 @@ public sealed partial class CardViewModel(LibraryItem item, LibraryViewModel own
     [ObservableProperty]
     public partial bool IsSelected { get; internal set; }
 
+    /// <summary>A running batch is changing this file: the card dims (no spinner: a hidden one would cost every card three controls).</summary>
+    [ObservableProperty]
+    public partial bool IsChanging { get; internal set; }
+
+    /// <summary>The lock icon, and its tooltip (why it's locked).</summary>
+    [ObservableProperty]
+    public partial bool IsLocked { get; private set; }
+
+    [ObservableProperty]
+    public partial string? LockTip { get; private set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasThumbnail))]
     public partial Bitmap? Thumbnail { get; private set; }
 
     public bool HasThumbnail => Thumbnail is not null;
+
+    /// <summary>
+    /// Takes the lock state from <paramref name="current"/>: the newest item for this file. A card outlives reloads
+    /// that don't change the file, so its own <see cref="Item"/> may be an older object.
+    /// </summary>
+    internal void ShowLock(LibraryItem current)
+    {
+        IsLocked = current.IsLocked;
+        LockTip = current.IsLocked ? current.LockTip : null;
+    }
 
     /// <summary>For tests: the current thumbnail load, if any.</summary>
     internal Task Loading { get; private set; } = Task.CompletedTask;

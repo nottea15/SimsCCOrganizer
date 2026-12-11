@@ -1,0 +1,171 @@
+<!--
+  The Categories screen (design/categories.html frame 1): one row per category and Create-a-Sim subcategory, its
+  name and short name edited in place, the "was …" line with Reset, and the blue notice about the next organize.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Sidebar: a pencil on the hovered category row, left of the count; "Manage categories…" under the list. -->
+    <Style Selector="Button.navEdit">
+        <Setter Property="Opacity" Value="0" />
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0,0,50,0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.navEdit /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.navEdit:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{StaticResource Primary600Brush}" />
+    </Style>
+    <Style Selector="Panel:pointerover > Button.navEdit, Button.navEdit:focus-visible">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.navManage">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Margin" Value="18,4,0,2" />
+    </Style>
+
+    <Style Selector="Border.catDialog">
+        <Setter Property="Width" Value="860" />
+        <Setter Property="MaxHeight" Value="780" />
+    </Style>
+    <Style Selector="TextBox.catSearch">
+        <Setter Property="Width" Value="220" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+    </Style>
+
+    <Style Selector="Border.catHead">
+        <Setter Property="Padding" Value="22,0" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Background" Value="{StaticResource Panel2Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Line2Brush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="TextBlock.catColumn">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LetterSpacing" Value="0.6" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Border.catRow">
+        <Setter Property="Padding" Value="22,6" />
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="BorderBrush" Value="{StaticResource Line2Brush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Border.catRow.top">
+        <Setter Property="Background" Value="#FCFCFE" />
+    </Style>
+    <Style Selector="Border.catRow:pointerover">
+        <Setter Property="Background" Value="#F5F7FB" />
+    </Style>
+    <Style Selector="Border.catRow.focused">
+        <Setter Property="Background" Value="{StaticResource Primary50Brush}" />
+    </Style>
+    <Style Selector="Border.catSwatch">
+        <Setter Property="Width" Value="12" />
+        <Setter Property="Height" Value="12" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="0,10,0,0" />
+    </Style>
+    <Style Selector="StackPanel.catName">
+        <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="StackPanel.catName.sub">
+        <Setter Property="Margin" Value="22,0,0,0" />
+    </Style>
+
+    <!-- Reads as text until hovered or focused, like the mockup's inline rename. -->
+    <Style Selector="TextBox.catBox">
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1.5" />
+    </Style>
+    <Style Selector="Border.catRow.top TextBox.catBox">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBox.catBox:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    </Style>
+    <Style Selector="TextBox.catBox:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBox.catBox.bad /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+    </Style>
+    <Style Selector="TextBox.catBox.mono">
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="Normal" />
+    </Style>
+    <Style Selector="TextBlock.catWas">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.catName Button.link">
+        <Setter Property="FontSize" Value="11.5" />
+    </Style>
+    <Style Selector="TextBlock.catCount">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="0,7,0,0" />
+    </Style>
+
+    <!-- The wizard's left column: "2 renamed · ✎ Category names…" -->
+    <Style Selector="Border.catSummary">
+        <Setter Property="Padding" Value="12,9" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+        <Setter Property="Background" Value="{StaticResource Panel2Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Line2Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="Border.catNotice">
+        <Setter Property="Margin" Value="22,12,22,12" />
+        <Setter Property="Padding" Value="14,9" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+        <Setter Property="Background" Value="{StaticResource Bb50Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Bb100Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="TextBlock.catNoticeIcon">
+        <Setter Property="Foreground" Value="{StaticResource Bb700Brush}" />
+        <Setter Property="Margin" Value="0,0,10,0" />
+    </Style>
+    <Style Selector="TextBlock.catNoticeText">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Foreground" Value="{StaticResource Bb700Brush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+</Styles>

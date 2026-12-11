@@ -20,9 +20,17 @@ public sealed partial class MainWindowViewModel
     [NotifyCanExecuteChangedFor(nameof(RescanCommand), nameof(OrganizeCommand), nameof(UndoLastCommand), nameof(ClearThumbnailCacheCommand))]
     public partial bool IsWorking { get; private set; }
 
-    /// <summary>"Disabling 3 items… 2 / 5" in the status bar while a batch runs.</summary>
+    /// <summary>"Moving to the trash · 37 of 120" in the status bar's activity pill while a batch runs.</summary>
     [ObservableProperty]
     public partial string WorkingText { get; private set; } = "";
+
+    /// <summary>How far the running batch is, 0–1, once its size is known (<see cref="IsWorkingProgressKnown"/>).</summary>
+    [ObservableProperty]
+    public partial double WorkingFraction { get; private set; }
+
+    /// <summary>False until the batch reports its size: the progress line then moves without a percentage.</summary>
+    [ObservableProperty]
+    public partial bool IsWorkingProgressKnown { get; private set; }
 
     /// <summary>The newest batch, when it can still be undone: the status bar's "Undo available" link.</summary>
     [ObservableProperty]
@@ -105,7 +113,7 @@ public sealed partial class MainWindowViewModel
             // Planning checks names on disk: off the UI thread, like all file IO.
             var built = await Task.Run(plan, ct);
             return built.FileCount == 0 ? null : await journal.RunAsync(library, built, progress, ct);
-        });
+        }, [.. files.Select(f => f.Id)]);
     }
 
     internal void RequestDuplicateTrash(IReadOnlyList<DuplicateChoice> choices)
@@ -223,12 +231,31 @@ public sealed partial class MainWindowViewModel
     /// </summary>
     private async Task RunAsync(
         LibraryInfo library, string workingText, bool touchesMods,
-        Func<IProgress<OperationProgress>, CancellationToken, Task<OperationResult?>> run)
+        Func<IProgress<OperationProgress>, CancellationToken, Task<OperationResult?>> run,
+        IReadOnlyCollection<long>? changing = null)
     {
         Problem = null;
         IsWorking = true;
         WorkingText = workingText;
-        var progress = new Progress<OperationProgress>(p => WorkingText = $"{workingText} {p.Done:N0} / {p.Total:N0}");
+        WorkingFraction = 0;
+        IsWorkingProgressKnown = false;
+
+        // The cards being changed dim, and the details pane's actions wait and say why (design/busy-feedback.html).
+        var verb = workingText.TrimEnd('…');
+        Library.SetChanging(changing);
+        Details.WaitingFor = $"Waiting for “{verb}” to finish";
+        var progress = new Progress<OperationProgress>(p =>
+        {
+            if (!IsWorking)
+            {
+                return; // a report queued before the batch ended must not bring back a finished pill
+            }
+
+            // The journal counts steps (made folders as well as moved files), so a share reads truer than "2 of 4" for two files.
+            WorkingText = p.Total > 0 ? $"{verb} · {100 * p.Done / p.Total}%" : $"{verb}…";
+            IsWorkingProgressKnown = p.Total > 0;
+            WorkingFraction = p.Total > 0 ? (double)p.Done / p.Total : 0;
+        });
 
         try
         {
@@ -259,6 +286,8 @@ public sealed partial class MainWindowViewModel
         {
             IsWorking = false;
             WorkingText = "";
+            Library.SetChanging(null);
+            Details.WaitingFor = null;
         }
 
         try

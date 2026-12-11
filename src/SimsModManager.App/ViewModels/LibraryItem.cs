@@ -2,12 +2,14 @@ using System.Text;
 using SimsModManager.Core.Creators;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Locking;
 
 namespace SimsModManager.App.ViewModels;
 
 /// <summary>
 /// One file as the library shows it: the indexed data plus what's derived for display (a readable name, the
-/// detected creator, the folder). Immutable; built once per load, off the UI thread.
+/// detected creator, the folder). Built once per load, off the UI thread, and immutable except for the lock state:
+/// locking changes no files, so <see cref="ApplyLocks"/> updates it in place instead of reloading the library.
 /// </summary>
 public sealed class LibraryItem
 {
@@ -17,10 +19,20 @@ public sealed class LibraryItem
     /// </summary>
     public static IReadOnlyList<LibraryItem> BuildAll(
         IReadOnlyList<IndexedFile> files, GamePaths paths, IReadOnlySet<long> duplicateIds, CreatorRuleSet rules,
-        IReadOnlyDictionary<long, int>? mergedFrom = null)
+        IReadOnlyDictionary<long, int>? mergedFrom = null, LockSet? locks = null, CategoryLabels? names = null)
     {
         var creators = CreatorDetector.Detect([.. files.Select(f => new CreatorInput(f.RelativePath, f.Zone))], rules);
-        return [.. files.Select((f, i) => new LibraryItem(f, paths, duplicateIds.Contains(f.Id), creators[i]) { MergedFrom = mergedFrom?.GetValueOrDefault(f.Id) ?? 0 })];
+        var items = files.Select((f, i) => new LibraryItem(f, paths, duplicateIds.Contains(f.Id), creators[i])
+        {
+            MergedFrom = mergedFrom?.GetValueOrDefault(f.Id) ?? 0,
+            CategoryNames = names ?? CategoryLabels.Default,
+        }).ToList();
+        foreach (var item in items)
+        {
+            item.ApplyLocks(locks ?? LockSet.Empty);
+        }
+
+        return items;
     }
 
     public LibraryItem(IndexedFile file, GamePaths paths, bool isDuplicate, CreatorMatch? detected)
@@ -67,11 +79,50 @@ public sealed class LibraryItem
     public CreatorMatch? Creator => Detected is { IsConfident: true } ? Detected : null;
     public bool IsDuplicate { get; }
     public CategoryStyle Style { get; }
+
+    /// <summary>The library's category names (the user's renames included), for the tag and the category texts.</summary>
+    public CategoryLabels CategoryNames { get; init; } = CategoryLabels.Default;
+
+    /// <summary>The card's tag: "Hair", "Build/Buy", or the user's name for it.</summary>
+    public string Tag => CategoryNames.Tag(File.Classification);
+
+    public string CategoryLabel => CategoryNames.Category(File.Classification.Category);
+
+    /// <summary>The Create-a-Sim subcategory's name, or null.</summary>
+    public string? SubcategoryLabel => File.Classification.CasSubcategory is { } sub ? CategoryNames.Subcategory(sub) : null;
     public string SearchKey { get; }
 
     public long Id => File.Id;
     public bool IsDisabled => File.Disabled;
     public bool HasProblem => File.Problems != Core.Scanning.FileProblems.None;
+
+    /// <summary>The user locked this file on its own (organize leaves it where it is).</summary>
+    public bool IsLockedOnItsOwn { get; private set; }
+
+    /// <summary>The locked folder this file is in (under Mods or Mods_Disabled), or null.</summary>
+    public string? LockedWithFolder { get; private set; }
+
+    public bool IsLocked => IsLockedOnItsOwn || LockedWithFolder is not null;
+
+    /// <summary>Why it's locked, for the card's lock icon: the folder wins, because that's what to unlock.</summary>
+    public string LockTip => LockedWithFolder is { } folder
+        ? $"Locked with its folder “{folder}”. Organize won't move it."
+        : "Locked. Organize won't move this file.";
+
+    /// <summary>Takes the lock state from <paramref name="locks"/>. Returns whether it changed.</summary>
+    internal bool ApplyLocks(LockSet locks)
+    {
+        var own = locks.FileIds.Contains(Id);
+        var folder = locks.FolderHolding(File.RelativePath);
+        if (own == IsLockedOnItsOwn && folder == LockedWithFolder)
+        {
+            return false;
+        }
+
+        IsLockedOnItsOwn = own;
+        LockedWithFolder = folder;
+        return true;
+    }
 
     /// <summary>
     /// A package that the scan could read: worth opening for its name and thumbnail. Scripts, archives and tray

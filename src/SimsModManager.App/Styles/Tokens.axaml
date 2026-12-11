@@ -36,6 +36,7 @@
     <Color x:Key="Cas700">#B8336F</Color>
     <Color x:Key="Bb">#4C8DF6</Color>
     <Color x:Key="Bb50">#EAF2FE</Color>
+    <Color x:Key="Bb100">#CFE0FD</Color>
     <Color x:Key="Bb700">#2A62C2</Color>
     <Color x:Key="Script">#8B5CF6</Color>
     <Color x:Key="Script50">#F1ECFE</Color>
@@ -82,6 +83,7 @@
     <SolidColorBrush x:Key="Cas700Brush" Color="{StaticResource Cas700}" />
     <SolidColorBrush x:Key="BbBrush" Color="{StaticResource Bb}" />
     <SolidColorBrush x:Key="Bb50Brush" Color="{StaticResource Bb50}" />
+    <SolidColorBrush x:Key="Bb100Brush" Color="{StaticResource Bb100}" />
     <SolidColorBrush x:Key="Bb700Brush" Color="{StaticResource Bb700}" />
     <SolidColorBrush x:Key="ScriptBrush" Color="{StaticResource Script}" />
     <SolidColorBrush x:Key="Script50Brush" Color="{StaticResource Script50}" />

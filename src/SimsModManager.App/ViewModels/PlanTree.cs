@@ -1,5 +1,6 @@
 using System.Globalization;
 using SimsModManager.Core.Files;
+using SimsModManager.Core.Locking;
 using SimsModManager.Core.Operations;
 using SimsModManager.Core.Organizing;
 
@@ -7,19 +8,29 @@ namespace SimsModManager.App.ViewModels;
 
 /// <summary>
 /// Builds the organize preview's two trees from a plan: "Before" is the library as it is, each file marked with
-/// what happens to it; "After" is where every file ends up. Pure, so it runs off the UI thread.
+/// what happens to it; "After" is where every file ends up. Locked files and folders are marked in both, and the
+/// Before tree's other rows can be locked from the preview. Pure, so it runs off the UI thread.
 /// </summary>
 internal static class PlanTree
 {
-    public static PlanTreeNode Before(IReadOnlyList<OrganizeItem> items, OrganizePlan plan)
+    public static PlanTreeNode Before(IReadOnlyList<OrganizeItem> items, OrganizePlan plan, LockSet? locks = null)
     {
+        locks ??= LockSet.Empty;
         var moves = plan.Moves.ToDictionary(m => m.From, StringComparer.OrdinalIgnoreCase);
         var emptied = FoldersOf(plan, StepAction.DeleteDirectoryIfEmpty);
-        var tree = new Builder("Mods");
+        var tree = new Builder("Mods", locks, offerLock: true);
         foreach (var item in items)
         {
             var path = Path.Combine("Mods", item.RelativePath);
             var node = tree.AddFile(path, IconOf(item.Kind));
+            if (IsLocked(item, locks))
+            {
+                (node.State, node.Meta) = (TreeRowState.Locked, "locked");
+                node.CanUnlock = locks.FolderHolding(item.RelativePath) is null; // a folder lock is undone on the folder's row
+                continue;
+            }
+
+            node.CanLock = item.Kind != FileKind.Config;
             if (moves.TryGetValue(path, out var move))
             {
                 (node.State, node.Meta) = move switch
@@ -44,22 +55,33 @@ internal static class PlanTree
             }
         }
 
-        return tree.Finish(folder => folder.State == TreeRowState.Removed ? "emptied" : null);
+        return tree.Finish(folder => folder.State switch
+        {
+            TreeRowState.Removed => "emptied",
+            TreeRowState.Locked => $"locked · {folder.FileCount:N0}",
+            _ => null,
+        });
     }
 
     /// <summary>Mods as it will be, and Tray when tray files go there (only those: Tray isn't in the library).</summary>
-    public static IReadOnlyList<PlanTreeNode> After(IReadOnlyList<OrganizeItem> items, OrganizePlan plan)
+    public static IReadOnlyList<PlanTreeNode> After(IReadOnlyList<OrganizeItem> items, OrganizePlan plan, LockSet? locks = null)
     {
+        locks ??= LockSet.Empty;
         var moves = plan.Moves.ToDictionary(m => m.From, StringComparer.OrdinalIgnoreCase);
         var created = FoldersOf(plan, StepAction.CreateDirectory);
-        var mods = new Builder("Mods");
-        var tray = new Builder("Tray");
+        var mods = new Builder("Mods", locks, offerLock: false);
+        var tray = new Builder("Tray", LockSet.Empty, offerLock: false);
         foreach (var item in items)
         {
             var from = Path.Combine("Mods", item.RelativePath);
             if (!moves.TryGetValue(from, out var move))
             {
-                mods.AddFile(from, IconOf(item.Kind));
+                var stays = mods.AddFile(from, IconOf(item.Kind));
+                if (IsLocked(item, locks))
+                {
+                    (stays.State, stays.Meta) = (TreeRowState.Locked, "locked");
+                }
+
                 continue;
             }
 
@@ -80,7 +102,7 @@ internal static class PlanTree
             }
         }
 
-        var trees = new List<PlanTreeNode> { mods.Finish(_ => null) };
+        var trees = new List<PlanTreeNode> { mods.Finish(folder => folder.State == TreeRowState.Locked ? $"locked · {folder.FileCount:N0}" : null) };
         if (tray.HasFiles)
         {
             trees.Add(tray.Finish(_ => null));
@@ -92,6 +114,8 @@ internal static class PlanTree
     /// <summary>Like Explorer: "_Unknown Creator" before letters, "v2" before "v10", case ignored.</summary>
     private static readonly StringComparer NameOrder =
         StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
+
+    private static bool IsLocked(OrganizeItem item, LockSet locks) => item.Locked || locks.FolderHolding(item.RelativePath) is not null;
 
     private static HashSet<string> FoldersOf(OrganizePlan plan, StepAction action) =>
         plan.Operation.Steps.Where(s => s.Action == action).Select(s => s.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -105,8 +129,11 @@ internal static class PlanTree
         _ => TreeIcon.File,
     };
 
-    /// <summary>Adds files by root-relative path ("Mods\a\b.package"), creating the folders on the way.</summary>
-    private sealed class Builder(string rootName)
+    /// <summary>
+    /// Adds files by root-relative path ("Mods\a\b.package"), creating the folders on the way. A folder the user
+    /// locked is marked as such; with <paramref name="offerLock"/>, every other folder can be locked from its row.
+    /// </summary>
+    private sealed class Builder(string rootName, LockSet locks, bool offerLock)
     {
         private readonly PlanTreeNode _root = new(rootName, TreeIcon.Folder);
         private readonly Dictionary<string, PlanTreeNode> _folders = new(StringComparer.OrdinalIgnoreCase);
@@ -123,7 +150,7 @@ internal static class PlanTree
                 var key = string.Join(Path.DirectorySeparatorChar, parts, 0, i + 1);
                 if (!_folders.TryGetValue(key, out var folder))
                 {
-                    folder = new PlanTreeNode(parts[i], TreeIcon.Folder);
+                    folder = NewFolder(parts[i], string.Join(Path.DirectorySeparatorChar, parts, 1, i));
                     _folders[key] = folder;
                     parent.Children.Add(folder);
                 }
@@ -132,8 +159,32 @@ internal static class PlanTree
             }
 
             var file = new PlanTreeNode(parts[^1], icon);
+            if (offerLock)
+            {
+                file.ModsPath = string.Join(Path.DirectorySeparatorChar, parts, 1, parts.Length - 1);
+            }
+
             parent.Children.Add(file);
             return file;
+        }
+
+        private PlanTreeNode NewFolder(string name, string modsPath)
+        {
+            var folder = new PlanTreeNode(name, TreeIcon.Folder);
+            var lockedBy = rootName == "Mods" ? locks.FolderLocking(modsPath) : null;
+            if (lockedBy is not null && string.Equals(lockedBy, modsPath, StringComparison.OrdinalIgnoreCase))
+            {
+                folder.State = TreeRowState.Locked; // the folder the user locked; its subfolders just hold locked files
+            }
+
+            if (offerLock)
+            {
+                folder.ModsPath = modsPath;
+                folder.CanLock = lockedBy is null;
+                folder.CanUnlock = folder.State == TreeRowState.Locked;
+            }
+
+            return folder;
         }
 
         /// <summary>The folder at a root-relative path, if any file was added under it.</summary>

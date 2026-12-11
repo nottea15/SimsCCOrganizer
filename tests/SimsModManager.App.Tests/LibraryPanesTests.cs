@@ -1,3 +1,4 @@
+using System.Globalization;
 using NSubstitute;
 using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Classification;
@@ -23,7 +24,7 @@ public sealed class LibraryPanesTests
             [("Create-a-Sim", 3), ("Hair", 2), ("Tops", 1), ("Build/Buy", 1), ("Script mods", 1), ("Gameplay / Tuning", 1)],
             sidebar.Categories.Select(e => (e.Label, e.Count)));
         Assert.Equal([("simsTrouble", 3), ("PixelPeach", 1), ("Unknown creator", 2)], sidebar.Creators.Select(e => (e.Label, e.Count)));
-        Assert.Equal([("Problems", 1), ("Duplicates", 1), ("Disabled", 0), ("Merged", 0)], sidebar.Statuses.Select(e => (e.Label, e.Count)));
+        Assert.Equal([("Problems", 1), ("Duplicates", 1), ("Disabled", 0), ("Locked", 0), ("Merged", 0)], sidebar.Statuses.Select(e => (e.Label, e.Count)));
         Assert.True(sidebar.Top[0].IsActive);
         Assert.False(sidebar.HasMoreCreators);
     }
@@ -82,6 +83,35 @@ public sealed class LibraryPanesTests
         sidebar.ToggleAllCreatorsCommand.Execute(null);
         Assert.Equal(13, sidebar.Creators.Count);
         Assert.Equal("Show fewer", sidebar.CreatorsActionText);
+    }
+
+    [Fact]
+    public void Sidebar_Reload_KeepsItsRows_WithNewCounts_AndWhatWasCollapsed()
+    {
+        var items = Sample();
+        var sidebar = new SidebarViewModel();
+        sidebar.Load(items, FirstScan);
+        List<NavEntry> before = [.. sidebar.Top, .. sidebar.Categories, .. sidebar.Creators, .. sidebar.Statuses];
+        var categories = sidebar.Categories;
+        var cas = sidebar.Categories[0];
+        cas.ToggleCommand.Execute(null);
+        var allItems = sidebar.Top[0];
+        var counts = new List<int>();
+        allItems.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(NavEntry.Count))
+            {
+                counts.Add(allItems.Count);
+            }
+        };
+
+        sidebar.Load([.. items.Where(i => !i.FileName.Contains("Braids", StringComparison.Ordinal))], FirstScan);
+
+        Assert.Same(categories, sidebar.Categories); // edited in place, not replaced
+        Assert.Equal(before, [.. sidebar.Top, .. sidebar.Categories, .. sidebar.Creators, .. sidebar.Statuses], ReferenceEqualityComparer.Instance);
+        Assert.Equal([items.Count - 1], counts);
+        Assert.Equal((items.Count - 1).ToString("N0", CultureInfo.CurrentCulture), allItems.CountText);
+        Assert.False(cas.IsExpanded); // still collapsed after the reload
     }
 
     [Fact]

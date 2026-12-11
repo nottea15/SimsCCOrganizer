@@ -51,14 +51,60 @@ public sealed class LibraryViewModelTests
     public void Resizing_RebuildsRowsOnlyWhenTheColumnCountChanges()
     {
         var vm = Create(width: 800);
-        var rows = vm.Rows;
+        List<LibraryRow> rows = [.. vm.Rows];
 
         vm.AvailableWidth = 820; // still 5 columns
-        Assert.Same(rows, vm.Rows);
+        Assert.Equal(rows, vm.Rows, ReferenceEqualityComparer.Instance);
 
         vm.AvailableWidth = 1000; // 6
-        Assert.NotSame(rows, vm.Rows);
         Assert.Equal(6, vm.Columns);
+        Assert.All(vm.Rows.OfType<CardRow>(), r => Assert.Equal(6, r.Columns));
+        Assert.DoesNotContain(vm.Rows.OfType<CardRow>(), r => rows.Contains(r));
+    }
+
+    [Fact]
+    public void Reload_WithTheSameItems_KeepsEveryRow()
+    {
+        var items = Sample();
+        var vm = Create(items);
+        List<LibraryRow> rows = [.. vm.Rows];
+
+        vm.Load(items); // what a reload after a rescan with no changes does
+
+        Assert.Equal(rows, vm.Rows, ReferenceEqualityComparer.Instance);
+    }
+
+    [Fact]
+    public void Reload_AfterOneFileChanged_RebuildsOnlyTheRowsShowingIt()
+    {
+        var items = Sample();
+        var vm = Create(items, width: 312); // 2 per row: simsTrouble's 3 items take 2 rows
+        List<LibraryRow> rows = [.. vm.Rows];
+        var sofa = items.Single(i => i.FileName.Contains("Sofa", StringComparison.Ordinal));
+        var resized = Item(@"BB\PixelPeach_Sofa.package", Category.BuildBuy, size: 1, duplicate: true); // the rescan saw it change
+        var changed = items.Select(i => i == sofa ? resized : i).ToList();
+
+        vm.Load(changed);
+
+        var sofaRow = vm.Rows.OfType<CardRow>().Single(r => r.Cards.Any(c => c.Item == resized));
+        Assert.DoesNotContain(sofaRow, rows);
+        Assert.Equal(rows.Count, vm.Rows.Count);
+        Assert.Single(vm.Rows, r => !rows.Contains(r)); // every other row and header kept its object
+    }
+
+    [Fact]
+    public void AKeptHeader_SelectsTheReloadedItems()
+    {
+        var vm = Create(Sample());
+        var header = vm.Rows.OfType<GroupHeaderRow>().First();
+        var reloaded = Sample(); // equal-looking groups, but new files (new ids)
+
+        vm.Load(reloaded);
+        Assert.Same(header, vm.Rows.OfType<GroupHeaderRow>().First());
+        header.Owner.SelectGroupCommand.Execute(header);
+
+        Assert.Equal(header.Group.Items.Select(i => i.Id).Order(), vm.SelectedItems.Select(i => i.Id).Order());
+        Assert.All(vm.SelectedItems, i => Assert.Contains(i, reloaded));
     }
 
     [Fact]

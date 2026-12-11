@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SimsModManager.App.ViewModels"
+             xmlns:controls="using:SimsModManager.App.Views.Controls"
              x:Class="SimsModManager.App.Views.LibraryView"
              x:DataType="vm:LibraryViewModel">
 
@@ -46,6 +47,33 @@
             </DockPanel>
         </Border>
 
+        <!-- After a lock or unlock: what changed, with Undo (they change no files, so they aren't in History) -->
+        <Border Classes="lockNotice" DockPanel.Dock="Top" IsVisible="{Binding HasNotice}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="ghost sm" Content="✕" Command="{Binding DismissNoticeCommand}" ToolTip.Tip="Dismiss" />
+                <Button DockPanel.Dock="Right" Classes="secondary sm" Content="Undo" Command="{Binding UndoNoticeCommand}" Margin="8,0" />
+                <TextBlock Text="{Binding Notice}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <!-- The Locked list: a locked folder that was moved or deleted outside the app -->
+        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding MissingLockedFolders}" IsVisible="{Binding ShowsMissingLocks}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                    <Border Classes="lockMissing">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Classes="secondary sm" Content="Forget it"
+                                    Command="{Binding $parent[ItemsControl].((vm:LibraryViewModel)DataContext).ForgetLockedFolderCommand}"
+                                    CommandParameter="{Binding}" />
+                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap">
+                                <Run Text="⚠  “Mods\" /><Run Text="{Binding}" FontWeight="Bold" /><Run Text="” is locked but isn't there any more: it was moved or deleted outside CC Organizer." />
+                            </TextBlock>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
         <Panel>
             <!--
               The grid. Rows (group headers and rows of cards) sit in a VirtualizingStackPanel inside the
@@ -63,6 +91,11 @@
                         <ContextMenu>
                             <MenuItem Header="Show in Explorer" Command="{Binding RevealInExplorerCommand}" />
                             <MenuItem Header="Copy file path" Command="{Binding CopyPathsCommand}" />
+                            <Separator />
+                            <MenuItem Header="{Binding LockMenuText}" Command="{Binding LockFilesCommand}" IsVisible="{Binding $self.IsEnabled}"
+                                      ToolTip.Tip="Organize won't move it. You can still disable, delete or merge it." />
+                            <MenuItem Header="{Binding UnlockMenuText}" Command="{Binding UnlockFilesCommand}" IsVisible="{Binding $self.IsEnabled}" />
+                            <MenuItem Header="Locked with its folder" IsEnabled="False" IsVisible="{Binding IsSelectionLockedWithFolder}" />
                             <Separator />
                             <MenuItem Header="Disable" Command="{Binding DisableCommand}" IsVisible="{Binding $self.IsEnabled}" />
                             <MenuItem Header="Enable" Command="{Binding EnableCommand}" IsVisible="{Binding $self.IsEnabled}" />
@@ -82,9 +115,29 @@
                         <!-- Group header -->
                         <DataTemplate DataType="vm:GroupHeaderRow">
                             <DockPanel Classes="groupHead" Classes.first="{Binding IsFirst}">
+                                <!-- A folder header can lock its folder, or unlock it (the tooltip says what that does) -->
+                                <Button DockPanel.Dock="Right" Classes="lockBtn" IsVisible="{Binding CanLockFolder}"
+                                        Command="{Binding Owner.LockFolderCommand}" CommandParameter="{Binding}"
+                                        ToolTip.Tip="Organize won't move anything in this folder. You can still disable or delete files.">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:LockGlyph IsOutlined="True" />
+                                        <TextBlock Text="Lock folder" />
+                                    </StackPanel>
+                                </Button>
+                                <Button DockPanel.Dock="Right" Classes="lockBtn" IsVisible="{Binding IsFolderLocked}"
+                                        Command="{Binding Owner.UnlockFolderCommand}" CommandParameter="{Binding}"
+                                        ToolTip.Tip="{Binding UnlockFolderTip}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:LockGlyph IsOutlined="True" IsOpen="True" />
+                                        <TextBlock Text="Unlock" />
+                                    </StackPanel>
+                                </Button>
                                 <Button DockPanel.Dock="Right" Classes="ghost sm" Content="Select all"
                                         Command="{Binding Owner.SelectGroupCommand}" CommandParameter="{Binding}" />
                                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="10">
+                                    <Border Classes="lockTile" IsVisible="{Binding IsFolderLocked}">
+                                        <controls:LockGlyph />
+                                    </Border>
                                     <Border Classes="avatar md" IsVisible="{Binding IsCreatorGroup}">
                                         <Border.Background>
                                             <SolidColorBrush Color="{Binding AvatarColor}" />
@@ -97,6 +150,8 @@
                                             IsVisible="{Binding ConfidenceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                         <TextBlock Text="{Binding ConfidenceText}" />
                                     </Border>
+                                    <TextBlock Classes="lockHint" Classes.muted="{Binding IsLockHintMuted}" Text="{Binding LockHint}"
+                                               IsVisible="{Binding LockHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                 </StackPanel>
                                 <Border Classes="hairline" />
                             </DockPanel>
@@ -112,7 +167,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="vm:CardViewModel">
-                                        <Border Classes="libraryCard" Classes.selected="{Binding IsSelected}" ToolTip.Tip="{Binding ToolTip}">
+                                        <Border Classes="libraryCard" Classes.selected="{Binding IsSelected}" Classes.busy="{Binding IsChanging}" ToolTip.Tip="{Binding ToolTip}">
                                             <DockPanel>
                                                 <Border Classes="thumb" DockPanel.Dock="Top"
                                                         Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
@@ -126,6 +181,9 @@
                                                         </Panel>
                                                         <StackPanel Orientation="Horizontal" Spacing="4" Margin="8"
                                                                     HorizontalAlignment="Left" VerticalAlignment="Top">
+                                                            <Border Classes="cardLock" IsVisible="{Binding IsLocked}" ToolTip.Tip="{Binding LockTip}">
+                                                                <controls:LockGlyph />
+                                                            </Border>
                                                             <Border Classes="badge disabled" IsVisible="{Binding IsDisabled}"><TextBlock Text="DISABLED" /></Border>
                                                             <Border Classes="badge problem" IsVisible="{Binding HasProblem}"><TextBlock Text="PROBLEM" /></Border>
                                                             <Border Classes="badge dup" IsVisible="{Binding IsDuplicate}"><TextBlock Text="DUPLICATE" /></Border>

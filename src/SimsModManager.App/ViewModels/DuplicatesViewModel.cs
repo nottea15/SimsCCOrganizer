@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SimsModManager.App.Services;
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Duplicates;
 using SimsModManager.Core.Files;
@@ -94,8 +95,12 @@ public sealed partial class DuplicatesViewModel(IThumbnailCache thumbnails, Time
         }
     }
 
+    /// <summary>The library's category names: "organized folder" means the folder organize uses now.</summary>
+    internal CategoryCatalog Names { get; private set; } = CategoryCatalog.Default;
+
     public void Load(IReadOnlyList<DuplicateSet> sets, IReadOnlyDictionary<long, LibraryItem> items)
     {
+        Names = items.Values.FirstOrDefault()?.CategoryNames.Catalog ?? CategoryCatalog.Default;
         var old = ExactGroups.Concat(VersionGroups).ToList();
         var groups = sets.Select(s => new DuplicateGroupViewModel(this, s, items, time.LocalTimeZone)).ToList();
 

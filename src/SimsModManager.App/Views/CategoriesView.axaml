@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimsModManager.App.ViewModels"
+             x:Class="SimsModManager.App.Views.CategoriesView"
+             x:DataType="vm:CategoriesViewModel">
+
+    <!-- Categories (design/categories.html frame 1, Feature C): names and short names; folders (F) and your own (D) come later. -->
+    <Border Classes="dialog catDialog" VerticalAlignment="Top" Margin="0,56,0,56">
+        <DockPanel>
+            <Border Classes="dialogHead" DockPanel.Dock="Top">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="dialogTitle" Text="Categories" />
+                        <TextBlock Classes="muted" FontSize="12.5" Text="Names are also folder names. Nothing moves until you organize." />
+                    </StackPanel>
+                    <TextBox Grid.Column="1" Classes="catSearch" PlaceholderText="Find a category" Text="{Binding Search}" />
+                    <Button Grid.Column="2" Classes="ghost sm" Margin="10,0,0,0" VerticalAlignment="Center" Content="✕" Command="{Binding CancelCommand}" ToolTip.Tip="Close without saving" />
+                </Grid>
+            </Border>
+
+            <Border Classes="dialogFoot" DockPanel.Dock="Bottom">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+                        <Button Classes="secondary" Content="Cancel" Command="{Binding CancelCommand}" />
+                        <Button x:Name="SaveButton" Classes="primary" Content="Save changes" Command="{Binding SaveCommand}" />
+                    </StackPanel>
+                    <TextBlock Classes="muted" FontSize="12" VerticalAlignment="Center" Text="{Binding ChangesText}" />
+                </DockPanel>
+            </Border>
+
+            <StackPanel DockPanel.Dock="Bottom">
+                <Border Classes="catNotice" IsVisible="{Binding HasMoveNotice}">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <TextBlock Classes="catNoticeIcon" Text="ℹ" />
+                        <TextBlock Grid.Column="1" Classes="catNoticeText" Text="{Binding MoveNotice}" />
+                    </Grid>
+                </Border>
+                <TextBlock Classes="fieldHint warn" Margin="22,0,22,10" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="catHead" DockPanel.Dock="Top">
+                <Grid ColumnDefinitions="30,*,150,76,90" ColumnSpacing="12">
+                    <TextBlock Grid.Column="1" Classes="catColumn" Text="NAME" />
+                    <TextBlock Grid.Column="2" Classes="catColumn" Text="SHORT" ToolTip.Tip="Used by templates with {Cat}, such as CAS_Hair." />
+                    <TextBlock Grid.Column="3" Classes="catColumn" Text="FILES" HorizontalAlignment="Right" />
+                </Grid>
+            </Border>
+
+            <ScrollViewer x:Name="RowsScroller" IsEnabled="{Binding IsEnabled}">
+                <ItemsControl x:Name="RowsList" ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CategoryRowViewModel">
+                            <Border Classes="catRow" Classes.top="{Binding IsCategory}" Classes.focused="{Binding IsFocused}" IsVisible="{Binding IsShown}">
+                                <Grid ColumnDefinitions="30,*,150,76,90" ColumnSpacing="12">
+                                    <Border Classes="catSwatch" IsVisible="{Binding IsCategory}">
+                                        <Border.Background><SolidColorBrush Color="{Binding Swatch}" /></Border.Background>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Classes="catName" Classes.sub="{Binding IsSubcategory}">
+                                        <TextBox Classes="catBox" Classes.bad="{Binding HasNameProblem}" Text="{Binding Name}" PlaceholderText="{Binding DefaultName}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0,0,0" IsVisible="{Binding IsRenamed}">
+                                            <TextBlock Classes="catWas" Text="{Binding WasText}" />
+                                            <TextBlock Classes="catWas" Text="·" />
+                                            <Button Classes="link" Content="Reset" Command="{Binding ResetCommand}" />
+                                            <TextBlock Classes="catWas" Text="{Binding FolderHint}" IsVisible="{Binding HasFolderHint}" />
+                                        </StackPanel>
+                                        <TextBlock Classes="fieldHint warn" Margin="10,0,0,0" Text="{Binding NameProblem}" IsVisible="{Binding HasNameProblem}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" IsVisible="{Binding IsCategory}">
+                                        <TextBox Classes="catBox mono" Classes.bad="{Binding HasShortNameProblem}" Text="{Binding ShortName}" PlaceholderText="{Binding DefaultShortName}" />
+                                        <TextBlock Classes="fieldHint warn" Margin="10,0,0,0" Text="{Binding ShortNameProblem}" IsVisible="{Binding HasShortNameProblem}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="3" Classes="catCount" Text="{Binding FilesText}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</UserControl>

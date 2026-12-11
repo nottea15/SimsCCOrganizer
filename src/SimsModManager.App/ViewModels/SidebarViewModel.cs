@@ -1,5 +1,7 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Classification;
 
 namespace SimsModManager.App.ViewModels;
@@ -16,23 +18,31 @@ public sealed partial class SidebarViewModel : ViewModelBase
 
     private IReadOnlyList<NavEntry> _allCreators = [];
 
+    // The row lists are edited in place, and rows that stay keep their objects (with a new count): a reload after
+    // each file operation then rebuilds no sidebar controls unless rows come or go.
+    private readonly ObservableCollection<NavEntry> _top = [];
+    private readonly ObservableCollection<NavEntry> _categories = [];
+    private readonly ObservableCollection<NavEntry> _creators = [];
+    private readonly ObservableCollection<NavEntry> _statuses = [];
+
     public event EventHandler<LibraryScope>? ScopeSelected;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AllItemsEntry))]
-    public partial IReadOnlyList<NavEntry> Top { get; private set; } = [];
+    /// <summary>The pencil on a category row (that category), or "Manage categories…" (null): open the Categories screen.</summary>
+    public event EventHandler<CategoryKey?>? CategoriesRequested;
+
+    [RelayCommand]
+    private void ManageCategories() => CategoriesRequested?.Invoke(this, null);
+
+    public IReadOnlyList<NavEntry> Top => _top;
 
     /// <summary>The "All items" row, which the filter chips offer as their way back.</summary>
     public NavEntry? AllItemsEntry => Top.Count > 0 ? Top[0] : null;
 
-    [ObservableProperty]
-    public partial IReadOnlyList<NavEntry> Categories { get; private set; } = [];
+    public IReadOnlyList<NavEntry> Categories => _categories;
 
-    [ObservableProperty]
-    public partial IReadOnlyList<NavEntry> Creators { get; private set; } = [];
+    public IReadOnlyList<NavEntry> Creators => _creators;
 
-    [ObservableProperty]
-    public partial IReadOnlyList<NavEntry> Statuses { get; private set; } = [];
+    public IReadOnlyList<NavEntry> Statuses => _statuses;
 
     /// <summary>Rows that open a page rather than filter the library: History.</summary>
     public IReadOnlyList<NavEntry> Pages { get; } = [new(NavKind.Page, LibraryScope.History, "History", 0)];
@@ -63,7 +73,7 @@ public sealed partial class SidebarViewModel : ViewModelBase
     public bool IsCreatorFiltered => ActiveScope.Kind is ScopeKind.Creator or ScopeKind.UnknownCreator;
     public string CreatorChipText => IsCreatorFiltered ? $"Creator: {ActiveScope.Title}" : "Creator";
 
-    public bool IsStatusFiltered => ActiveScope.Kind is ScopeKind.Problems or ScopeKind.Duplicates or ScopeKind.Disabled or ScopeKind.RecentlyAdded;
+    public bool IsStatusFiltered => ActiveScope.Kind is ScopeKind.Problems or ScopeKind.Duplicates or ScopeKind.Disabled or ScopeKind.Locked or ScopeKind.RecentlyAdded;
     public string StatusChipText => IsStatusFiltered ? $"Status: {ActiveScope.Title}" : "Status";
 
     /// <summary>Rebuilds every row and count from the loaded items. The selected scope survives if it still has items.</summary>
@@ -72,12 +82,36 @@ public sealed partial class SidebarViewModel : ViewModelBase
     // mergedPackages: how many merged packages the Merged page lists.
     public void Load(IReadOnlyList<LibraryItem> items, DateTime recentSince, int? duplicateGroups = null, int? problemFiles = null, int mergedPackages = 0)
     {
-        Top =
-        [
-            new(NavKind.Plain, LibraryScope.All, "All items", items.Count),
-            new(NavKind.Plain, LibraryScope.RecentlyAdded, "Recently added", items.Count(i => LibraryScope.RecentlyAdded.Contains(i, recentSince))),
-        ];
+        var previous = new Dictionary<(NavKind, LibraryScope), NavEntry>();
+        foreach (var entry in Top.Concat(Categories).Concat(_allCreators).Concat(Statuses))
+        {
+            previous.TryAdd((entry.Kind, entry.Scope), entry);
+        }
 
+        // The row from the last load if it shows the same thing, with the new count; otherwise a new row.
+        NavEntry Entry(NavKind kind, LibraryScope scope, string label, int count, NavEntry? parent = null)
+        {
+            if (previous.Remove((kind, scope), out var entry) && entry.Label == label && entry.Parent == parent)
+            {
+                entry.Count = count;
+                return entry;
+            }
+
+            return new NavEntry(kind, scope, label, count, parent);
+        }
+
+        var hadTop = AllItemsEntry;
+        _top.SyncTo(
+        [
+            Entry(NavKind.Plain, LibraryScope.All, "All items", items.Count),
+            Entry(NavKind.Plain, LibraryScope.RecentlyAdded, "Recently added", items.Count(i => LibraryScope.RecentlyAdded.Contains(i, recentSince))),
+        ]);
+        if (hadTop != AllItemsEntry)
+        {
+            OnPropertyChanged(nameof(AllItemsEntry));
+        }
+
+        var names = items.Count > 0 ? items[0].CategoryNames : CategoryLabels.Default;
         var categories = new List<NavEntry>();
         foreach (var category in Labels.CategoryOrder)
         {
@@ -87,10 +121,8 @@ public sealed partial class SidebarViewModel : ViewModelBase
                 continue;
             }
 
-            var parent = new NavEntry(NavKind.Category, LibraryScope.ForCategory(category), Labels.CategoryName(category), inCategory.Count)
-            {
-                Swatch = CategoryStyle.Swatch(category),
-            };
+            var parent = Entry(NavKind.Category, LibraryScope.ForCategory(category, names), names.Category(category), inCategory.Count);
+            parent.Swatch = CategoryStyle.Swatch(category);
             categories.Add(parent);
 
             if (category != Category.CreateASim)
@@ -103,25 +135,25 @@ public sealed partial class SidebarViewModel : ViewModelBase
                 .GroupBy(i => i.File.Classification.CasSubcategory ?? CasSubcategory.Other)
                 .OrderByDescending(g => g.Count())
                 .ThenBy(g => g.Key)
-                .Select(g => new NavEntry(NavKind.Subcategory, LibraryScope.ForSubcategory(g.Key), Labels.SubcategoryName(g.Key), g.Count(), parent))
+                .Select(g => Entry(NavKind.Subcategory, LibraryScope.ForSubcategory(g.Key, names), names.Subcategory(g.Key), g.Count(), parent))
                 .ToList();
             parent.HasChildren = children.Count > 0;
             categories.AddRange(children);
         }
 
-        Categories = categories;
+        _categories.SyncTo(categories);
 
         var creators = items
             .Where(i => i.Creator is not null)
             .GroupBy(i => i.Creator?.Key ?? "")
-            .Select(g => new NavEntry(NavKind.Creator, LibraryScope.ForCreator(LibraryQuery.CreatorName(g), g.Key), LibraryQuery.CreatorName(g), g.Count()))
+            .Select(g => Entry(NavKind.Creator, LibraryScope.ForCreator(LibraryQuery.CreatorName(g), g.Key), LibraryQuery.CreatorName(g), g.Count()))
             .OrderByDescending(e => e.Count)
             .ThenBy(e => e.Label, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         var unknown = items.Count(i => i.Creator is null);
         if (unknown > 0)
         {
-            creators.Add(new NavEntry(NavKind.UnknownCreator, LibraryScope.UnknownCreator, "Unknown creator", unknown));
+            creators.Add(Entry(NavKind.UnknownCreator, LibraryScope.UnknownCreator, "Unknown creator", unknown));
         }
 
         _allCreators = creators;
@@ -129,23 +161,34 @@ public sealed partial class SidebarViewModel : ViewModelBase
         OnPropertyChanged(nameof(AllCreators));
         UpdateVisibleCreators();
 
-        Statuses =
+        _statuses.SyncTo(
         [
-            new(NavKind.Warning, LibraryScope.Problems, "Problems", problemFiles ?? items.Count(i => i.HasProblem)),
-            new(NavKind.Status, LibraryScope.Duplicates, "Duplicates", duplicateGroups ?? items.Count(i => i.IsDuplicate)),
-            new(NavKind.Status, LibraryScope.Disabled, "Disabled", items.Count(i => i.IsDisabled)),
-            new(NavKind.Status, LibraryScope.Merged, "Merged", mergedPackages),
-        ];
+            Entry(NavKind.Warning, LibraryScope.Problems, "Problems", problemFiles ?? items.Count(i => i.HasProblem)),
+            Entry(NavKind.Status, LibraryScope.Duplicates, "Duplicates", duplicateGroups ?? items.Count(i => i.IsDuplicate)),
+            Entry(NavKind.Status, LibraryScope.Disabled, "Disabled", items.Count(i => i.IsDisabled)),
+            Entry(NavKind.Locked, LibraryScope.Locked, "Locked", items.Count(i => i.IsLocked)),
+            Entry(NavKind.Status, LibraryScope.Merged, "Merged", mergedPackages),
+        ]);
 
         foreach (var entry in AllEntries())
         {
             entry.OnSelect = Select;
             entry.OnToggle = ToggleExpanded;
+            entry.OnEdit = e => CategoriesRequested?.Invoke(this, e.EditKey);
         }
 
         // Keep the user's place after a rescan, unless what they were looking at is gone.
-        var keep = AllEntries().FirstOrDefault(e => e.Scope == ActiveScope && (e.Count > 0 || e.Scope.IsPage));
+        var keep = AllEntries().FirstOrDefault(e => e.Scope.IsSameAs(ActiveScope) && (e.Count > 0 || e.Scope.IsPage));
         MarkActive(keep?.Scope ?? LibraryScope.All);
+    }
+
+    /// <summary>Changes one row's count in place (the Locked row after a lock or unlock).</summary>
+    public void UpdateCount(LibraryScope scope, int count)
+    {
+        if (AllEntries().FirstOrDefault(e => e.Scope == scope) is { } entry)
+        {
+            entry.Count = count;
+        }
     }
 
     /// <summary>Opens a row as if it was clicked (the Problems page's "Open Duplicates" link).</summary>
@@ -190,9 +233,9 @@ public sealed partial class SidebarViewModel : ViewModelBase
     private void UpdateVisibleCreators()
     {
         // The top creators, plus "Unknown creator" always: it's the list someone sorting their CC needs most.
-        Creators = ShowAllCreators
+        _creators.SyncTo(ShowAllCreators
             ? _allCreators
-            : [.. _allCreators.Where(c => c.Kind == NavKind.Creator).Take(TopCreators), .. _allCreators.Where(c => c.Kind == NavKind.UnknownCreator)];
+            : [.. _allCreators.Where(c => c.Kind == NavKind.Creator).Take(TopCreators), .. _allCreators.Where(c => c.Kind == NavKind.UnknownCreator)]);
     }
 
     private IEnumerable<NavEntry> AllEntries() => Top.Concat(Categories).Concat(_allCreators).Concat(Statuses).Concat(Pages);

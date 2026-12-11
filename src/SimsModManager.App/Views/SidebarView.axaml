@@ -11,6 +11,8 @@
 
             <TextBlock Classes="sectionHeader" Text="CATEGORIES" />
             <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource NavRowTemplate}" />
+            <Button Classes="link navManage" Content="✎ Manage categories…" Command="{Binding ManageCategoriesCommand}"
+                    ToolTip.Tip="Rename categories: the names are also the folder names." />
 
             <DockPanel>
                 <Button Classes="link" DockPanel.Dock="Right" Margin="0,6,10,0" VerticalAlignment="Center"

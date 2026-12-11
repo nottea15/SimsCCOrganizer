@@ -31,5 +31,7 @@
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/History.axaml" />
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Organize.axaml" />
         <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Pages.axaml" />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Locks.axaml" />
+        <StyleInclude Source="avares://CCOrganizer/Styles/Controls/Categories.axaml" />
     </Application.Styles>
 </Application>

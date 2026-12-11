@@ -5,6 +5,7 @@
              x:Class="SimsModManager.App.Views.OrganizeWizardView"
              x:DataType="vm:OrganizeWizardViewModel">
     <!-- The Organize modal (mockup frames 02–03): header with the stepper, the current page, and its footer. -->
+    <Panel>
     <Border Classes="wizard">
         <DockPanel>
             <Border Classes="wizardHead" DockPanel.Dock="Top">
@@ -85,4 +86,11 @@
             <ContentControl Content="{Binding Current}" />
         </DockPanel>
     </Border>
+
+    <!-- A screen over the wizard: Categories, from the preview's "Category names…" -->
+    <Panel IsVisible="{Binding HasSheet}">
+        <Border Background="{StaticResource ScrimBrush}" />
+        <ContentControl Content="{Binding Sheet}" />
+    </Panel>
+    </Panel>
 </UserControl>

@@ -70,10 +70,10 @@ public sealed partial class DetailsViewModel(
     public bool HasResources => ResourcesHeader.Length > 0;
 
     public string FileName => Item?.FileName ?? "";
-    public string Tag => Item is null ? "" : Labels.TagName(Item.File.Classification);
+    public string Tag => Item?.Tag ?? "";
     public CategoryStyle Style => Item?.Style ?? CategoryStyle.For(Core.Classification.Category.Unknown);
-    public string CategoryText => Item is null ? "" : Labels.CategoryName(Item.File.Classification.Category);
-    public string? SubcategoryText => Item?.File.Classification.CasSubcategory is { } sub ? Labels.SubcategoryName(sub) : null;
+    public string CategoryText => Item?.CategoryLabel ?? "";
+    public string? SubcategoryText => Item?.SubcategoryLabel;
     public bool IsMixed => Item?.File.Classification.Hints.HasFlag(Core.Classification.ClassificationHints.Mixed) == true;
 
     public bool HasCreator => Item?.Creator is not null;
@@ -99,6 +99,40 @@ public sealed partial class DetailsViewModel(
 
     /// <summary>Disable / Enable from the action bar.</summary>
     public event EventHandler<FileActionRequest>? ActionRequested;
+
+    /// <summary>Unlock from the lock box.</summary>
+    public event EventHandler<LockRequest>? LockRequested;
+
+    public bool IsLocked => Item?.IsLocked == true;
+
+    /// <summary>"Locked with its folder “My Hair Collection”: Organize won't move it."</summary>
+    public string LockText => Item?.LockedWithFolder is { } folder
+        ? $"Locked with its folder “{folder}”: Organize won't move it."
+        : "Locked: Organize won't move it.";
+
+    public string UnlockText => Item?.LockedWithFolder is not null ? "Unlock the folder" : "Unlock";
+
+    /// <summary>The lock state changed without a new selection (a lock or unlock): only the lock box updates.</summary>
+    public void RefreshLock()
+    {
+        OnPropertyChanged(nameof(IsLocked));
+        OnPropertyChanged(nameof(LockText));
+        OnPropertyChanged(nameof(UnlockText));
+    }
+
+    /// <summary>A file locked with its folder unlocks the folder (the file has no lock of its own to remove).</summary>
+    [RelayCommand]
+    private void Unlock()
+    {
+        if (Item is not { IsLocked: true } item)
+        {
+            return;
+        }
+
+        LockRequested?.Invoke(this, item.LockedWithFolder is { } folder
+            ? LockRequest.ForFolder(LockAction.UnlockFolder, folder)
+            : new LockRequest(LockAction.UnlockFiles, [item.Id]));
+    }
 
     public string PathText => Item?.RootRelativePath ?? "";
     public string SizeText => Item is null ? "" : Formatting.FileSize(Item.File.SizeBytes, CultureInfo.CurrentCulture);
@@ -154,7 +188,20 @@ public sealed partial class DetailsViewModel(
         }
     }
 
-    [RelayCommand(CanExecute = nameof(IsSingle))]
+    /// <summary>
+    /// Set while a batch runs ("Waiting for “Disabling” to finish"): the pane's file action waits and shows this
+    /// as its tooltip, since only one batch runs at a time.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ToggleDisabledCommand))]
+    [NotifyPropertyChangedFor(nameof(ToggleDisabledTip))]
+    public partial string? WaitingFor { get; set; }
+
+    public string ToggleDisabledTip => WaitingFor ?? "Disabled files move to Mods_Disabled, where the game doesn't load them.";
+
+    private bool CanToggleDisabled() => IsSingle && WaitingFor is null;
+
+    [RelayCommand(CanExecute = nameof(CanToggleDisabled))]
     private void ToggleDisabled()
     {
         if (Item is { } item)

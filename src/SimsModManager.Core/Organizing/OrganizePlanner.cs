@@ -2,6 +2,7 @@ using SimsModManager.Core.Classification;
 using SimsModManager.Core.Creators;
 using SimsModManager.Core.Files;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Locking;
 using SimsModManager.Core.Operations;
 using SimsModManager.Core.Scanning;
 
@@ -27,9 +28,6 @@ namespace SimsModManager.Core.Organizing;
 /// </remarks>
 public static class OrganizePlanner
 {
-    /// <summary>The folder for scripts; with a creator, "Script Mods – PixelPeach".</summary>
-    public const string ScriptFolderName = "Script Mods";
-
     private const string Mods = "Mods";
     private const string Tray = "Tray";
     private const FileProblems CantMove = FileProblems.Corrupt | FileProblems.Unreadable | FileProblems.EmptyFile;
@@ -44,6 +42,13 @@ public static class OrganizePlanner
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(options);
+
+        // A file in a locked folder is locked even if whoever built the items didn't say so.
+        if (!options.Locks.IsEmpty)
+        {
+            items = [.. items.Select(i => !i.Locked && options.Locks.FolderHolding(i.RelativePath) is not null ? i with { Locked = true } : i)];
+        }
+
         var context = new Context(items, options, disk);
         var order = Enumerable.Range(0, items.Count).OrderBy(i => items[i].RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
         var pairs = ScriptPairs(items);
@@ -70,12 +75,12 @@ public static class OrganizePlanner
         [
             .. folders.Steps,
             .. context.Moves.Select(m => new PlannedStep(StepAction.Move, m.From, m.To)),
-            .. EmptiedFolders(items, context.Moves).Select(f => new PlannedStep(StepAction.DeleteDirectoryIfEmpty, f)),
+            .. EmptiedFolders(items, context.Moves, options.Locks).Select(f => new PlannedStep(StepAction.DeleteDirectoryIfEmpty, f)),
         ];
         var count = context.Moves.Count;
         var description = $"Organized {(count == 1 ? "1 file" : $"{count:N0} files")} ({options.Template.DisplayName})";
         var operation = new OperationPlan(OperationKind.Organize, description, steps);
-        return new OrganizePlan(operation, context.Moves, PlanValidator.Validate(items, steps, options.MaxPackageDepth, disk));
+        return new OrganizePlan(operation, context.Moves, PlanValidator.Validate(items, steps, options.MaxPackageDepth, disk, options.Locks));
     }
 
     private static void PlanScript(Context context, int index, int? package)
@@ -112,6 +117,11 @@ public static class OrganizePlanner
     {
         var item = context.Items[index];
         var name = Path.GetFileName(item.RelativePath);
+        if (item.Locked)
+        {
+            return;
+        }
+
         if (item.Kind == FileKind.TrayItem && context.Options.MoveTrayFiles)
         {
             // Never renamed: a tray file's name links it to the household's other files, and a name clash in Tray
@@ -140,13 +150,21 @@ public static class OrganizePlanner
         }
     }
 
-    /// <summary>"Script Mods – PixelPeach", or "Script Mods" without a creator or for a template that ignores creators.</summary>
-    private static string ScriptFolder(Context context, OrganizeItem script) =>
-        context.Options.Template.Tokens.Contains(FolderToken.Creator) && context.CreatorOf(script) is { } creator
-            ? FolderNameSanitizer.Sanitize($"{ScriptFolderName} – {creator}") ?? ScriptFolderName
-            : ScriptFolderName;
+    /// <summary>
+    /// "Script Mods – PixelPeach", or "Script Mods" without a creator or for a template that ignores creators. The
+    /// script category's name, so a rename ("Scripts") applies here too.
+    /// </summary>
+    private static string ScriptFolder(Context context, OrganizeItem script)
+    {
+        var name = context.Options.Categories.FolderOf(Category.ScriptMod);
+        return context.Options.Template.Tokens.Contains(FolderToken.Creator) && context.CreatorOf(script) is { } creator
+            ? FolderNameSanitizer.Sanitize($"{name} – {creator}") ?? name
+            : name;
+    }
 
+    /// <summary>A locked file stays, and so does a file organize couldn't read: moving it would only hide the problem.</summary>
     private static bool CanMove(OrganizeItem item) =>
+        !item.Locked &&
         (item.Problems & CantMove) == 0 && item.Classification.Category != Category.Corrupt;
 
     /// <summary>Folders between Mods and the file: 0 for a file right in Mods.</summary>
@@ -156,6 +174,10 @@ public static class OrganizePlanner
         string.Equals(Path.GetDirectoryName(ModsPath(item.RelativePath)), folder, StringComparison.OrdinalIgnoreCase);
 
     internal static string ModsPath(string relativePath) => Path.Combine(Mods, relativePath);
+
+    /// <summary>"Mods\a\b" → "a\b" (anything else, such as a Tray path, gives "").</summary>
+    internal static string RelativeToMods(string modsPath) =>
+        modsPath.StartsWith(Mods + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? modsPath[(Mods.Length + 1)..] : "";
 
     /// <summary>Script index → the index of the package with the same name in the same folder.</summary>
     internal static Dictionary<int, int> ScriptPairs(IReadOnlyList<OrganizeItem> items)
@@ -188,7 +210,7 @@ public static class OrganizePlanner
     /// Folders the moves leave without any library file: deepest first, so a parent is tried after its children.
     /// Only tried: the step removes a folder only if it is really empty (a readme the scan skipped keeps it).
     /// </summary>
-    private static IEnumerable<string> EmptiedFolders(IReadOnlyList<OrganizeItem> items, IReadOnlyList<OrganizeMove> moves)
+    private static IEnumerable<string> EmptiedFolders(IReadOnlyList<OrganizeItem> items, IReadOnlyList<OrganizeMove> moves, LockSet locks)
     {
         var moved = moves.ToDictionary(m => m.From, m => m.To, StringComparer.OrdinalIgnoreCase);
         var occupied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -207,7 +229,8 @@ public static class OrganizePlanner
         {
             for (var folder = Path.GetDirectoryName(move.From); folder is not null && folder.Contains(Path.DirectorySeparatorChar); folder = Path.GetDirectoryName(folder))
             {
-                if (!occupied.Contains(folder))
+                // A locked folder stays even when it ends up empty: the user keeps it on purpose.
+                if (!occupied.Contains(folder) && locks.FolderLocking(RelativeToMods(folder)) is null)
                 {
                     emptied.Add(folder);
                 }
@@ -239,7 +262,8 @@ public static class OrganizePlanner
         public FolderValues ValuesOf(OrganizeItem item) => new(
             item.Classification.Category,
             item.Classification.CasSubcategory,
-            CreatorOf(item) ?? (Options.UnknownCreatorFolder ? FolderNames.UnknownCreator : null));
+            CreatorOf(item) ?? (Options.UnknownCreatorFolder ? FolderNames.UnknownCreator : null),
+            Options.Categories);
 
         public bool IsTaken(string path) => _taken.Contains(path) || disk.FileExists(path) || disk.DirectoryExists(path);
 

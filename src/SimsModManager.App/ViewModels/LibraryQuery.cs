@@ -62,7 +62,7 @@ public static class LibraryQuery
             .ThenBy(g => g.Key.Sub ?? CasSubcategory.Other)
             .Select(g => new LibraryGroup(
                 $"{g.Key.Category}/{g.Key.Sub}",
-                g.Key.Sub is { } sub ? $"{Labels.CategoryName(g.Key.Category)} › {Labels.SubcategoryName(sub)}" : Labels.CategoryName(g.Key.Category),
+                g.First().SubcategoryLabel is { } sub && g.Key.Sub is not null ? $"{g.First().CategoryLabel} › {sub}" : g.First().CategoryLabel,
                 GroupBy.Category,
                 Sort(g, sort)))],
 

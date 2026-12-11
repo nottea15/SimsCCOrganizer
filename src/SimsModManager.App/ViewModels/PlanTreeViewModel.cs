@@ -16,6 +16,9 @@ public sealed partial class PlanTreeViewModel : ViewModelBase
     private readonly HashSet<PlanTreeNode> _open = [];
     private IReadOnlyList<PlanTreeNode> _roots = [];
 
+    /// <summary>Set for the Before tree: what "Lock" on a row does. Null: no Lock buttons (the After tree).</summary>
+    internal Action<PlanTreeNode>? LockRequested { get; set; }
+
     [ObservableProperty]
     public partial IReadOnlyList<PlanTreeRow> Rows { get; private set; } = [];
 
@@ -80,7 +83,8 @@ public sealed partial class PlanTreeViewModel : ViewModelBase
         }
 
         var open = ConflictsOnly || _open.Contains(node);
-        rows.Add(new PlanTreeRow(node, depth, open, new RelayCommand(() => Toggle(node), () => !ConflictsOnly)));
+        var lockCommand = LockRequested is { } lockRow ? new RelayCommand(() => lockRow(node)) : null;
+        rows.Add(new PlanTreeRow(node, depth, open, new RelayCommand(() => Toggle(node), () => !ConflictsOnly), lockCommand));
         if (node.IsFolder && open)
         {
             foreach (var child in node.Children)

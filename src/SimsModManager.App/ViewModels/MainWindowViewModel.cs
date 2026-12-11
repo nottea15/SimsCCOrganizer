@@ -5,9 +5,11 @@ using Microsoft.Extensions.Logging;
 using SimsModManager.App.Services;
 using SimsModManager.Core;
 using SimsModManager.Core.Backups;
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Duplicates;
 using SimsModManager.Core.Game;
+using SimsModManager.Core.Locking;
 using SimsModManager.Core.Merging;
 using SimsModManager.Core.Operations;
 using SimsModManager.Core.Scanning;
@@ -40,6 +42,8 @@ public sealed partial class MainWindowViewModel(
     ProblemRepository problemRepository,
     MergedViewModel merged,
     MergeRepository mergeRepository,
+    LockRepository lockRepository,
+    CategoryRepository categoryRepository,
     Merger merger,
     Unmerger unmerger,
     TimeProvider time,
@@ -145,8 +149,11 @@ public sealed partial class MainWindowViewModel(
         Duplicates.UndoRequested += (_, record) => RequestHistoryAction(new HistoryRequest(HistoryAction.Undo, record));
         SubscribeProblems();
         SubscribeMerging();
+        SubscribeLocking();
+        SubscribeCategories();
 
         _gameWatch = WatchGameAsync(_lifetime.Token);
+        IsOpening = true;
         try
         {
             await database.InitializeAsync(_lifetime.Token);
@@ -171,7 +178,19 @@ public sealed partial class MainWindowViewModel(
             LogStartFailed(logger, e);
             Problem = $"CC Organizer couldn't open its index: {e.Message}";
         }
+        finally
+        {
+            IsOpening = false;
+        }
     }
+
+    /// <summary>
+    /// Start-up: the saved library is being read. The library area shows "Opening your library…" over it until the
+    /// library or the first-run screen replaces it (design/busy-feedback.html, frame 1).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RescanCommand), nameof(OrganizeCommand))]
+    public partial bool IsOpening { get; private set; }
 
     private void OnScopeSelected(LibraryScope scope)
     {
@@ -198,7 +217,7 @@ public sealed partial class MainWindowViewModel(
         }
     }
 
-    private bool CanRescan() => CurrentLibrary is not null && Overlay is null && !IsWorking;
+    private bool CanRescan() => CurrentLibrary is not null && Overlay is null && !IsWorking && !IsOpening;
 
     /// <summary>Opens the Organize wizard over the library: creator review, preview, apply.</summary>
     [RelayCommand(CanExecute = nameof(CanRescan))]
@@ -210,11 +229,37 @@ public sealed partial class MainWindowViewModel(
         }
 
         var paths = new GamePaths(current.RootPath);
-        var review = new CreatorReviewViewModel(creators, _files, time, logger);
-        var preview = new OrganizePreviewViewModel(paths, current, _files, creators, backups, logger);
+        // From the database, not the shell's copy: organize must plan with every lock that's saved, whatever reload
+        // is still under way. The category names too, so the folders match what the Categories screen saved.
+        LockSet locks;
+        CategoryCatalog categories;
+        try
+        {
+            locks = await lockRepository.GetAsync(current.Id, _lifetime.Token);
+            categories = await categoryRepository.GetAsync(current.Id, _lifetime.Token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Problem = $"The locked folders or category names couldn't be read, so organize didn't open: {e.Message}";
+            LogLockFailed(logger, e);
+            return;
+        }
+
+        var review = new CreatorReviewViewModel(creators, _files, time, logger, new CategoryLabels(categories));
+        var preview = new OrganizePreviewViewModel(paths, current, _files, creators, backups, logger)
+        {
+            Locks = locks,
+            Categories = categories,
+            RequestLock = async request =>
+            {
+                await LockAsync(request);
+                return await lockRepository.GetAsync(current.Id, _lifetime.Token);
+            },
+        };
         var apply = new OrganizeApplyViewModel(journal, game, current, paths, backups, time, logger, _lifetime.Token);
         var wizard = new OrganizeWizardViewModel(review, preview, apply) { GameState = GameState };
-        wizard.Closed += (_, _) => WizardClosing = CloseWizardAsync(review, apply);
+        preview.EditCategories = catalog => EditCategoriesInWizardAsync(wizard, catalog);
+        wizard.Closed += (_, _) => WizardClosing = CloseWizardAsync(wizard);
         Overlay = wizard;
 
         try
@@ -251,6 +296,7 @@ public sealed partial class MainWindowViewModel(
         try
         {
             var result = await indexer.IndexAsync(paths, options: null, progress, cancel.Token);
+            scan.ShowPreparing(); // the dialog stays until the library replaces it
             await ShowLibraryAsync(result.Library);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
@@ -287,10 +333,11 @@ public sealed partial class MainWindowViewModel(
     /// <summary>For tests: the reload after the Organize wizard closed (it never throws).</summary>
     internal Task WizardClosing { get; private set; } = Task.CompletedTask;
 
-    private async Task CloseWizardAsync(CreatorReviewViewModel review, OrganizeApplyViewModel apply)
+    private async Task CloseWizardAsync(OrganizeWizardViewModel wizard)
     {
         Overlay = null;
-        if ((!review.Changed && !apply.Applied) || CurrentLibrary is not { } library)
+        var apply = wizard.Apply;
+        if ((!wizard.Review.Changed && !apply.Applied && !wizard.CategoriesChanged) || CurrentLibrary is not { } library)
         {
             return;
         }
@@ -326,14 +373,35 @@ public sealed partial class MainWindowViewModel(
         // Creator detection (with the rules saved in the creator review) and readable names for every file:
         // a few milliseconds per thousand, but off the UI thread.
         var rules = await creators.GetRuleSetAsync(_lifetime.Token);
+        var names = new CategoryLabels(await categoryRepository.GetAsync(library.Id, _lifetime.Token));
+        var lockGeneration = _lockGeneration;
+        var locks = await lockRepository.GetAsync(library.Id, _lifetime.Token);
+        var missingLocked = await MissingLockedFoldersAsync(library, locks);
         var items = await Task.Run(
-            () => LibraryItem.BuildAll(listed, paths, duplicateIds, rules, mergedFrom), _lifetime.Token);
+            () => LibraryItem.BuildAll(listed, paths, duplicateIds, rules, mergedFrom, locks, names), _lifetime.Token);
         _files = listed;
         var problemsSnapshot = await GatherProblemsAsync(library, listed, items, duplicates);
 
+        // A lock saved while this reload was reading must not be overwritten by the older snapshot read above:
+        // read again until no lock changed in between (Library.Load applies them to the items).
+        while (lockGeneration != _lockGeneration)
+        {
+            lockGeneration = _lockGeneration;
+            locks = await lockRepository.GetAsync(library.Id, _lifetime.Token);
+            missingLocked = await MissingLockedFoldersAsync(library, locks);
+        }
+
         CurrentLibrary = library;
+        _locks = locks;
+        _items = items;
+        _names = names;
+        foreach (var item in items)
+        {
+            item.ApplyLocks(locks); // before the sidebar counts them
+        }
+
         Sidebar.Load(items, LibraryQuery.RecentSince(items, time.GetUtcNow()), duplicates.Count, CountProblemFiles(problemsSnapshot), merges.Count);
-        Library.Load(items, Sidebar.ActiveScope);
+        Library.Load(items, Sidebar.ActiveScope, locks, missingLocked);
         Duplicates.Load(duplicates, items.ToDictionary(i => i.Id));
         Problems.Load(problemsSnapshot);
         Merged.Load(merges, items.ToDictionary(i => i.Id), OriginalCreators(merges, rules));

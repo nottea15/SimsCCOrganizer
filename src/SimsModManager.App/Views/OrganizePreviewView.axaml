@@ -2,25 +2,41 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SimsModManager.App.ViewModels"
              xmlns:views="using:SimsModManager.App.Views"
+             xmlns:controls="using:SimsModManager.App.Views.Controls"
              x:Class="SimsModManager.App.Views.OrganizePreviewView"
              x:DataType="vm:OrganizePreviewViewModel">
     <UserControl.DataTemplates>
         <!-- One tree line (mockup .tn): indent, chevron, icon, name, NEW badge, note; coloured by state. -->
         <DataTemplate DataType="vm:PlanTreeRow">
-            <Button Classes="treeRow" Classes.mv="{Binding IsMoved}" Classes.cf="{Binding IsConflict}" Classes.out="{Binding IsRemoved}"
-                    Classes.folder="{Binding IsFolder}" Command="{Binding ToggleCommand}" IsHitTestVisible="{Binding CanExpand}">
-                <Grid ColumnDefinitions="Auto,*,Auto" Margin="{Binding Depth, Converter={x:Static views:WizardConverters.Indent}}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Classes="chevron" Text="{Binding Chevron}" />
-                        <Path Classes="treeIcon" Data="{Binding Icon, Converter={x:Static views:WizardConverters.Icon}}" />
+            <!--
+              The row is a button only for folders (open / close), so "Lock" can't live inside it: a file row takes no
+              clicks. It sits on top instead, and shows while the pointer is over the line.
+            -->
+            <Panel Classes="treeLine" Background="Transparent">
+                <Button Classes="treeRow" Classes.mv="{Binding IsMoved}" Classes.cf="{Binding IsConflict}" Classes.out="{Binding IsRemoved}"
+                        Classes.locked="{Binding IsLocked}"
+                        Classes.folder="{Binding IsFolder}" Command="{Binding ToggleCommand}" IsHitTestVisible="{Binding CanExpand}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="{Binding Depth, Converter={x:Static views:WizardConverters.Indent}}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Classes="chevron" Text="{Binding Chevron}" />
+                            <Path Classes="treeIcon" Data="{Binding Icon, Converter={x:Static views:WizardConverters.Icon}}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="6,0,8,0">
+                            <controls:LockGlyph Classes="treeLock" IsVisible="{Binding IsLocked}" />
+                            <TextBlock Classes="nm" Text="{Binding Name}" />
+                            <Border Classes="newBadge" IsVisible="{Binding IsNew}"><TextBlock Text="NEW" /></Border>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Classes="meta" Text="{Binding Meta}" />
+                    </Grid>
+                </Button>
+                <Button Classes="rowLock" IsVisible="{Binding HasLockButton}" Command="{Binding LockCommand}"
+                        ToolTip.Tip="{Binding LockTip}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <controls:LockGlyph IsOpen="{Binding IsUnlock}" />
+                        <TextBlock Text="{Binding LockLabel}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="6,0,8,0">
-                        <TextBlock Classes="nm" Text="{Binding Name}" />
-                        <Border Classes="newBadge" IsVisible="{Binding IsNew}"><TextBlock Text="NEW" /></Border>
-                    </StackPanel>
-                    <TextBlock Grid.Column="2" Classes="meta" Text="{Binding Meta}" />
-                </Grid>
-            </Button>
+                </Button>
+            </Panel>
         </DataTemplate>
     </UserControl.DataTemplates>
 
@@ -81,6 +97,15 @@
                         </StackPanel>
                     </Border>
 
+                    <TextBlock Classes="sectionLabel" Text="CATEGORIES" Margin="0,6,0,0" />
+                    <Border Classes="catSummary">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="muted" FontSize="12" Text="{Binding CategoriesSummary}" />
+                            <Button Classes="link" Content="✎ Category names…" Command="{Binding EditCategoriesCommand}" FontSize="12"
+                                    ToolTip.Tip="Rename categories: the names are also the folder names." />
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock Classes="sectionLabel" Text="SAFETY RULES" Margin="0,6,0,0" />
                     <Border Classes="rules">
                         <StackPanel>
@@ -125,32 +150,39 @@
 
         <!-- Right: summary, notice, trees (mockup .m-right) -->
         <DockPanel Grid.Column="1" Margin="24,20">
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,12,*,12,*,12,*">
+            <!-- A UniformGrid skips hidden tiles, so the "locked" tile only takes room when something is locked -->
+            <UniformGrid DockPanel.Dock="Top" Rows="1" ColumnSpacing="12">
                 <Border Classes="stat">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="statValue moved" Text="{Binding MoveCountText}" />
                         <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot moved" /><TextBlock Classes="statLabel" Text="files will move" /></StackPanel>
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="2" Classes="stat">
+                <Border Classes="stat">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="statValue new" Text="{Binding NewFolderCountText}" />
                         <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot new" /><TextBlock Classes="statLabel" Text="new folders" /></StackPanel>
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="4" Classes="stat">
+                <Border Classes="stat">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="statValue conflict" Text="{Binding ConflictCountText}" />
                         <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot conflict" /><TextBlock Classes="statLabel" Text="name conflicts" /></StackPanel>
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="6" Classes="stat safe">
+                <Border Classes="stat lockStat" IsVisible="{Binding HasLocked}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="statValue locked" Text="{Binding LockedCount, StringFormat={}{0:N0}}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6"><controls:LockGlyph Classes="statLock" /><TextBlock Classes="statLabel" Text="{Binding LockedDetail}" /></StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Classes="stat safe">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="statValue" Text="0 deleted" />
                         <TextBlock Classes="statLabel" Text="✓ fully undoable · 1 batch" />
                     </StackPanel>
                 </Border>
-            </Grid>
+            </UniformGrid>
 
             <DockPanel DockPanel.Dock="Top" Margin="0,14,0,0" MinHeight="34">
                 <Border Classes="notice" DockPanel.Dock="Right" IsVisible="{Binding HasConflicts}">
@@ -164,7 +196,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="6"><Border Classes="legend conflict" /><TextBlock Classes="legendText" Text="Name conflict" /></StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6"><Border Classes="legend new" /><TextBlock Classes="legendText" Text="New folder" /></StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6"><Border Classes="legend out" /><TextBlock Classes="legendText" Text="Emptied, removed" /></StackPanel>
-                    <TextBlock Classes="muted" FontSize="12" Text="Working out the new layout…" IsVisible="{Binding IsPlanning}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasLocked}"><controls:LockGlyph Classes="statLock" /><TextBlock Classes="legendText" Text="Locked: stays where it is" /></StackPanel>
                 </StackPanel>
             </DockPanel>
 
@@ -206,6 +238,18 @@
                         </Border>
                         <ListBox Classes="tree" ItemsSource="{Binding After.Rows}" />
                     </DockPanel>
+                </Border>
+                <!-- A new plan is being worked out: the trees still show the last one (design/busy-feedback.html, frame 4). -->
+                <Border Grid.ColumnSpan="3" Classes="busyVeil" Classes.on="{Binding IsPlanning}" IsHitTestVisible="{Binding IsPlanning}">
+                    <Border Classes="loaderPill">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Panel Width="18" Height="18" VerticalAlignment="Center">
+                                <Ellipse Classes="spinnerTrack" />
+                                <Path Classes="spinner"><Path.RenderTransform><RotateTransform /></Path.RenderTransform></Path>
+                            </Panel>
+                            <TextBlock Text="Working out the new layout…" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
                 </Border>
             </Grid>
         </DockPanel>

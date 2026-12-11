@@ -13,9 +13,14 @@
             </StackPanel>
 
             <ProgressBar Margin="0,8,0,0" Minimum="0" Maximum="100"
-                         Value="{Binding Percent}" IsIndeterminate="{Binding IsCounting}" />
+                         Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}" />
 
             <DockPanel>
+                <Panel DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" IsVisible="{Binding IsPreparing}"
+                       Classes="spinning" Classes.on="{Binding IsPreparing}">
+                    <Ellipse Classes="spinnerTrack" />
+                    <Path Classes="spinner"><Path.RenderTransform><RotateTransform /></Path.RenderTransform></Path>
+                </Panel>
                 <TextBlock DockPanel.Dock="Left" FontWeight="SemiBold" Text="{Binding CountText}" />
                 <TextBlock Classes="muted" Margin="16,0,0,0" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
                            Text="{Binding CurrentFile}" />

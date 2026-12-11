@@ -242,4 +242,6 @@
         <Setter Property="VerticalAlignment" Value="Top" />
         <Setter Property="Margin" Value="8" />
     </Style>
+    <!-- A card whose file a running batch is changing (design/busy-feedback.html, frame 2). -->
+    <Style Selector="Border.libraryCard.busy"><Setter Property="Opacity" Value="0.55" /></Style>
 </Styles>

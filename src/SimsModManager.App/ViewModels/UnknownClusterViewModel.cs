@@ -15,7 +15,7 @@ public sealed partial class UnknownClusterViewModel(UnknownCluster cluster, Crea
     public string Label => Cluster.Label;
 
     public string CountText => (Cluster.Files.Count == 1 ? "1 file" : $"{Cluster.Files.Count.ToString("N0", CultureInfo.CurrentCulture)} files")
-        + (Cluster.Kinds.Count == 0 ? "" : " · " + string.Join(", ", Cluster.Kinds.Select(Labels.TagName)));
+        + (Cluster.Kinds.Count == 0 ? "" : " · " + string.Join(", ", Cluster.Kinds.Select(owner.Names.Tag)));
 
     public bool HasSuggestion => Cluster.Suggestion is not null;
 

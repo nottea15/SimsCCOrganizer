@@ -1,7 +1,9 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SimsModManager.App.Services;
+using SimsModManager.Core.Locking;
 
 namespace SimsModManager.App.ViewModels;
 
@@ -14,6 +16,9 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     public const double CardMinWidth = 150;
     public const double CardGap = 12;
 
+    /// <summary>Above this many added and removed rows, the row list is replaced instead of edited.</summary>
+    private const int MaxInPlaceRowEdits = 200;
+
     private readonly Dictionary<long, CardViewModel> _cards = [];
     private readonly HashSet<long> _selected = [];
     private IReadOnlyList<LibraryItem> _all = [];
@@ -23,6 +28,7 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     private string _appliedSearch = "";
     private long? _anchorId; // the last clicked file: an id, so it survives the cards being rebuilt by a rescan
     private CancellationTokenSource? _searchDelay;
+    private Func<Task>? _undoNotice;
 
     /// <summary>Typing pauses this long before the list updates, so fast typing doesn't redo the work per key.</summary>
     internal TimeSpan SearchDelay { get; init; } = TimeSpan.FromMilliseconds(300);
@@ -38,11 +44,42 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     /// <summary>"Merge into one package…" on the selection.</summary>
     public event EventHandler<IReadOnlyList<LibraryItem>>? MergeRequested;
 
+    /// <summary>Lock / Unlock from the card menu or a folder header; "Forget it" for a missing locked folder.</summary>
+    public event EventHandler<LockRequest>? LockRequested;
+
+    /// <summary>What the user locked. Folder headers read it; the items carry their own state (<see cref="SetLocks"/>).</summary>
+    public LockSet Locks { get; private set; } = LockSet.Empty;
+
+    /// <summary>Locked folders that aren't on disk any more: the Locked list says so, with "Forget it".</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsMissingLocks))]
+    public partial IReadOnlyList<string> MissingLockedFolders { get; private set; } = [];
+
+    public bool ShowsMissingLocks => Scope.Kind == ScopeKind.Locked && MissingLockedFolders.Count > 0;
+
+    /// <summary>Files locked on their own or with their folder: the sidebar's "Locked" count.</summary>
+    public int LockedCount => _all.Count(i => i.IsLocked);
+
+    /// <summary>"Locked 3 files." with Undo, after a lock or unlock (they change no files, so they aren't in History).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotice))]
+    public partial string? Notice { get; private set; }
+
+    public bool HasNotice => Notice is not null;
+
+    /// <summary>Card menu: "Lock" for one file, "Lock 3 files" for a selection (counting the ones not locked yet).</summary>
+    public string LockMenuText => MenuText("Lock", SelectedItems.Count(i => !i.IsLocked));
+
+    public string UnlockMenuText => MenuText("Unlock", SelectedItems.Count(i => i.IsLockedOnItsOwn));
+
+    /// <summary>Everything selected is locked by its folder only: the menu says so instead of offering Lock or Unlock.</summary>
+    public bool IsSelectionLockedWithFolder => SelectedItems.Count > 0 && SelectedItems.All(i => i.LockedWithFolder is not null && !i.IsLockedOnItsOwn);
+
     [ObservableProperty]
     public partial string SearchText { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title))]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(ShowsMissingLocks))]
     public partial LibraryScope Scope { get; private set; } = LibraryScope.All;
 
     [ObservableProperty]
@@ -70,7 +107,9 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RevealInExplorerCommand), nameof(CopyPathsCommand), nameof(ClearSelectionCommand),
-        nameof(DisableCommand), nameof(EnableCommand), nameof(TrashCommand), nameof(MergeCommand))]
+        nameof(DisableCommand), nameof(EnableCommand), nameof(TrashCommand), nameof(MergeCommand),
+        nameof(LockFilesCommand), nameof(UnlockFilesCommand))]
+    [NotifyPropertyChangedFor(nameof(LockMenuText), nameof(UnlockMenuText), nameof(IsSelectionLockedWithFolder))]
     public partial IReadOnlyList<LibraryItem> SelectedItems { get; private set; } = [];
 
     public string Title => Scope.Title;
@@ -101,9 +140,16 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     /// Replaces the items (after a scan), optionally showing <paramref name="scope"/> (one rebuild instead of two).
     /// Selection is kept for items that are still there, and re-announced, because their data may have changed.
     /// </summary>
-    public void Load(IReadOnlyList<LibraryItem> items, LibraryScope? scope = null)
+    public void Load(IReadOnlyList<LibraryItem> items, LibraryScope? scope = null, LockSet? locks = null, IReadOnlyList<string>? missingLockedFolders = null)
     {
         _all = items;
+        Locks = locks ?? Locks;
+        MissingLockedFolders = missingLockedFolders ?? MissingLockedFolders;
+        foreach (var item in items)
+        {
+            item.ApplyLocks(Locks);
+        }
+
         _recentSince = LibraryQuery.RecentSince(items, time.GetUtcNow());
 
         var ids = items.Select(i => i.Id).ToHashSet();
@@ -127,6 +173,55 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     {
         Scope = scope;
         Refresh();
+    }
+
+    /// <summary>
+    /// New locks (after a lock or unlock): every item, card and folder header shows them, without reloading the
+    /// library. In the Locked list, an unlocked file drops out.
+    /// </summary>
+    public void SetLocks(LockSet locks, IReadOnlyList<string> missingFolders)
+    {
+        Locks = locks;
+        MissingLockedFolders = missingFolders;
+        foreach (var item in _all)
+        {
+            if (item.ApplyLocks(locks) && _cards.TryGetValue(item.Id, out var card))
+            {
+                card.ShowLock(item);
+            }
+        }
+
+        Refresh();
+        OnPropertyChanged(nameof(LockMenuText));
+        OnPropertyChanged(nameof(UnlockMenuText));
+        OnPropertyChanged(nameof(IsSelectionLockedWithFolder));
+        LockFilesCommand.NotifyCanExecuteChanged();
+        UnlockFilesCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Shows <paramref name="text"/> above the grid; Undo runs <paramref name="undo"/>.</summary>
+    public void ShowNotice(string text, Func<Task> undo)
+    {
+        Notice = text;
+        _undoNotice = undo;
+    }
+
+    [RelayCommand]
+    private async Task UndoNotice()
+    {
+        var undo = _undoNotice;
+        DismissNotice();
+        if (undo is not null)
+        {
+            await undo();
+        }
+    }
+
+    [RelayCommand]
+    private void DismissNotice()
+    {
+        Notice = null;
+        _undoNotice = null;
     }
 
     [RelayCommand]
@@ -193,32 +288,81 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     private void BuildRows()
     {
         var columns = Columns;
-        var rows = new List<LibraryRow>();
-        foreach (var group in _groups)
+
+        // A row showing exactly what it showed before is reused, so the list keeps its controls: after a rescan or
+        // a file operation only the rows that changed are built again, instead of every row on screen.
+        var oldHeaders = new Dictionary<(GroupBy, string), GroupHeaderRow>();
+        var oldCardRows = new Dictionary<CardViewModel, CardRow>(ReferenceEqualityComparer.Instance);
+        foreach (var row in Rows)
         {
-            rows.Add(new GroupHeaderRow(group, this, isFirst: rows.Count == 0));
-            foreach (var chunk in group.Items.Chunk(columns))
+            if (row is GroupHeaderRow header)
             {
-                rows.Add(new CardRow([.. chunk.Select(Card)], columns));
+                oldHeaders.TryAdd((header.Group.Kind, header.Group.Key), header);
+            }
+            else if (row is CardRow { Cards.Count: > 0 } cardRow)
+            {
+                oldCardRows.TryAdd(cardRow.Cards[0], cardRow);
             }
         }
 
-        // A new list, not edits to the old one: the view re-realizes visible rows once instead of per change.
-        Rows = rows;
+        var rows = new List<LibraryRow>();
+        foreach (var group in _groups)
+        {
+            var isFirst = rows.Count == 0;
+            if (oldHeaders.TryGetValue((group.Kind, group.Key), out var header) && header.ShowsSameAs(group, isFirst))
+            {
+                header.Group = group; // same title and count, but "select group" needs the new items
+            }
+            else
+            {
+                header = new GroupHeaderRow(group, this, isFirst);
+            }
+
+            rows.Add(header);
+            foreach (var chunk in group.Items.Chunk(columns))
+            {
+                var cards = chunk.Select(Card).ToList();
+                rows.Add(oldCardRows.TryGetValue(cards[0], out var old) && old.Columns == columns && old.Cards.SequenceEqual(cards)
+                    ? old
+                    : new CardRow(cards, columns));
+            }
+        }
+
+        // Few changes are applied in place. Many (a new search, another grouping, a big group moving far) replace the
+        // list: one reset is cheaper for the view than thousands of single edits.
+        if (Rows is ObservableCollection<LibraryRow> current && CollectionSync.EditCount(current, rows) <= MaxInPlaceRowEdits)
+        {
+            current.SyncTo(rows);
+        }
+        else
+        {
+            Rows = new ObservableCollection<LibraryRow>(rows);
+        }
     }
 
     private CardViewModel Card(LibraryItem item)
     {
-        // A rescan creates new LibraryItem objects for every file; only a real change (the indexed data or the
-        // duplicate flag, compared by value) makes the old card and its thumbnail stale.
-        if (!_cards.TryGetValue(item.Id, out var card) || card.Item.File != item.File || card.Item.IsDuplicate != item.IsDuplicate)
+        // A rescan creates new LibraryItem objects for every file; only a real change (the indexed data, the
+        // duplicate flag, or a renamed category's tag, compared by value) makes the old card stale.
+        if (!_cards.TryGetValue(item.Id, out var card) || card.Item.File != item.File || card.Item.IsDuplicate != item.IsDuplicate
+            || card.Item.Tag != item.Tag)
         {
             card?.Dispose(); // the file changed in a rescan: its old card (and thumbnail) is stale
             card = new CardViewModel(item, this, thumbnails) { IsSelected = _selected.Contains(item.Id) };
             _cards[item.Id] = card;
         }
 
+        card.ShowLock(item);
         return card;
+    }
+
+    /// <summary>Marks the cards of the files a running batch changes (null: none). Cards not built yet stay plain.</summary>
+    public void SetChanging(IReadOnlyCollection<long>? ids)
+    {
+        foreach (var card in _cards.Values)
+        {
+            card.IsChanging = ids?.Contains(card.Item.Id) == true;
+        }
     }
 
     /// <summary>A click on a card. Ctrl toggles it, Shift selects the range from the last clicked card.</summary>
@@ -302,6 +446,42 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     /// <summary>"Merge into one package…": the dialog checks which of the picked files can go in.</summary>
     [RelayCommand(CanExecute = nameof(CanMerge))]
     private void Merge() => MergeRequested?.Invoke(this, SelectedItems);
+
+    [RelayCommand(CanExecute = nameof(AnyUnlockedSelected))]
+    private void LockFiles() =>
+        LockRequested?.Invoke(this, new LockRequest(LockAction.LockFiles, [.. SelectedItems.Where(i => !i.IsLocked).Select(i => i.Id)]));
+
+    [RelayCommand(CanExecute = nameof(AnyLockedOnItsOwnSelected))]
+    private void UnlockFiles() =>
+        LockRequested?.Invoke(this, new LockRequest(LockAction.UnlockFiles, [.. SelectedItems.Where(i => i.IsLockedOnItsOwn).Select(i => i.Id)]));
+
+    [RelayCommand]
+    private void LockFolder(GroupHeaderRow header)
+    {
+        if (header.CanLockFolder)
+        {
+            LockRequested?.Invoke(this, LockRequest.ForFolder(LockAction.LockFolder, header.Folder));
+        }
+    }
+
+    [RelayCommand]
+    private void UnlockFolder(GroupHeaderRow header)
+    {
+        if (header.LockedBy is { } folder)
+        {
+            LockRequested?.Invoke(this, LockRequest.ForFolder(LockAction.UnlockFolder, folder));
+        }
+    }
+
+    /// <summary>"Forget it": a locked folder that's gone is unlocked (the lock would only guard a path that's empty now).</summary>
+    [RelayCommand]
+    private void ForgetLockedFolder(string folder) => LockRequested?.Invoke(this, LockRequest.ForFolder(LockAction.UnlockFolder, folder));
+
+    private bool AnyUnlockedSelected() => SelectedItems.Any(i => !i.IsLocked);
+
+    private bool AnyLockedOnItsOwnSelected() => SelectedItems.Any(i => i.IsLockedOnItsOwn);
+
+    private static string MenuText(string verb, int count) => count > 1 ? $"{verb} {count:N0} files" : verb;
 
     private bool CanMerge() => SelectedItems.Count(i => i.File.Kind == Core.Files.FileKind.Package && !i.IsDisabled) >= 2;
 

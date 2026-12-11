@@ -26,6 +26,24 @@ public static class FolderNames
         _ => "Other", // Unknown, Junk
     };
 
+    /// <summary>
+    /// Short category names for prefixes (the <c>{Cat}</c> token: <c>CAS_Hair</c>, <c>BB</c>). On-disk names like
+    /// <see cref="Of(Category)"/>, so they stay stable for the same reason.
+    /// </summary>
+    public static string ShortOf(Category category) => category switch
+    {
+        Category.CreateASim => "CAS",
+        Category.BuildBuy => "BB",
+        Category.ScriptMod => "Script",
+        Category.Tuning => "Tuning",
+        Category.PoseAnimation => "Poses",
+        Category.TrayItem => "Tray Files",
+        Category.Archive => "Archives",
+        Category.Config => "Config",
+        Category.Corrupt => "Damaged",
+        _ => "Other",
+    };
+
     public static string Of(CasSubcategory subcategory) => subcategory switch
     {
         CasSubcategory.Hair => "Hair",

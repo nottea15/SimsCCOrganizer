@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
+using SimsModManager.Core.Categories;
 using SimsModManager.Core.Data;
 using SimsModManager.Core.Files;
-using SimsModManager.Core.Organizing;
 using SimsModManager.Core.Scanning;
 
 namespace SimsModManager.Core.Duplicates;
@@ -20,8 +20,9 @@ public static partial class DuplicateRanking
     /// <param name="keptScripts">
     /// <see cref="PairKey"/>s of the script mods being kept (from the script sets, ranked first); a package copy beside
     /// one of them wins.
+    /// <param name="names">The library's category names: a renamed category's folder is the organized one.</param>
     /// </param>
-    public static IndexedFile Pick(IReadOnlyList<IndexedFile> files, KeepRule rule, IReadOnlySet<string>? keptScripts = null)
+    public static IndexedFile Pick(IReadOnlyList<IndexedFile> files, KeepRule rule, IReadOnlySet<string>? keptScripts = null, CategoryCatalog? names = null)
     {
         if (files.Count == 0)
         {
@@ -32,9 +33,9 @@ public static partial class DuplicateRanking
             .ThenBy(f => keptScripts is null || f.Kind != FileKind.Package || !keptScripts.Contains(PairKey(f)));
         var ordered = rule switch
         {
-            KeepRule.OrganizedFolder => first.ThenBy(f => !IsOrganized(f)).ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenByDescending(f => f.LastWriteUtc),
-            KeepRule.Newest => first.ThenByDescending(f => f.LastWriteUtc).ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenBy(f => !IsOrganized(f)),
-            _ => first.ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenBy(f => !IsOrganized(f)).ThenByDescending(f => f.LastWriteUtc),
+            KeepRule.OrganizedFolder => first.ThenBy(f => !IsOrganized(f, names)).ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenByDescending(f => f.LastWriteUtc),
+            KeepRule.Newest => first.ThenByDescending(f => f.LastWriteUtc).ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenBy(f => !IsOrganized(f, names)),
+            _ => first.ThenBy(f => IsCopyName(f.RelativePath)).ThenBy(f => f.Disabled).ThenBy(f => !IsOrganized(f, names)).ThenByDescending(f => f.LastWriteUtc),
         };
 
         return ordered.ThenBy(f => f.Disabled).ThenBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase).First();
@@ -70,16 +71,16 @@ public static partial class DuplicateRanking
 
     /// <summary>
     /// Already where Organize puts things: enabled, loaded by the game (no placement problem) and inside a folder
-    /// named after its category ("Create-a-Sim\…"), which every built-in folder template produces.
+    /// named after its category ("Create-a-Sim\…", or the name the user gave it), which every built-in folder template produces.
     /// </summary>
-    public static bool IsOrganized(IndexedFile file)
+    public static bool IsOrganized(IndexedFile file, CategoryCatalog? names = null)
     {
         if (file.Disabled || (file.Problems & ModScanner.Placement) != 0)
         {
             return false;
         }
 
-        var folder = FolderNames.Of(file.Classification.Category);
+        var folder = (names ?? CategoryCatalog.Default).FolderOf(file.Classification.Category);
         var segments = Path.GetDirectoryName(file.RelativePath)?.Split(Path.DirectorySeparatorChar) ?? [];
         return segments.Contains(folder, StringComparer.OrdinalIgnoreCase);
     }
