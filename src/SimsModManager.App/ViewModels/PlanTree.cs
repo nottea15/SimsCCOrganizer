@@ -18,6 +18,7 @@ internal static class PlanTree
     {
         locks ??= LockSet.Empty;
         var moves = plan.Moves.ToDictionary(m => m.From, StringComparer.OrdinalIgnoreCase);
+        var trashed = plan.Trashed.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var emptied = FoldersOf(plan, StepAction.DeleteDirectoryIfEmpty);
         var tree = new Builder("Mods", locks, offerLock: true);
         foreach (var item in items)
@@ -32,6 +33,12 @@ internal static class PlanTree
             }
 
             node.CanLock = item.Kind != FileKind.Config;
+            if (trashed.Contains(path))
+            {
+                (node.State, node.Meta) = (TreeRowState.Removed, "→ trash"); // "Remove unneeded files"
+                continue;
+            }
+
             if (moves.TryGetValue(path, out var move))
             {
                 (node.State, node.Meta) = move switch
@@ -69,12 +76,18 @@ internal static class PlanTree
     {
         locks ??= LockSet.Empty;
         var moves = plan.Moves.ToDictionary(m => m.From, StringComparer.OrdinalIgnoreCase);
+        var trashed = plan.Trashed.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var created = FoldersOf(plan, StepAction.CreateDirectory);
         var mods = new Builder("Mods", locks, offerLock: false);
         var tray = new Builder("Tray", LockSet.Empty, offerLock: false);
         foreach (var item in items)
         {
             var from = Path.Combine("Mods", item.RelativePath);
+            if (trashed.Contains(from))
+            {
+                continue; // in the app's trash afterwards
+            }
+
             if (!moves.TryGetValue(from, out var move))
             {
                 var stays = mods.AddFile(from, IconOf(item.Kind));

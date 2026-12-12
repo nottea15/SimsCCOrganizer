@@ -19,4 +19,11 @@ public sealed record OrganizeOptions(
 
     /// <summary>The library's category names (renames included): what {Category}, {Cat} and {Subcategory} become.</summary>
     public CategoryCatalog Categories { get; init; } = CategoryCatalog.Default;
+
+    /// <summary>
+    /// "Remove unneeded files and empty folders": readmes, pictures, links and the like (<see cref="Files.FileKind.Junk"/>) go
+    /// to the app's trash, and folders left with no file are removed. Not in a folder with a script mod (its settings
+    /// may be a .txt or .ini) or a locked one. Undoable, like the rest of the organize.
+    /// </summary>
+    public bool RemoveUnneeded { get; init; }
 }

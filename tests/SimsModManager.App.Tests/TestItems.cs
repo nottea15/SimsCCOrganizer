@@ -28,14 +28,15 @@ internal static class TestItems
         bool duplicate = false,
         string mods = Mods,
         string? contentHash = null,
-        bool disabled = false)
+        bool disabled = false,
+        ZoneInfo? zone = null)
     {
         var kind = relativePath.EndsWith(".ts4script", StringComparison.OrdinalIgnoreCase) ? FileKind.Script : FileKind.Package;
         CasSubcategory? sub = category == Category.CreateASim ? subcategory ?? CasSubcategory.Hair : null;
         var file = new IndexedFile(
             Interlocked.Increment(ref _nextId), relativePath, size, modified ?? FirstScan, kind, relativePath.Count(c => c == '\\'),
             contentHash, new FileClassification(category, sub, ClassificationHints.None), problems, Error: null, CreatorId: null,
-            firstSeen ?? FirstScan, disabled);
+            firstSeen ?? FirstScan, disabled, zone);
         return new LibraryItem(file, GamePaths.FromUserSelection(mods), duplicate, CreatorDetector.Detect([new CreatorInput(relativePath)])[0]);
     }
 

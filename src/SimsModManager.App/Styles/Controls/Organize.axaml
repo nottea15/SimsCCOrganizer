@@ -398,6 +398,7 @@
     <Style Selector="TextBlock.statValue.moved"><Setter Property="Foreground" Value="{StaticResource MovedBrush}" /></Style>
     <Style Selector="TextBlock.statValue.new"><Setter Property="Foreground" Value="{StaticResource Primary600Brush}" /></Style>
     <Style Selector="TextBlock.statValue.conflict"><Setter Property="Foreground" Value="#B4690E" /></Style>
+    <Style Selector="TextBlock.statValue.trash"><Setter Property="Foreground" Value="{StaticResource Danger700Brush}" /></Style>
     <Style Selector="Border.stat.safe TextBlock.statValue"><Setter Property="Foreground" Value="{StaticResource Primary600Brush}" /></Style>
     <Style Selector="TextBlock.statLabel">
         <Setter Property="FontSize" Value="12" />
@@ -412,6 +413,7 @@
     <Style Selector="Ellipse.dot.moved"><Setter Property="Fill" Value="{StaticResource MovedBrush}" /></Style>
     <Style Selector="Ellipse.dot.new"><Setter Property="Fill" Value="{StaticResource PrimaryBrush}" /></Style>
     <Style Selector="Ellipse.dot.conflict"><Setter Property="Fill" Value="{StaticResource ConflictBrush}" /></Style>
+    <Style Selector="Ellipse.dot.trash"><Setter Property="Fill" Value="{StaticResource DangerBrush}" /></Style>
     <Style Selector="Border.legend">
         <Setter Property="Width" Value="10" />
         <Setter Property="Height" Value="10" />

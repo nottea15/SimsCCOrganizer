@@ -150,6 +150,7 @@
                                         </Border.Background>
                                         <TextBlock Text="{Binding Initials}" />
                                     </Border>
+                                    <TextBlock Classes="groupFolderIcon" Text="📁" IsVisible="{Binding IsFolderGroup}" />
                                     <TextBlock Classes="groupName" Text="{Binding Title}" />
                                     <TextBlock Classes="groupCount" Text="{Binding CountText}" />
                                     <Border Classes="catFolderTag" IsVisible="{Binding IsCategoryFolder}" VerticalAlignment="Center">
@@ -189,7 +190,7 @@
                                                     <Panel>
                                                         <!-- A disabled file's picture fades (the mockup's .card.disabled .thumb). -->
                                                         <Panel Classes="thumbContent" Classes.dimmed="{Binding IsDisabled}">
-                                                            <TextBlock Classes="placeholder" Text="{Binding Tag}" IsVisible="{Binding !HasThumbnail}" />
+                                                            <TextBlock Classes="placeholderIcon" Text="{Binding Icon}" IsVisible="{Binding !HasThumbnail}" ToolTip.Tip="{Binding Tag}" />
                                                             <Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="6" />
                                                         </Panel>
                                                         <StackPanel Orientation="Horizontal" Spacing="4" Margin="8"
@@ -239,6 +240,8 @@
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding IsEmpty}">
                 <TextBlock Classes="heading" HorizontalAlignment="Center" Text="Nothing matches" />
                 <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Try other words, or pick All items in the sidebar." />
+                <Button Classes="secondary sm" HorizontalAlignment="Center" Margin="0,6,0,0" Content="Clear filters"
+                        Command="{Binding ClearFiltersCommand}" IsVisible="{Binding HasFilters}" />
             </StackPanel>
 
             <!-- "Move to category…": like the creator picker; a click outside closes it -->

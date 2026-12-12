@@ -16,7 +16,7 @@
             <Border Classes="avatar md" Background="#F06BA8"><TextBlock Text="ST" /></Border>
             <Border Classes="libraryCard selected" Width="160">
                 <DockPanel>
-                    <Border Classes="thumb cas" DockPanel.Dock="Top"><TextBlock Classes="placeholder" Text="Hair" /></Border>
+                    <Border Classes="thumb cas" DockPanel.Dock="Top"><TextBlock Classes="placeholderIcon" Text="💇" /></Border>
                     <StackPanel Classes="cardBody"><TextBlock Classes="cardName" Text="Wavy Bob Hair" /></StackPanel>
                 </DockPanel>
             </Border>
@@ -93,6 +93,14 @@
     <Style Selector="DockPanel.groupHead.first">
         <Setter Property="Margin" Value="0,0,0,4" />
     </Style>
+    <!-- Before a folder group's name, like the mockup's "📁 Mods\CC Hair" -->
+    <Style Selector="TextBlock.groupFolderIcon">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontFamily" Value="Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, $Default" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,0,-4,0" />
+    </Style>
+
     <Style Selector="TextBlock.groupName">
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="Bold" />
@@ -189,6 +197,14 @@
             </LinearGradientBrush>
         </Setter>
     </Style>
+    <!-- No thumbnail: what the file is, as an emoji (the mockup's thumbs) -->
+    <Style Selector="TextBlock.placeholderIcon">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="38" />
+        <Setter Property="FontFamily" Value="Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, $Default" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+
     <Style Selector="TextBlock.placeholder">
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />

@@ -62,18 +62,7 @@ public sealed partial class SidebarViewModel : ViewModelBase
     public IReadOnlyList<NavEntry> AllCreators => _allCreators;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CategoryChipText), nameof(IsCategoryFiltered), nameof(CreatorChipText),
-        nameof(IsCreatorFiltered), nameof(StatusChipText), nameof(IsStatusFiltered))]
     public partial LibraryScope ActiveScope { get; private set; } = LibraryScope.All;
-
-    public bool IsCategoryFiltered => ActiveScope.Kind is ScopeKind.Category or ScopeKind.Subcategory;
-    public string CategoryChipText => IsCategoryFiltered ? $"Category: {Short(ActiveScope.Title)}" : "Category";
-
-    public bool IsCreatorFiltered => ActiveScope.Kind is ScopeKind.Creator or ScopeKind.UnknownCreator;
-    public string CreatorChipText => IsCreatorFiltered ? $"Creator: {ActiveScope.Title}" : "Creator";
-
-    public bool IsStatusFiltered => ActiveScope.Kind is ScopeKind.Problems or ScopeKind.Duplicates or ScopeKind.Disabled or ScopeKind.Locked or ScopeKind.RecentlyAdded;
-    public string StatusChipText => IsStatusFiltered ? $"Status: {ActiveScope.Title}" : "Status";
 
     /// <summary>Rebuilds every row and count from the loaded items. The selected scope survives if it still has items.</summary>
     // duplicateGroups: how many groups the Duplicates page shows; without it, the number of duplicate files.
@@ -239,7 +228,4 @@ public sealed partial class SidebarViewModel : ViewModelBase
     }
 
     private IEnumerable<NavEntry> AllEntries() => Top.Concat(Categories).Concat(_allCreators).Concat(Statuses).Concat(Pages);
-
-    // "Create-a-Sim › Hair" → "Hair": the chip has little room.
-    private static string Short(string title) => title[(title.LastIndexOf('›') + 1)..].Trim();
 }

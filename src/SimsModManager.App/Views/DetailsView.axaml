@@ -26,18 +26,20 @@
                         ToolTip.Tip="{Binding ToggleDisabledTip}" ToolTip.ShowOnDisabled="True" />
                 <Button Classes="secondary sm" Content="Show in Explorer" Command="{Binding RevealInExplorerCommand}" />
                 <Button Classes="secondary sm" Content="Copy path" Command="{Binding CopyPathCommand}" />
+                <Button Classes="secondary sm danger" Content="Delete" Command="{Binding TrashCommand}"
+                        ToolTip.Tip="{Binding TrashTip}" ToolTip.ShowOnDisabled="True" />
             </StackPanel>
             <Border DockPanel.Dock="Bottom" Height="1" Background="{StaticResource LineBrush}" />
 
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="16" Spacing="12">
-                    <!-- Thumbnail on the category tint, or the tag as a placeholder -->
+                    <!-- Thumbnail on the category tint, or an emoji for what the file is -->
                     <Border Classes="hero thumb"
                             Classes.cas="{Binding Style.IsCas}" Classes.bb="{Binding Style.IsBb}"
                             Classes.script="{Binding Style.IsScript}" Classes.tuning="{Binding Style.IsTuning}"
                             Classes.pose="{Binding Style.IsPose}" Classes.danger="{Binding Style.IsDanger}">
                         <Panel>
-                            <TextBlock Classes="placeholder" FontSize="18" Text="{Binding Tag}" IsVisible="{Binding !HasHero}" />
+                            <TextBlock Classes="placeholderIcon" FontSize="64" Text="{Binding Icon}" IsVisible="{Binding !HasHero}" ToolTip.Tip="{Binding Tag}" />
                             <Image Source="{Binding Hero}" Stretch="Uniform" Margin="8" />
                         </Panel>
                     </Border>

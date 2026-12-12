@@ -71,9 +71,14 @@ public sealed partial class CategoryRowViewModel : ViewModelBase
     public partial bool IsShown { get; internal set; } = true;
 
     /// <summary>The user's name, or null for the built-in one (also when they typed the built-in name, or nothing).</summary>
-    public string? NameOverride => IsCustom ? Name.Trim() : Override(Name, DefaultName);
+    public string? NameOverride => NameOverrideFor(Name);
 
-    public string? ShortNameOverride => IsCategory ? Override(ShortName, DefaultShortName) : null;
+    public string? ShortNameOverride => ShortNameOverrideFor(ShortName);
+
+    /// <summary>What <paramref name="typed"/> would save as the name (the rename pop-up checks it before it's kept).</summary>
+    internal string? NameOverrideFor(string typed) => IsCustom ? typed.Trim() : Override(typed, DefaultName);
+
+    internal string? ShortNameOverrideFor(string typed) => IsCategory ? Override(typed, DefaultShortName) : null;
 
     /// <summary>A built-in category the user renamed: "was …" and Reset show. (The user's own have no built-in name.)</summary>
     public bool IsRenamed => !IsCustom && (NameOverride is not null || ShortNameOverride is not null);
@@ -81,7 +86,19 @@ public sealed partial class CategoryRowViewModel : ViewModelBase
     /// <summary>Anything set on this row: Reset shows.</summary>
     public bool IsChanged => IsRenamed || HasOwnFolder;
 
-    /// <summary>"Delete": the user's own only.</summary>
+    // ---- the ⋯ menu (design/categories.html: Rename, Folder…, a new subcategory, Reset, Delete) ----
+
+    /// <summary>"Rename…": the name (and a category's short name) in a pop-up.</summary>
+    [RelayCommand]
+    private void Rename() => _owner.OpenRename(this);
+
+    /// <summary>"New subcategory…": a category of the user's own inside this one. Built-in subcategories can't have any.</summary>
+    [RelayCommand]
+    private void AddSubcategory() => _owner.OpenNew(this);
+
+    public bool CanAddSubcategory => IsCategory;
+
+    /// <summary>"Delete…": the user's own only.</summary>
     [RelayCommand]
     private void Delete() => _owner.AskDelete(this);
 
@@ -102,44 +119,22 @@ public sealed partial class CategoryRowViewModel : ViewModelBase
 
     public string FolderText => FolderOverride is { } folder ? $"Mods\\{folder.Replace('/', '\\')}" : "Template decides";
 
-    /// <summary>The folder editor under the row is open.</summary>
-    [ObservableProperty]
-    public partial bool IsEditingFolder { get; set; }
-
-    /// <summary>"Pick a folder inside Mods." after a folder outside it was chosen.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FolderProblem), nameof(HasFolderProblem))]
-    public partial string PickError { get; internal set; } = "";
-
-    public string FolderProblem => PickError.Length > 0 ? PickError
-        : _owner.Edited.FolderProblem(Key) ?? _owner.Edited.FolderDepthProblem(Key, _owner.MaxDepth) ?? "";
+    public string FolderProblem => _owner.Edited.FolderProblem(Key) ?? _owner.Edited.FolderDepthProblem(Key, _owner.MaxDepth) ?? "";
 
     public bool HasFolderProblem => FolderProblem.Length > 0;
 
     /// <summary>"Use here": the folder from a library header's "Use as category folder…" goes to this row.</summary>
     public bool CanUsePendingFolder => CanHaveFolder && _owner.HasPendingFolder;
 
-    public bool CanChooseFolders => _owner.CanChooseFolders;
-
+    /// <summary>"Folder…": the template, or a folder of its own, in a pop-up.</summary>
     [RelayCommand]
-    private void EditFolder() => IsEditingFolder = !IsEditingFolder;
-
-    [RelayCommand]
-    private void UseTemplate()
-    {
-        Folder = "";
-        IsEditingFolder = false;
-    }
-
-    [RelayCommand]
-    private Task ChooseFolderAsync() => _owner.ChooseFolderAsync(this);
+    private void EditFolder() => _owner.OpenFolder(this);
 
     [RelayCommand]
     private void UsePendingFolder() => _owner.UsePendingFolder(this);
 
     partial void OnFolderChanged(string value)
     {
-        PickError = "";
         OnPropertyChanged(nameof(FolderText));
         OnPropertyChanged(nameof(HasOwnFolder));
         _owner.RowChanged();

@@ -170,11 +170,21 @@ public sealed class CategoriesTests
         Assert.Equal("Template decides", hair.FolderText);
         Assert.True(Row(screen, new(Category.ScriptMod)).IsScriptMods);
 
+        // ⋯ → Folder… opens the pop-up; the row changes only on "Use this".
+        hair.EditFolderCommand.Execute(null);
+        Assert.True(screen.IsEditingFolder);
+        Assert.Equal("Folder for Hair", screen.EditTitle);
         harness.Dialogs.PickFolderAsync(Arg.Any<string>(), Arg.Any<string?>()).Returns(Path.GetTempPath()); // outside Mods
-        await hair.ChooseFolderCommand.ExecuteAsync(null);
-        Assert.Equal("Pick a folder inside Mods (not Mods itself).", hair.FolderProblem);
+        await screen.ChooseFolderCommand.ExecuteAsync(null);
+        Assert.Equal("Pick a folder inside Mods (not Mods itself).", screen.DraftFolderProblem);
+        Assert.False(screen.UseFolderCommand.CanExecute(null));
         harness.Dialogs.PickFolderAsync(Arg.Any<string>(), Arg.Any<string?>()).Returns(Path.Combine(harness.Game.Mods, "CAS"));
-        await hair.ChooseFolderCommand.ExecuteAsync(null);
+        await screen.ChooseFolderCommand.ExecuteAsync(null);
+        Assert.True(screen.DraftOwnFolder);
+        Assert.Equal("Template decides", hair.FolderText); // not yet
+        Assert.StartsWith(@"Hair goes into Mods\CAS", screen.DraftFolderPreview, StringComparison.Ordinal);
+        screen.UseFolderCommand.Execute(null);
+        Assert.False(screen.IsShowingPopup);
 
         Assert.Equal(@"Mods\CAS", hair.FolderText);
         Assert.False(hair.HasFolderProblem);
@@ -219,7 +229,11 @@ public sealed class CategoriesTests
         Row(screen, Hair).Folder = "bb"; // the same folder twice
         Assert.Equal(@"Build-Buy already uses Mods\BB.", Row(screen, Hair).FolderProblem);
         Assert.False(screen.SaveCommand.CanExecute(null));
-        Row(screen, Hair).UseTemplateCommand.Execute(null);
+        Row(screen, Hair).EditFolderCommand.Execute(null);
+        Assert.Equal(@"Build-Buy already uses Mods\BB.", screen.DraftFolderProblem);
+        screen.UseTemplateDraftCommand.Execute(null);
+        screen.UseFolderCommand.Execute(null);
+        Assert.Equal("Template decides", Row(screen, Hair).FolderText);
         await screen.SaveCommand.ExecuteAsync(null);
         await shell.OpenCategoryFolderCommand.ExecutionTask!;
 
@@ -346,6 +360,44 @@ public sealed class CategoriesTests
         Assert.Empty((await harness.Categories.GetAsync(shell.CurrentLibrary!.Id)).Customs);
         Assert.Empty(await harness.Categories.AssignmentsAsync(shell.CurrentLibrary!.Id));
         Assert.Equal("Hair", Cards(shell).Single(c => c.Item.FileName.Contains("WavyBob", StringComparison.Ordinal)).Item.Tag);
+    }
+
+    [Fact]
+    public async Task TheMenusRename_ChangesTheRowOnlyOnKeep_AndRefusesANameInUse()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        await OpenAsync(shell);
+        var screen = Assert.IsType<CategoriesViewModel>(shell.Overlay);
+        var cas = Row(screen, Cas);
+
+        cas.RenameCommand.Execute(null);
+        Assert.True(screen.IsRenaming);
+        Assert.True(screen.DraftHasShortName);
+        Assert.Equal(("Create-a-Sim", "CAS"), (screen.DraftName, screen.DraftShortName));
+        screen.DraftName = "Build/Buy"; // another category's
+        Assert.Equal("Another category already uses the folder name “Build-Buy”.", screen.DraftNameProblem);
+        Assert.False(screen.KeepRenameCommand.CanExecute(null));
+        screen.CloseEditCommand.Execute(null);
+        Assert.Equal("Create-a-Sim", cas.Name); // Cancel drops the draft
+        Assert.Equal("No changes", screen.ChangesText);
+
+        cas.RenameCommand.Execute(null);
+        screen.DraftName = "Sims stuff";
+        Assert.StartsWith("Folder name: Sims stuff.", screen.DraftNameInfo, StringComparison.Ordinal);
+        screen.KeepRenameCommand.Execute(null);
+        Assert.False(screen.IsShowingPopup);
+        Assert.Equal("Sims stuff", cas.Name);
+        Assert.Equal("1 change", screen.ChangesText);
+
+        Row(screen, Hair).RenameCommand.Execute(null);
+        Assert.False(screen.DraftHasShortName); // a subcategory has no short name
+        screen.CloseEditCommand.Execute(null);
+
+        cas.AddSubcategoryCommand.Execute(null); // ⋯ → New subcategory…
+        Assert.True(screen.IsAddingNew);
+        Assert.Equal(Cas, screen.NewParent?.Key);
+        Assert.False(Row(screen, Hair).CanAddSubcategory);
     }
 
     [Fact]

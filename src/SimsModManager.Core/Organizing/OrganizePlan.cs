@@ -10,6 +10,12 @@ public sealed record OrganizePlan(OperationPlan Operation, IReadOnlyList<Organiz
 {
     public bool IsExecutable => Violations.Count == 0;
 
+    /// <summary>"Remove unneeded files": the root-relative files that go to the trash.</summary>
+    public IReadOnlyList<string> Trashed { get; init; } = [];
+
+    /// <summary>Folders the plan removes because they end up empty (or were empty already, with "Remove unneeded files").</summary>
+    public IReadOnlyList<string> RemovedFolders { get; init; } = [];
+
     /// <summary>Moves whose name was taken at the destination (the preview's "name conflicts").</summary>
     public int RenamedCount => Moves.Count(m => m.Renamed);
 }

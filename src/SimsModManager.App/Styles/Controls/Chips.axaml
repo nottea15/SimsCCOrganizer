@@ -132,4 +132,40 @@
     <Style Selector="Border.gamePill.running TextBlock">
         <Setter Property="Foreground" Value="{StaticResource Tuning700Brush}" />
     </Style>
+
+    <!-- A filter chip's drop-down: tick boxes with counts, a search box for long lists, and Clear -->
+    <Style Selector="TextBox.filterSearch">
+        <Setter Property="Margin" Value="6,6,6,4" />
+        <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="CheckBox.filterOption">
+        <Setter Property="Padding" Value="8,0,10,0" />
+        <Setter Property="Margin" Value="4,0" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="CheckBox.filterOption:checked /template/ Border#NormalRectangle">
+        <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+    </Style>
+    <Style Selector="CheckBox.filterOption:checked:pointerover /template/ Border#NormalRectangle">
+        <Setter Property="Background" Value="{StaticResource Primary600Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Primary600Brush}" />
+    </Style>
+    <Style Selector="CheckBox.filterOption.sub">
+        <Setter Property="Margin" Value="22,0,4,0" />
+    </Style>
+    <Style Selector="TextBlock.filterCount">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="Margin" Value="10,0,0,0" />
+    </Style>
+    <Style Selector="Border.filterFoot">
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+        <Setter Property="BorderBrush" Value="{StaticResource Line2Brush}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
 </Styles>

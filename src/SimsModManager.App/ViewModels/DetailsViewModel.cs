@@ -36,7 +36,7 @@ public sealed partial class DetailsViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSingle), nameof(IsNone))]
-    [NotifyCanExecuteChangedFor(nameof(RevealInExplorerCommand), nameof(CopyPathCommand), nameof(ToggleDisabledCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RevealInExplorerCommand), nameof(CopyPathCommand), nameof(ToggleDisabledCommand), nameof(TrashCommand))]
     public partial LibraryItem? Item { get; private set; }
 
     [ObservableProperty]
@@ -71,6 +71,9 @@ public sealed partial class DetailsViewModel(
 
     public string FileName => Item?.FileName ?? "";
     public string Tag => Item?.Tag ?? "";
+
+    /// <summary>The emoji shown when there is no thumbnail (what the file is).</summary>
+    public string Icon => Item is { } item ? ItemIcons.Of(item.File.Kind, item.DetectedKey, item.File.Problems) : "";
     public CategoryStyle Style => Item?.Style ?? CategoryStyle.For(Core.Classification.Category.Unknown);
     public string CategoryText => Item?.CategoryLabel ?? "";
     public string? SubcategoryText => Item?.SubcategoryLabel;
@@ -214,8 +217,8 @@ public sealed partial class DetailsViewModel(
     /// as its tooltip, since only one batch runs at a time.
     /// </summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ToggleDisabledCommand))]
-    [NotifyPropertyChangedFor(nameof(ToggleDisabledTip))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleDisabledCommand), nameof(TrashCommand))]
+    [NotifyPropertyChangedFor(nameof(ToggleDisabledTip), nameof(TrashTip))]
     public partial string? WaitingFor { get; set; }
 
     public string ToggleDisabledTip => WaitingFor ?? "Disabled files move to Mods_Disabled, where the game doesn't load them.";
@@ -228,6 +231,18 @@ public sealed partial class DetailsViewModel(
         if (Item is { } item)
         {
             ActionRequested?.Invoke(this, new FileActionRequest(item.IsDisabled ? FileAction.Enable : FileAction.Disable, [item]));
+        }
+    }
+
+    public string TrashTip => WaitingFor ?? "Moves it to the app's trash. You can undo it, or restore it from History.";
+
+    /// <summary>"Delete": to the app's trash, like the library's Delete key (undoable).</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleDisabled))]
+    private void Trash()
+    {
+        if (Item is { } item)
+        {
+            ActionRequested?.Invoke(this, new FileActionRequest(FileAction.Trash, [item]));
         }
     }
 

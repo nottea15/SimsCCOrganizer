@@ -43,12 +43,11 @@ public sealed class LibraryPanesTests
         Assert.Equal(LibraryScope.ForSubcategory(CasSubcategory.Hair), raised);
         Assert.True(hair.IsActive);
         Assert.False(sidebar.Top[0].IsActive);
-        Assert.Equal("Category: Hair", sidebar.CategoryChipText);
-        Assert.Equal("Creator", sidebar.CreatorChipText);
+        Assert.Equal(LibraryScope.ForSubcategory(CasSubcategory.Hair), sidebar.ActiveScope);
 
         sidebar.Statuses[0].SelectCommand.Execute(null);
-        Assert.Equal("Status: Problems", sidebar.StatusChipText);
-        Assert.False(sidebar.IsCategoryFiltered);
+        Assert.Equal(ScopeKind.Problems, sidebar.ActiveScope.Kind);
+        Assert.False(hair.IsActive);
     }
 
     [Fact]

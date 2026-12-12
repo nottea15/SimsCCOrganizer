@@ -87,6 +87,25 @@
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
     </Style>
 
+    <!-- Danger: a secondary button with red text (Delete); with "solid", filled red (a confirm box's "Delete category") -->
+    <Style Selector="Button.secondary.danger /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{StaticResource Danger700Brush}" />
+    </Style>
+    <Style Selector="Button.secondary.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource Danger50Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource Danger700Brush}" />
+    </Style>
+    <Style Selector="Button.primary.danger /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Danger700Brush}" />
+        <Setter Property="BoxShadow" Value="none" />
+    </Style>
+    <Style Selector="Button.primary.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource Danger700Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Danger700Brush}" />
+    </Style>
+
     <!-- Disabled: keep each kind's colors, just faded (the theme would turn them all the same grey) -->
     <Style Selector="Button.secondary:disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{StaticResource PanelBrush}" />

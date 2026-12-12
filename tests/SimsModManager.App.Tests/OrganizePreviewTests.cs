@@ -262,6 +262,50 @@ public sealed class OrganizePreviewTests
         Assert.Equal("Review detected creators", wizard.Title);
     }
 
+    [Fact]
+    public async Task RemoveUnneeded_SendsReadmesToTheTrash_RemovesEmptyFolders_AndOneUndoBringsThemBack()
+    {
+        using var harness = new ShellHarness();
+        await harness.CreateSandboxAsync();
+        await File.WriteAllTextAsync(Path.Combine(harness.Game.Mods, @"BB\readme.txt"), "Thanks for downloading!");
+        await File.WriteAllTextAsync(Path.Combine(harness.Game.Mods, @"CAS\preview.png"), "not really a picture");
+        Directory.CreateDirectory(Path.Combine(harness.Game.Mods, @"old\empty"));
+        var (shell, wizard) = await OpenPreviewAsync(harness, sandbox: false);
+        var preview = wizard.Preview;
+        Assert.False(preview.RemoveUnneeded); // off until ticked
+        Assert.False(preview.HasTrash);
+
+        preview.RemoveUnneeded = true;
+        await preview.Planning;
+
+        Assert.True(preview.HasTrash);
+        Assert.Equal("2", preview.TrashCountText);
+        Assert.Equal("to trash · 4 folders", preview.TrashLabel); // emptied: BB, CAS, old\empty and old
+        Assert.Contains("    readme.txt [→ trash] removed", Lines(preview.Before));
+        Assert.DoesNotContain(Lines(preview.After), l => l.Contains("readme.txt", StringComparison.Ordinal));
+        Assert.Equal("Apply organize · 6 files", preview.ApplyText);
+
+        preview.BackupFirst = false;
+        wizard.ApplyPlanCommand.Execute(null);
+        await wizard.Working;
+
+        Assert.Equal(ApplyPhase.Done, wizard.Apply.Phase);
+        Assert.Contains("2 unneeded files went to the app's trash.", wizard.Apply.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(harness.Game.Mods, @"BB\readme.txt")));
+        Assert.False(Directory.Exists(Path.Combine(harness.Game.Mods, "old")));
+        Assert.Single(Directory.GetFiles(harness.TrashRoot, "readme.txt", SearchOption.AllDirectories)); // trash, not deleted
+
+        wizard.CloseCommand.Execute(null);
+        await shell.WizardClosing;
+        Assert.EndsWith(", 2 unneeded files to the trash", shell.LastUndoable?.Description, StringComparison.Ordinal);
+        shell.UndoLastCommand.Execute(null);
+        await shell.LastOperation;
+
+        Assert.True(File.Exists(Path.Combine(harness.Game.Mods, @"BB\readme.txt")));
+        Assert.True(File.Exists(Path.Combine(harness.Game.Mods, @"CAS\preview.png")));
+        Assert.True(Directory.Exists(Path.Combine(harness.Game.Mods, @"old\empty")));
+    }
+
     private static async Task<(MainWindowViewModel Shell, OrganizeWizardViewModel Wizard)> OpenPreviewAsync(ShellHarness harness, bool sandbox = true)
     {
         if (sandbox)

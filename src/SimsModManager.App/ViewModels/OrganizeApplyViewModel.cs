@@ -120,8 +120,20 @@ public sealed partial class OrganizeApplyViewModel(
                 Progress = 1;
                 ProgressText = $"{total:N0} / {total:N0} steps";
                 Heading = "Your Mods folder is organized";
-                var files = plan.Moves.Count == 1 ? "1 file" : $"{plan.Moves.Count:N0} files";
-                Message = $"{files} moved into their new folders. Undo in the status bar or in History puts every file back where it was.";
+                var moved = plan.Moves.Count switch
+                {
+                    0 => "",
+                    1 => "1 file moved into its new folder.",
+                    var n => $"{n:N0} files moved into their new folders.",
+                };
+                var trashed = plan.Trashed.Count switch
+                {
+                    0 => "",
+                    1 => "1 unneeded file went to the app's trash.",
+                    var n => $"{n:N0} unneeded files went to the app's trash.",
+                };
+                Message = string.Join(" ", new[] { moved, trashed, "Undo in the status bar or in History puts every file back where it was." }
+                    .Where(s => s.Length > 0));
             }
             else
             {

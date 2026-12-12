@@ -61,6 +61,7 @@ public sealed class OperationsShellTests
         shell.Library.DisableCommand.Execute(null);
         Assert.Equal("Waiting for “Disabling” to finish", shell.Details.ToggleDisabledTip);
         Assert.False(shell.Details.ToggleDisabledCommand.CanExecute(null));
+        Assert.False(shell.Details.TrashCommand.CanExecute(null)); // Delete waits too
         Assert.Equal("Disabling…", shell.WorkingText); // before any report: the percentage comes from progress reports,
         // which in tests run on the thread pool in no fixed order, so only the start and the end are checked here
         await shell.LastOperation;
@@ -89,6 +90,28 @@ public sealed class OperationsShellTests
 
         Assert.True(File.Exists(Path.Combine(harness.Game.Mods, Hair)));
         Assert.Equal("Disable", shell.Details.ToggleDisabledText);
+    }
+
+    [Fact]
+    public async Task DetailsDelete_TrashesOnlyTheShownFile_AndUndoBringsItBack()
+    {
+        using var harness = new ShellHarness();
+        var shell = await StartAsync(harness);
+        Select(shell, Hair);
+
+        shell.Details.TrashCommand.Execute(null);
+        await shell.LastOperation;
+
+        Assert.Null(shell.Problem);
+        Assert.False(File.Exists(Path.Combine(harness.Game.Mods, Hair)));
+        Assert.True(File.Exists(Path.Combine(harness.Game.Mods, Top)));
+        Assert.Single(Directory.GetFiles(harness.TrashRoot, "simsTrouble_WavyBob_Hair.package", SearchOption.AllDirectories));
+        Assert.DoesNotContain(Cards(shell), c => c.Item.File.RelativePath == Hair);
+
+        shell.UndoLastCommand.Execute(null);
+        await shell.LastOperation;
+
+        Assert.True(File.Exists(Path.Combine(harness.Game.Mods, Hair)));
     }
 
     [Fact]

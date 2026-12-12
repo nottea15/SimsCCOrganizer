@@ -68,6 +68,9 @@ public sealed class GroupHeaderRow(LibraryGroup group, LibraryViewModel owner, b
     public string CountText => Group.Items.Count == 1 ? "1 item" : $"{Group.Items.Count.ToString("N0", CultureInfo.CurrentCulture)} items";
 
     public bool IsCreatorGroup => Group.Kind == GroupBy.Creator;
+
+    /// <summary>A folder group: its header starts with a folder icon (design/categories.html frame 3).</summary>
+    public bool IsFolderGroup => Group.Kind == GroupBy.Folder;
     public bool IsUnknownCreator => IsCreatorGroup && Group.Key.Length == 0;
     public string Initials => IsUnknownCreator ? "?" : Labels.Initials(Group.Title);
     public Color AvatarColor => IsUnknownCreator ? Labels.UnknownCreatorColor : Labels.AvatarColor(Group.Key);

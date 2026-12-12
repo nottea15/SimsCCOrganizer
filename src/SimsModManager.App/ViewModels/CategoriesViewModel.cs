@@ -130,15 +130,171 @@ public sealed partial class CategoriesViewModel : ViewModelBase
         }
     }
 
-    /// <summary>"Choose…": a folder picker at Mods; the folder must be inside it (not Mods itself).</summary>
-    internal async Task ChooseFolderAsync(CategoryRowViewModel row)
+    // ---- the pop-ups the ⋯ menu opens: each edits a draft, and the row changes only on its confirm button ----
+
+    /// <summary>The row the rename or folder pop-up is editing, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRenaming), nameof(IsEditingFolder), nameof(IsShowingPopup), nameof(EditTitle))]
+    public partial CategoryRowViewModel? Editing { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRenaming), nameof(IsEditingFolder), nameof(IsShowingPopup), nameof(EditTitle))]
+    public partial bool EditsFolder { get; private set; }
+
+    public bool IsRenaming => Editing is not null && !EditsFolder;
+
+    public bool IsEditingFolder => Editing is not null && EditsFolder;
+
+    /// <summary>Any pop-up is open: the scrim covers the list.</summary>
+    public bool IsShowingPopup => Editing is not null || IsAddingNew || IsAskingDelete;
+
+    public string EditTitle => Editing is not { } row ? ""
+        : EditsFolder ? $"Folder for {row.Name.Trim()}"
+        : $"Rename “{row.Name.Trim()}”";
+
+    internal void OpenRename(CategoryRowViewModel row)
     {
-        if (Dialogs is null || ModsPath.Length == 0)
+        DraftName = row.Name;
+        DraftShortName = row.ShortName;
+        EditsFolder = false;
+        Editing = row;
+        RefreshDraft();
+    }
+
+    internal void OpenFolder(CategoryRowViewModel row)
+    {
+        if (!row.CanHaveFolder)
         {
             return;
         }
 
-        var start = row.FolderOverride is { } current ? Path.Combine(ModsPath, current) : ModsPath;
+        DraftOwnFolder = row.HasOwnFolder || HasPendingFolder;
+        DraftFolder = row.FolderOverride ?? PendingFolder ?? "";
+        PickError = "";
+        EditsFolder = true;
+        Editing = row;
+        RefreshDraft();
+    }
+
+    [RelayCommand]
+    private void CloseEdit() => Editing = null;
+
+    // -- rename --
+
+    [ObservableProperty]
+    public partial string DraftName { get; set; } = "";
+
+    /// <summary>A category's short name, for templates with {Cat}. Subcategories have none.</summary>
+    [ObservableProperty]
+    public partial string DraftShortName { get; set; } = "";
+
+    public bool DraftHasShortName => Editing?.IsCategory == true;
+
+    public string DraftShortNamePlaceholder => Editing is not { } row ? "" : row.IsCustom ? DraftName.Trim() : row.DefaultShortName;
+
+    public string DraftNameProblem { get; private set; } = "";
+
+    public bool HasDraftNameProblem => DraftNameProblem.Length > 0;
+
+    public string DraftShortNameProblem { get; private set; } = "";
+
+    public bool HasDraftShortNameProblem => DraftShortNameProblem.Length > 0;
+
+    /// <summary>"Folder name: CAS. Up to 846 files in Create-a-Sim move to CAS next time you organize."</summary>
+    public string DraftNameInfo { get; private set; } = "";
+
+    partial void OnDraftNameChanged(string value) => RefreshDraft();
+
+    partial void OnDraftShortNameChanged(string value) => RefreshDraft();
+
+    /// <summary>"Keep": the row takes the new names (saved with "Save changes").</summary>
+    [RelayCommand(CanExecute = nameof(CanKeepRename))]
+    private void KeepRename()
+    {
+        if (Editing is not { } row)
+        {
+            return;
+        }
+
+        row.Name = DraftName;
+        if (row.IsCategory)
+        {
+            row.ShortName = DraftShortName;
+        }
+
+        Editing = null;
+    }
+
+    private bool CanKeepRename() => IsRenaming && !HasDraftNameProblem && !HasDraftShortNameProblem
+        && (Editing is not { IsCustom: true } || DraftName.Trim().Length > 0);
+
+    // -- own folder (Feature F) --
+
+    /// <summary>"My own folder" is picked (else "Template decides").</summary>
+    [ObservableProperty]
+    public partial bool DraftOwnFolder { get; set; }
+
+    [ObservableProperty]
+    public partial string DraftFolder { get; set; } = "";
+
+    /// <summary>"Pick a folder inside Mods." after a folder outside it was chosen.</summary>
+    [ObservableProperty]
+    public partial string PickError { get; private set; } = "";
+
+    public string DraftFolderProblem { get; private set; } = "";
+
+    public bool HasDraftFolderProblem => DraftFolderProblem.Length > 0;
+
+    /// <summary>Where the files go with the choice: "Mods\CC Hair\{Creator}\…", or the template's folders.</summary>
+    public string DraftFolderPreview { get; private set; } = "";
+
+    partial void OnDraftOwnFolderChanged(bool value) => RefreshDraft();
+
+    partial void OnDraftFolderChanged(string value)
+    {
+        PickError = "";
+        RefreshDraft();
+    }
+
+    partial void OnPickErrorChanged(string value) => RefreshDraft();
+
+    [RelayCommand]
+    private void UseTemplateDraft() => DraftOwnFolder = false;
+
+    [RelayCommand]
+    private void UseOwnDraft() => DraftOwnFolder = true;
+
+    /// <summary>"Use this folder": the row takes the choice (saved with "Save changes").</summary>
+    [RelayCommand(CanExecute = nameof(CanUseFolder))]
+    private void UseFolder()
+    {
+        if (Editing is not { } row)
+        {
+            return;
+        }
+
+        var folder = DraftOwnFolder ? DraftFolder.Trim() : "";
+        if (folder.Length > 0 && string.Equals(folder, PendingFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            PendingFolder = null; // "Use as category folder…" found its category
+        }
+
+        row.Folder = folder;
+        Editing = null;
+    }
+
+    private bool CanUseFolder() => IsEditingFolder && !HasDraftFolderProblem && (!DraftOwnFolder || DraftFolder.Trim().Length > 0);
+
+    /// <summary>"Choose…": a folder picker at Mods; the folder must be inside it (not Mods itself).</summary>
+    [RelayCommand]
+    private async Task ChooseFolderAsync()
+    {
+        if (Dialogs is null || ModsPath.Length == 0 || Editing is not { } row)
+        {
+            return;
+        }
+
+        var start = DraftFolder.Trim().Length > 0 ? Path.Combine(ModsPath, DraftFolder.Trim()) : ModsPath;
         var picked = await Dialogs.PickFolderAsync($"Folder for {row.Name}", start);
         if (picked is null)
         {
@@ -148,17 +304,82 @@ public sealed partial class CategoriesViewModel : ViewModelBase
         var relative = Path.GetRelativePath(ModsPath, picked);
         if (relative == "." || relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
         {
-            row.PickError = "Pick a folder inside Mods (not Mods itself).";
+            PickError = "Pick a folder inside Mods (not Mods itself).";
             return;
         }
 
-        row.Folder = relative;
+        DraftOwnFolder = true;
+        DraftFolder = relative;
+    }
+
+    // The draft's problems, checked on the edited catalog with the draft in it: the same checks "Save changes" makes.
+    private void RefreshDraft()
+    {
+        if (Editing is { } row && !EditsFolder)
+        {
+            var entry = Edited.EntryOf(row.Key) with
+            {
+                Name = row.NameOverrideFor(DraftName),
+                ShortName = row.ShortNameOverrideFor(DraftShortName),
+            };
+            var trial = Edited.With(entry);
+            DraftNameProblem = row.IsCustom && DraftName.Trim().Length == 0 ? "Give it a name." : trial.NameProblem(row.Key) ?? "";
+            DraftShortNameProblem = row.IsCategory ? trial.ShortNameProblem(row.Key) ?? "" : "";
+            DraftNameInfo = DraftNameProblem.Length > 0 ? "" : RenameInfo(row, trial);
+        }
+        else if (Editing is { } folderRow)
+        {
+            var folder = DraftOwnFolder && DraftFolder.Trim().Length > 0 ? DraftFolder.Trim() : null;
+            var trial = Edited.With(Edited.EntryOf(folderRow.Key) with { Folder = folder });
+            DraftFolderProblem = PickError.Length > 0 ? PickError
+                : folder is null ? ""
+                : trial.FolderProblem(folderRow.Key) ?? trial.FolderDepthProblem(folderRow.Key, MaxDepth) ?? "";
+            DraftFolderPreview = FolderPreview(folderRow, trial, folder);
+        }
+
+        foreach (var name in (string[])[nameof(DraftNameProblem), nameof(HasDraftNameProblem), nameof(DraftShortNameProblem),
+            nameof(HasDraftShortNameProblem), nameof(DraftNameInfo), nameof(DraftHasShortName), nameof(DraftShortNamePlaceholder),
+            nameof(DraftFolderProblem), nameof(HasDraftFolderProblem), nameof(DraftFolderPreview)])
+        {
+            OnPropertyChanged(name);
+        }
+
+        KeepRenameCommand.NotifyCanExecuteChanged();
+        UseFolderCommand.NotifyCanExecuteChanged();
+    }
+
+    private string RenameInfo(CategoryRowViewModel row, CategoryCatalog trial)
+    {
+        var folder = trial.FolderOf(row.Key);
+        if (!_saved.Knows(row.Key) || string.Equals(_saved.FolderOf(row.Key), folder, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Folder name: {folder}.";
+        }
+
+        var before = _saved.FolderOf(row.Key);
+        var count = _items.Count(i => Holds(row.Key, i) && InFolder(i, before) && MayMove(i));
+        return count == 0 ? $"Folder name: {folder}."
+            : $"Folder name: {folder}. {(count == 1 ? "1 file" : $"Up to {count.ToString("N0", CultureInfo.CurrentCulture)} files")} already in “{before}” will move to “{folder}” next time you organize.";
+    }
+
+    private static string FolderPreview(CategoryRowViewModel row, CategoryCatalog trial, string? folder)
+    {
+        var name = row.Name.Trim();
+        if (folder is not null)
+        {
+            return $"{name} goes into Mods\\{folder.Replace('/', '\\')}, with creator folders inside when the template has them. Files already in it stay where they are.";
+        }
+
+        var top = trial.TopOf(row.Key);
+        var path = trial.IsSubcategory(row.Key) ? $"{trial.FolderOf(top)}\\{trial.FolderOf(row.Key)}" : trial.FolderOf(row.Key);
+        return $"The organize template decides, for example Mods\\{path}\\{{Creator}}.";
     }
 
     // ---- your own categories (Feature D) ----
 
-    /// <summary>The "+ New category" form is open.</summary>
+    /// <summary>The "New category" pop-up is open.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsShowingPopup))]
     public partial bool IsAddingNew { get; private set; }
 
     [ObservableProperty]
@@ -208,13 +429,16 @@ public sealed partial class CategoriesViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void AddNew()
+    private void AddNew() => OpenNew(null);
+
+    /// <summary>The "New category" pop-up; from a row's "New subcategory…", with that category under "Inside".</summary>
+    internal void OpenNew(CategoryRowViewModel? parent)
     {
         ParentChoices = [new ParentChoice(null, "Nothing (a category of its own)"),
             .. Rows.Where(r => r.IsCategory).Select(r => new ParentChoice(r.Key, r.Name.Trim().Length > 0 ? r.Name.Trim() : r.DefaultName))];
         OnPropertyChanged(nameof(ParentChoices));
         NewName = "";
-        NewParent = ParentChoices[0];
+        NewParent = ParentChoices.FirstOrDefault(p => p.Key == parent?.Key) ?? ParentChoices[0];
         NewColor = ColorChoices[Rows.Count(r => r.IsCustom && r.IsCategory) % ColorChoices.Count];
         IsAddingNew = true;
     }
@@ -251,7 +475,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
 
     /// <summary>The category the "Delete …?" box asks about, or null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsAskingDelete), nameof(DeleteTitle), nameof(DeleteText))]
+    [NotifyPropertyChangedFor(nameof(IsAskingDelete), nameof(DeleteTitle), nameof(DeleteText), nameof(IsShowingPopup))]
     public partial CategoryRowViewModel? DeleteCandidate { get; private set; }
 
     public bool IsAskingDelete => DeleteCandidate is not null;

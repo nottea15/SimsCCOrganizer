@@ -151,6 +151,7 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
         }
 
         _recentSince = LibraryQuery.RecentSince(items, time.GetUtcNow());
+        BuildFilterOptions();
 
         var ids = items.Select(i => i.Id).ToHashSet();
         foreach (var gone in _cards.Keys.Where(id => !ids.Contains(id)).ToList())
@@ -191,6 +192,7 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
             }
         }
 
+        BuildFilterOptions(); // the Status filter's Locked count
         Refresh();
         OnPropertyChanged(nameof(LockMenuText));
         OnPropertyChanged(nameof(UnlockMenuText));
@@ -271,6 +273,12 @@ public sealed partial class LibraryViewModel(IThumbnailCache thumbnails, ISystem
     private void Refresh()
     {
         var matches = LibraryQuery.Filter(_all, Scope, _appliedSearch, _recentSince);
+        if (HasFilters)
+        {
+            matches.RemoveAll(i => !PassesFilters(i));
+        }
+
+        OnPropertyChanged(nameof(HasFilters));
         _groups = LibraryQuery.Group(matches, GroupBy, Sort);
         _visible = [.. _groups.SelectMany(g => g.Items)];
         MatchCount = _visible.Count;

@@ -74,6 +74,19 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
 
     partial void OnUnknownCreatorFolderChanged(bool value) => Replan();
 
+    /// <summary>
+    /// "Remove unneeded files and empty folders": readmes, pictures and links go to the app's trash, and folders left
+    /// empty are removed. Off until the user ticks it; undoable like the rest.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool RemoveUnneeded { get; set; }
+
+    partial void OnRemoveUnneededChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HasTrash));
+        Replan();
+    }
+
     // ---- custom pattern ----
 
     [ObservableProperty]
@@ -142,7 +155,8 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanApply), nameof(ApplyText), nameof(MoveCountText), nameof(NewFolderCountText),
-        nameof(ConflictCountText), nameof(HasConflicts), nameof(NoticeText), nameof(IsNothingToDo), nameof(ViolationText), nameof(HasViolations))]
+        nameof(ConflictCountText), nameof(HasConflicts), nameof(NoticeText), nameof(IsNothingToDo), nameof(ViolationText), nameof(HasViolations),
+        nameof(TrashCountText), nameof(TrashLabel), nameof(HasTrash))]
     public partial OrganizePlan? Plan { get; private set; }
 
     [ObservableProperty]
@@ -168,6 +182,15 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
     public string ConflictCountText => Count(Plan?.RenamedCount);
     public bool HasConflicts => Plan?.RenamedCount > 0;
 
+    /// <summary>"Remove unneeded files": how many go to the trash, and how many empty folders go.</summary>
+    public string TrashCountText => Count(Plan?.Trashed.Count);
+
+    public string TrashLabel => Plan?.RemovedFolders.Count is { } folders
+        ? $"to trash · {(folders == 1 ? "1 folder" : $"{folders:N0} folders")}"
+        : "to trash";
+
+    public bool HasTrash => RemoveUnneeded;
+
     public string NoticeText => Plan?.RenamedCount switch
     {
         1 => "1 name is already taken where its file goes: it will get “(2)” added.",
@@ -191,7 +214,7 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
     [RelayCommand]
     private void ToggleReview() => ShowConflictsOnly = !ShowConflictsOnly;
 
-    public bool IsNothingToDo => Plan is { IsExecutable: true, Moves.Count: 0 };
+    public bool IsNothingToDo => Plan is { IsExecutable: true, Operation.Steps.Count: 0 };
 
     public bool HasViolations => Plan is { IsExecutable: false };
 
@@ -200,10 +223,11 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
         ? $"This plan breaks a safety rule, so it can't be applied (please report it): {plan.Violations[0].Message}"
         : "";
 
-    public bool CanApply => !IsPlanning && Error is null && Plan is { IsExecutable: true, Moves.Count: > 0 };
+    // A plan can be only trash steps or empty folders ("Remove unneeded files" on a tidy library): still worth applying.
+    public bool CanApply => !IsPlanning && Error is null && Plan is { IsExecutable: true, Operation.Steps.Count: > 0 };
 
-    public string ApplyText => Plan is { Moves.Count: > 0 } plan
-        ? $"Apply organize · {(plan.Moves.Count == 1 ? "1 file" : $"{plan.Moves.Count:N0} files")}"
+    public string ApplyText => Plan is { Operation.FileCount: > 0 and var files }
+        ? $"Apply organize · {(files == 1 ? "1 file" : $"{files:N0} files")}"
         : "Apply organize";
 
     // ---- backup ----
@@ -277,7 +301,12 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
         var items = _items;
         var locks = Locks;
         var categories = Categories;
-        var options = new OrganizeOptions(Selected.Template, MaxPackageDepth, UnknownCreatorFolder, MoveTrayFiles) { Locks = locks, Categories = categories };
+        var options = new OrganizeOptions(Selected.Template, MaxPackageDepth, UnknownCreatorFolder, MoveTrayFiles)
+        {
+            Locks = locks,
+            Categories = categories,
+            RemoveUnneeded = RemoveUnneeded,
+        };
         IsPlanning = true;
         try
         {

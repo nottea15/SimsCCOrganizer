@@ -72,16 +72,22 @@ public static class OrganizePlanner
             folders.Ensure(Path.GetDirectoryName(move.To));
         }
 
+        IReadOnlyList<string> trashed = options.RemoveUnneeded ? Unneeded(items, options.Locks) : [];
+        IReadOnlyList<string> emptyNow = options.RemoveUnneeded ? disk.EmptyFolders?.Invoke() ?? [] : [];
+        var removedFolders = EmptiedFolders(items, context.Moves, trashed, emptyNow, options.Locks).ToList();
         List<PlannedStep> steps =
         [
             .. folders.Steps,
             .. context.Moves.Select(m => new PlannedStep(StepAction.Move, m.From, m.To)),
-            .. EmptiedFolders(items, context.Moves, options.Locks).Select(f => new PlannedStep(StepAction.DeleteDirectoryIfEmpty, f)),
+            .. trashed.Select(path => new PlannedStep(StepAction.Trash, path)),
+            .. removedFolders.Select(f => new PlannedStep(StepAction.DeleteDirectoryIfEmpty, f)),
         ];
         var count = context.Moves.Count;
-        var description = $"Organized {(count == 1 ? "1 file" : $"{count:N0} files")} ({options.Template.DisplayName})";
+        var description = $"Organized {(count == 1 ? "1 file" : $"{count:N0} files")} ({options.Template.DisplayName})"
+            + (trashed.Count == 0 ? "" : $", {(trashed.Count == 1 ? "1 unneeded file" : $"{trashed.Count:N0} unneeded files")} to the trash");
         var operation = new OperationPlan(OperationKind.Organize, description, steps);
-        return new OrganizePlan(operation, context.Moves, PlanValidator.Validate(items, steps, options.MaxPackageDepth, disk, options.Locks));
+        var violations = PlanValidator.Validate(items, steps, options.MaxPackageDepth, disk, options.Locks, allowUnneededTrash: options.RemoveUnneeded);
+        return new OrganizePlan(operation, context.Moves, violations) { Trashed = trashed, RemovedFolders = removedFolders };
     }
 
     private static void PlanScript(Context context, int index, int? package)
@@ -251,14 +257,31 @@ public static class OrganizePlanner
         Path.Combine(Path.GetDirectoryName(relativePath) ?? "", Path.GetFileNameWithoutExtension(relativePath));
 
     /// <summary>
-    /// Folders the moves leave without any library file: deepest first, so a parent is tried after its children.
-    /// Only tried: the step removes a folder only if it is really empty (a readme the scan skipped keeps it).
+    /// The unneeded files "Remove unneeded files" sends to the trash (root-relative): readmes, pictures, links
+    /// (<see cref="FileKind.Junk"/>) in Mods. Not locked ones, and none in a folder with a script mod: its settings can be
+    /// a .txt or an .ini the mod reads.
     /// </summary>
-    private static IEnumerable<string> EmptiedFolders(IReadOnlyList<OrganizeItem> items, IReadOnlyList<OrganizeMove> moves, LockSet locks)
+    internal static IReadOnlyList<string> Unneeded(IReadOnlyList<OrganizeItem> items, LockSet locks)
+    {
+        var scriptFolders = items.Where(i => i.Kind == FileKind.Script)
+            .Select(i => Path.GetDirectoryName(i.RelativePath) ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. items
+            .Where(i => i.Kind == FileKind.Junk && !i.Locked && locks.FolderHolding(i.RelativePath) is null
+                && !scriptFolders.Contains(Path.GetDirectoryName(i.RelativePath) ?? ""))
+            .Select(i => ModsPath(i.RelativePath))
+            .Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    // Folders the plan leaves with no library file (moved or trashed away), and, with "Remove unneeded files", folders
+    // empty already (taken as they are: their parents are already in that list if they are empty too). Deepest first, so
+    // a folder is tried after the ones inside it; the step removes only a really empty folder. Locked folders stay.
+    private static IEnumerable<string> EmptiedFolders(
+        IReadOnlyList<OrganizeItem> items, IReadOnlyList<OrganizeMove> moves, IReadOnlyList<string> trashed, IReadOnlyList<string> emptyNow, LockSet locks)
     {
         var moved = moves.ToDictionary(m => m.From, m => m.To, StringComparer.OrdinalIgnoreCase);
+        var gone = trashed.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var occupied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in items)
+        foreach (var item in items.Where(i => !gone.Contains(ModsPath(i.RelativePath))))
         {
             var path = moved.TryGetValue(ModsPath(item.RelativePath), out var to) ? to : ModsPath(item.RelativePath);
             var folder = Path.GetDirectoryName(path);
@@ -269,9 +292,14 @@ public static class OrganizePlanner
         }
 
         var emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var move in moves)
+        foreach (var folder in emptyNow.Where(f => locks.FolderLocking(RelativeToMods(f)) is null))
         {
-            for (var folder = Path.GetDirectoryName(move.From); folder is not null && folder.Contains(Path.DirectorySeparatorChar); folder = Path.GetDirectoryName(folder))
+            emptied.Add(folder);
+        }
+
+        foreach (var from in moves.Select(m => m.From).Concat(trashed))
+        {
+            for (var folder = Path.GetDirectoryName(from); folder is not null && folder.Contains(Path.DirectorySeparatorChar); folder = Path.GetDirectoryName(folder))
             {
                 // A locked folder stays even when it ends up empty: the user keeps it on purpose.
                 if (!occupied.Contains(folder) && locks.FolderLocking(RelativeToMods(folder)) is null)

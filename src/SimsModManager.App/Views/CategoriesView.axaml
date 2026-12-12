@@ -47,7 +47,7 @@
             </Border>
 
             <Border Classes="catHead" DockPanel.Dock="Top">
-                <Grid ColumnDefinitions="30,*,120,200,64" ColumnSpacing="12">
+                <Grid ColumnDefinitions="30,*,120,200,64,36" ColumnSpacing="12">
                     <TextBlock Grid.Column="1" Classes="catColumn" Text="NAME" />
                     <TextBlock Grid.Column="2" Classes="catColumn" Text="SHORT" ToolTip.Tip="Used by templates with {Cat}, such as CAS_Hair." />
                     <TextBlock Grid.Column="3" Classes="catColumn" Text="FOLDER" ToolTip.Tip="Where organize puts the files: the template's folders, or one you chose." />
@@ -61,122 +61,199 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:CategoryRowViewModel">
                             <Border Classes="catRow" Classes.top="{Binding IsCategory}" Classes.focused="{Binding IsFocused}" IsVisible="{Binding IsShown}">
-                                <Grid ColumnDefinitions="30,*,120,200,64" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+                                <Grid ColumnDefinitions="30,*,120,200,64,36" ColumnSpacing="12">
                                     <Border Classes="catSwatch" IsVisible="{Binding IsCategory}">
                                         <Border.Background><SolidColorBrush Color="{Binding Swatch}" /></Border.Background>
                                     </Border>
                                     <StackPanel Grid.Column="1" Classes="catName" Classes.sub="{Binding IsSubcategory}">
-                                        <DockPanel>
-                                            <Button DockPanel.Dock="Right" Classes="link" Content="Delete" Command="{Binding DeleteCommand}" IsVisible="{Binding IsCustom}"
-                                                    Margin="8,0,0,0" ToolTip.Tip="Its files go back to what the app detected" />
-                                            <Border DockPanel.Dock="Right" Classes="catYours" IsVisible="{Binding IsCustom}"><TextBlock Text="yours" /></Border>
-                                            <TextBox Classes="catBox" Classes.bad="{Binding HasNameProblem}" Text="{Binding Name}" PlaceholderText="{Binding DefaultName}" />
-                                        </DockPanel>
-                                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0,0,0" IsVisible="{Binding IsRenamed}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Classes="catNameText" Text="{Binding Name}" />
+                                            <Border Classes="catYours" IsVisible="{Binding IsCustom}"><TextBlock Text="yours" /></Border>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsRenamed}">
                                             <TextBlock Classes="catWas" Text="{Binding WasText}" />
                                             <TextBlock Classes="catWas" Text="·" />
                                             <Button Classes="link" Content="Reset" Command="{Binding ResetCommand}" />
                                             <TextBlock Classes="catWas" Text="{Binding FolderHint}" IsVisible="{Binding HasFolderHint}" />
                                         </StackPanel>
-                                        <TextBlock Classes="fieldHint warn" Margin="10,0,0,0" Text="{Binding NameProblem}" IsVisible="{Binding HasNameProblem}" TextWrapping="Wrap" />
+                                        <TextBlock Classes="fieldHint warn" Text="{Binding NameProblem}" IsVisible="{Binding HasNameProblem}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" IsVisible="{Binding IsCategory}">
-                                        <TextBox Classes="catBox mono" Classes.bad="{Binding HasShortNameProblem}" Text="{Binding ShortName}" PlaceholderText="{Binding ShortNamePlaceholder}" />
-                                        <TextBlock Classes="fieldHint warn" Margin="10,0,0,0" Text="{Binding ShortNameProblem}" IsVisible="{Binding HasShortNameProblem}" TextWrapping="Wrap" />
+                                        <TextBlock Classes="catShort" Text="{Binding ShortName}" />
+                                        <TextBlock Classes="fieldHint warn" Text="{Binding ShortNameProblem}" IsVisible="{Binding HasShortNameProblem}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="3" Spacing="2">
-                                        <TextBlock Classes="catWas" Margin="0,7,0,0" Text="Scripts stay where they load" IsVisible="{Binding IsScriptMods}"
+                                        <TextBlock Classes="catWas" Margin="0,2,0,0" Text="Scripts stay where they load" IsVisible="{Binding IsScriptMods}"
                                                    ToolTip.Tip="Script mods the game loads stay where they are: their settings live next to them." />
-                                        <Button Classes="catFolder" Classes.own="{Binding HasOwnFolder}" Content="{Binding FolderText}" Command="{Binding EditFolderCommand}"
-                                                IsVisible="{Binding CanHaveFolder}" ToolTip.Tip="Choose where this category's files go" />
-                                        <Button Classes="link" Content="Use here" Command="{Binding UsePendingFolderCommand}" IsVisible="{Binding CanUsePendingFolder}" Margin="8,0,0,0" />
-                                        <TextBlock Classes="fieldHint warn" Margin="8,0,0,0" Text="{Binding FolderProblem}" IsVisible="{Binding HasFolderProblem}" TextWrapping="Wrap" />
+                                        <Border Classes="catFolderChip" Classes.own="{Binding HasOwnFolder}" IsVisible="{Binding CanHaveFolder}" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding FolderText}" />
+                                        </Border>
+                                        <Button Classes="link" Content="Use here" Command="{Binding UsePendingFolderCommand}" IsVisible="{Binding CanUsePendingFolder}" />
+                                        <TextBlock Classes="fieldHint warn" Text="{Binding FolderProblem}" IsVisible="{Binding HasFolderProblem}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <TextBlock Grid.Column="4" Classes="catCount" Text="{Binding FilesText}" />
 
-                                    <!-- The folder editor (frame 2, "Folder for Hair"): the template, or a folder inside Mods. -->
-                                    <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Classes="catFolderEditor" IsVisible="{Binding IsEditingFolder}">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                                       Text="Files go into this folder, with creator folders inside when the template has them. Files already in it stay where they are." />
-                                            <DockPanel>
-                                                <TextBlock DockPanel.Dock="Left" Classes="catWas" Text="Mods\" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                                <Button DockPanel.Dock="Right" Classes="link" Content="Template decides" Command="{Binding UseTemplateCommand}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                                                <Button DockPanel.Dock="Right" Classes="secondary" Content="Choose…" Command="{Binding ChooseFolderCommand}" Margin="8,0,0,0"
-                                                        IsVisible="{Binding CanChooseFolders}" />
-                                                <TextBox Classes="catBox mono" Classes.bad="{Binding HasFolderProblem}" Text="{Binding Folder}" PlaceholderText="CC Hair" />
-                                            </DockPanel>
-                                        </StackPanel>
-                                    </Border>
+                                    <!-- ⋯ (design/categories.html frame 1, "On hover"): every change opens its own pop-up -->
+                                    <Button Grid.Column="5" Classes="catMore" Content="⋯" ToolTip.Tip="Rename, folder, new subcategory…">
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem Header="Rename…" Command="{Binding RenameCommand}" />
+                                                <MenuItem Header="Folder…" Command="{Binding EditFolderCommand}" IsVisible="{Binding CanHaveFolder}" />
+                                                <MenuItem Header="New subcategory…" Command="{Binding AddSubcategoryCommand}" IsVisible="{Binding CanAddSubcategory}" />
+                                                <MenuItem Header="Reset to the built-in name and folder" Command="{Binding ResetCommand}" IsVisible="{Binding IsChanged}" />
+                                                <Separator IsVisible="{Binding IsCustom}" />
+                                                <MenuItem Classes="danger" Header="Delete…" Command="{Binding DeleteCommand}" IsVisible="{Binding IsCustom}" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
                                 </Grid>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- "+ New category" (frame 2): on its own with a colour, or inside any category as a subcategory -->
-                <Button Classes="catAdd" Command="{Binding AddNewCommand}" IsVisible="{Binding !IsAddingNew}">
+                <!-- "+ New category" (frame 1's last row): on its own, or inside any category as a subcategory -->
+                <Button Classes="catAdd" Command="{Binding AddNewCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <Border Classes="plus"><TextBlock Text="+" /></Border>
                         <TextBlock Text="New category" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock Classes="catWas" Text="On its own, or inside any category as a subcategory." VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Border Classes="catNewForm" IsVisible="{Binding IsAddingNew}">
-                    <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
-                        <TextBlock Classes="catColumn" Text="NAME" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBox x:Name="NewNameBox" Classes.bad="{Binding HasNewProblem}" Text="{Binding NewName}" PlaceholderText="Long hair">
-                                <TextBox.KeyBindings>
-                                    <KeyBinding Gesture="Enter" Command="{Binding CreateCommand}" />
-                                    <KeyBinding Gesture="Escape" Command="{Binding CancelNewCommand}" />
-                                </TextBox.KeyBindings>
-                            </TextBox>
-                            <TextBlock Classes="fieldHint warn" Text="{Binding NewProblem}" IsVisible="{Binding HasNewProblem}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <TextBlock Grid.Row="1" Classes="catColumn" Text="INSIDE" VerticalAlignment="Center" />
-                        <ComboBox Grid.Row="1" Grid.Column="1" MinWidth="260" ItemsSource="{Binding ParentChoices}" SelectedItem="{Binding NewParent}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ParentChoice">
-                                    <TextBlock Text="{Binding Label}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <TextBlock Grid.Row="2" Classes="catColumn" Text="COLOUR" VerticalAlignment="Center" IsVisible="{Binding NewHasColor}" />
-                        <ListBox Grid.Row="2" Grid.Column="1" Classes="catColors" ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding NewColor}"
-                                 IsVisible="{Binding NewHasColor}">
-                            <ListBox.ItemsPanel>
-                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
-                            </ListBox.ItemsPanel>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ColorChoice">
-                                    <Border Classes="catColor" ToolTip.Tip="{Binding Family}">
-                                        <Border.Background><SolidColorBrush Color="{Binding Swatch}" /></Border.Background>
-                                    </Border>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="catWas" Text="{Binding NewFolderText}" TextWrapping="Wrap" />
-                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="10">
-                            <Button Classes="secondary" Content="Cancel" Command="{Binding CancelNewCommand}" />
-                            <Button Classes="primary" Content="Create" Command="{Binding CreateCommand}" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>
 
-        <!-- "Delete …?" (frame 2): your own only; nothing is deleted until Save changes -->
-        <Border Classes="catScrim" IsVisible="{Binding IsAskingDelete}" />
-        <Border Classes="confirmPop catConfirm" IsVisible="{Binding IsAskingDelete}">
+        <!-- The pop-ups (frame 2's close-ups). Each edits a draft: the row changes on its confirm button, and nothing is saved
+             until "Save changes". -->
+        <Border Classes="catScrim" IsVisible="{Binding IsShowingPopup}" />
+
+        <!-- Rename -->
+        <Border Classes="confirmPop catPopup" IsVisible="{Binding IsRenaming}">
+            <StackPanel Spacing="10">
+                <TextBlock Classes="dialogTitle" FontSize="16" Text="{Binding EditTitle}" />
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="catColumn" Text="NAME" />
+                    <TextBox x:Name="RenameBox" Classes.bad="{Binding HasDraftNameProblem}" Text="{Binding DraftName}">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding KeepRenameCommand}" />
+                            <KeyBinding Gesture="Escape" Command="{Binding CloseEditCommand}" />
+                        </TextBox.KeyBindings>
+                    </TextBox>
+                    <TextBlock Classes="fieldHint warn" Text="{Binding DraftNameProblem}" IsVisible="{Binding HasDraftNameProblem}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="4" IsVisible="{Binding DraftHasShortName}">
+                    <TextBlock Classes="catColumn" Text="SHORT NAME" ToolTip.Tip="Used by templates with {Cat}, such as CAS_Hair." />
+                    <TextBox Classes="mono" Classes.bad="{Binding HasDraftShortNameProblem}" Text="{Binding DraftShortName}"
+                             PlaceholderText="{Binding DraftShortNamePlaceholder}">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding KeepRenameCommand}" />
+                            <KeyBinding Gesture="Escape" Command="{Binding CloseEditCommand}" />
+                        </TextBox.KeyBindings>
+                    </TextBox>
+                    <TextBlock Classes="fieldHint warn" Text="{Binding DraftShortNameProblem}" IsVisible="{Binding HasDraftShortNameProblem}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="catInfo" IsVisible="{Binding DraftNameInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding DraftNameInfo}" TextWrapping="Wrap" />
+                </Border>
+                <TextBlock Classes="catWas" TextWrapping="Wrap"
+                           Text="The name is also the folder name. Characters a folder can't have are replaced; “Tray” and names another category uses are refused." />
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,6,0,0">
+                    <Button Classes="secondary" Content="Cancel" Command="{Binding CloseEditCommand}" />
+                    <Button Classes="primary" Content="Keep" Command="{Binding KeepRenameCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Folder for … (Feature F) -->
+        <Border Classes="confirmPop catPopup wide" IsVisible="{Binding IsEditingFolder}">
+            <StackPanel Spacing="10">
+                <TextBlock Classes="dialogTitle" FontSize="16" Text="{Binding EditTitle}" />
+                <RadioButton GroupName="folderChoice" IsChecked="{Binding !DraftOwnFolder, Mode=OneWay}" Command="{Binding UseTemplateDraftCommand}">
+                    <TextBlock Text="Template decides" FontWeight="SemiBold" />
+                </RadioButton>
+                <RadioButton GroupName="folderChoice" IsChecked="{Binding DraftOwnFolder, Mode=OneWay}" Command="{Binding UseOwnDraftCommand}">
+                    <TextBlock Text="My own folder" FontWeight="SemiBold" />
+                </RadioButton>
+                <DockPanel IsEnabled="{Binding DraftOwnFolder}" Margin="28,0,0,0">
+                    <TextBlock DockPanel.Dock="Left" Classes="catWas" Text="Mods\" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Button DockPanel.Dock="Right" Classes="secondary" Content="Choose…" Command="{Binding ChooseFolderCommand}" Margin="8,0,0,0"
+                            IsVisible="{Binding CanChooseFolders}" />
+                    <TextBox Classes="mono" Classes.bad="{Binding HasDraftFolderProblem}" Text="{Binding DraftFolder}" PlaceholderText="CC Hair">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding UseFolderCommand}" />
+                            <KeyBinding Gesture="Escape" Command="{Binding CloseEditCommand}" />
+                        </TextBox.KeyBindings>
+                    </TextBox>
+                </DockPanel>
+                <TextBlock Classes="fieldHint warn" Text="{Binding DraftFolderProblem}" IsVisible="{Binding HasDraftFolderProblem}" TextWrapping="Wrap" />
+                <Border Classes="catInfo">
+                    <TextBlock Text="{Binding DraftFolderPreview}" TextWrapping="Wrap" />
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,6,0,0">
+                    <Button Classes="secondary" Content="Cancel" Command="{Binding CloseEditCommand}" />
+                    <Button Classes="primary" Content="Use this" Command="{Binding UseFolderCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- New category (Feature D) -->
+        <Border Classes="confirmPop catPopup wide" IsVisible="{Binding IsAddingNew}">
+            <StackPanel Spacing="10">
+                <TextBlock Classes="dialogTitle" FontSize="16" Text="New category" />
+                <Grid ColumnDefinitions="80,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+                    <TextBlock Classes="catColumn" Text="NAME" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBox x:Name="NewNameBox" Classes.bad="{Binding HasNewProblem}" Text="{Binding NewName}" PlaceholderText="Long hair">
+                            <TextBox.KeyBindings>
+                                <KeyBinding Gesture="Enter" Command="{Binding CreateCommand}" />
+                                <KeyBinding Gesture="Escape" Command="{Binding CancelNewCommand}" />
+                            </TextBox.KeyBindings>
+                        </TextBox>
+                        <TextBlock Classes="fieldHint warn" Text="{Binding NewProblem}" IsVisible="{Binding HasNewProblem}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Classes="catColumn" Text="INSIDE" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ParentChoices}" SelectedItem="{Binding NewParent}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ParentChoice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Grid.Row="2" Classes="catColumn" Text="COLOUR" VerticalAlignment="Center" IsVisible="{Binding NewHasColor}" />
+                    <ListBox Grid.Row="2" Grid.Column="1" Classes="catColors" ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding NewColor}"
+                             IsVisible="{Binding NewHasColor}">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ColorChoice">
+                                <Border Classes="catColor" ToolTip.Tip="{Binding Family}">
+                                    <Border.Background><SolidColorBrush Color="{Binding Swatch}" /></Border.Background>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+                <Border Classes="catInfo" IsVisible="{Binding NewFolderText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding NewFolderText}" TextWrapping="Wrap" />
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,6,0,0">
+                    <Button Classes="secondary" Content="Cancel" Command="{Binding CancelNewCommand}" />
+                    <Button Classes="primary" Content="Create" Command="{Binding CreateCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Delete …? (Feature D): your own only; nothing is deleted until Save changes -->
+        <Border Classes="confirmPop catPopup" IsVisible="{Binding IsAskingDelete}">
             <StackPanel Spacing="10">
                 <TextBlock Classes="dialogTitle" FontSize="16" Text="{Binding DeleteTitle}" />
                 <TextBlock Classes="muted" FontSize="12.5" TextWrapping="Wrap" Text="{Binding DeleteText}" />
                 <TextBlock Classes="catWas" TextWrapping="Wrap" Text="Built-in categories can't be deleted, only renamed and reset." />
                 <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,6,0,0">
                     <Button Classes="secondary" Content="Cancel" Command="{Binding CancelDeleteCommand}" />
-                    <Button Classes="primary" Content="Delete category" Command="{Binding ConfirmDeleteCommand}" />
+                    <Button Classes="primary danger" Content="Delete category" Command="{Binding ConfirmDeleteCommand}" />
                 </StackPanel>
             </StackPanel>
         </Border>

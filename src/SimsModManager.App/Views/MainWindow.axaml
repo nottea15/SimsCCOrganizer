@@ -91,52 +91,48 @@
                                 </Border>
                             </TextBox.InnerRightContent>
                         </TextBox>
-                        <!-- Filter chips: each opens the matching sidebar rows; the active filter shows on its chip. -->
-                        <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding HasLibrary}">
-                            <Button x:Name="CategoryChip" Classes="chip" Classes.active="{Binding Sidebar.IsCategoryFiltered}"
-                                    Content="{Binding Sidebar.CategoryChipText, StringFormat='{}{0} ▾'}">
-                                <Button.Flyout>
-                                    <Flyout Placement="BottomEdgeAlignedLeft">
-                                        <ScrollViewer x:Name="CategoryList" Width="248" MaxHeight="440">
-                                            <StackPanel>
-                                                <ContentControl Content="{Binding Sidebar.AllItemsEntry}" ContentTemplate="{StaticResource NavRowTemplate}" />
-                                                <ItemsControl ItemsSource="{Binding Sidebar.Categories}" ItemTemplate="{StaticResource NavRowTemplate}" />
-                                            </StackPanel>
-                                        </ScrollViewer>
-                                    </Flyout>
-                                </Button.Flyout>
-                            </Button>
-                            <Button x:Name="CreatorChip" Classes="chip" Classes.active="{Binding Sidebar.IsCreatorFiltered}"
-                                    Content="{Binding Sidebar.CreatorChipText, StringFormat='{}{0} ▾'}">
-                                <Button.Flyout>
-                                    <Flyout Placement="BottomEdgeAlignedLeft">
-                                        <ScrollViewer x:Name="CreatorList" Width="248" MaxHeight="440">
-                                            <StackPanel>
-                                                <ContentControl Content="{Binding Sidebar.AllItemsEntry}" ContentTemplate="{StaticResource NavRowTemplate}" />
-                                                <ItemsControl ItemsSource="{Binding Sidebar.AllCreators}" ItemTemplate="{StaticResource NavRowTemplate}" />
-                                            </StackPanel>
-                                        </ScrollViewer>
-                                    </Flyout>
-                                </Button.Flyout>
-                            </Button>
-                            <!-- Where a file was downloaded from is read in the creator-detection phase. -->
-                            <Button Classes="chip" Content="Source ▾" IsEnabled="False"
-                                    ToolTip.Tip="Download source (Patreon, TSR…) comes with creator detection"
-                                    ToolTip.ShowOnDisabled="True" />
-                            <Button x:Name="StatusChip" Classes="chip" Classes.active="{Binding Sidebar.IsStatusFiltered}"
-                                    Content="{Binding Sidebar.StatusChipText, StringFormat='{}{0} ▾'}">
-                                <Button.Flyout>
-                                    <Flyout Placement="BottomEdgeAlignedLeft">
-                                        <ScrollViewer x:Name="StatusList" Width="248">
-                                            <StackPanel>
-                                                <ItemsControl ItemsSource="{Binding Sidebar.Top}" ItemTemplate="{StaticResource NavRowTemplate}" />
-                                                <ItemsControl ItemsSource="{Binding Sidebar.Statuses}" ItemTemplate="{StaticResource NavRowTemplate}" />
-                                            </StackPanel>
-                                        </ScrollViewer>
-                                    </Flyout>
-                                </Button.Flyout>
-                            </Button>
-                        </StackPanel>
+                        <!-- Filter chips (design/ui-mockup.html): tick boxes that narrow the library on top of the sidebar's view. -->
+                        <ItemsControl ItemsSource="{Binding Library.Chips}" IsEnabled="{Binding HasLibrary}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FilterChipViewModel">
+                                    <Button Classes="chip" Classes.active="{Binding IsActive}" Content="{Binding Text, StringFormat='{}{0} ▾'}">
+                                        <Button.Flyout>
+                                            <Flyout Placement="BottomEdgeAlignedLeft">
+                                                <DockPanel Width="260">
+                                                    <TextBox DockPanel.Dock="Top" Classes="filterSearch" PlaceholderText="Find a creator" Text="{Binding Search}"
+                                                             IsVisible="{Binding HasSearch}" />
+                                                    <Border DockPanel.Dock="Bottom" Classes="filterFoot">
+                                                        <DockPanel>
+                                                            <Button DockPanel.Dock="Right" Classes="link" Content="Clear" Command="{Binding ClearCommand}" />
+                                                            <TextBlock Classes="muted" FontSize="11.5" VerticalAlignment="Center" Text="Tick any to show only those." />
+                                                        </DockPanel>
+                                                    </Border>
+                                                    <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="10,8" FontSize="12" Text="Nothing to filter yet."
+                                                               IsVisible="{Binding !HasOptions}" />
+                                                    <ScrollViewer MaxHeight="380">
+                                                        <ItemsControl ItemsSource="{Binding Options}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:FilterOption">
+                                                                    <CheckBox Classes="filterOption" Classes.sub="{Binding IsSub}" IsChecked="{Binding IsChecked}" IsVisible="{Binding IsShown}">
+                                                                        <DockPanel>
+                                                                            <TextBlock DockPanel.Dock="Right" Classes="filterCount" Text="{Binding CountText}" />
+                                                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                                                        </DockPanel>
+                                                                    </CheckBox>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </ScrollViewer>
+                                                </DockPanel>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </DockPanel>
             </Border>

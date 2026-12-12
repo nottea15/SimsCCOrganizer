@@ -2,6 +2,7 @@ using NSubstitute;
 using SimsModManager.App.Services;
 using SimsModManager.App.ViewModels;
 using SimsModManager.Core.Classification;
+using SimsModManager.Core.Files;
 using SimsModManager.Core.Game;
 using static SimsModManager.App.Tests.TestItems;
 
@@ -269,5 +270,46 @@ public sealed class LibraryViewModelTests
 
         Assert.Equal(2, vm.SelectedItems.Count);
         Assert.Equal(2, Cards(vm).Count);
+    }
+
+    [Fact]
+    public void HeaderFilters_TickedOptions_NarrowTheLibrary_AndEachOther()
+    {
+        IReadOnlyList<LibraryItem> items =
+        [
+            .. Sample(),
+            Item(@"CAS\simsTrouble_Patreon_Hair.package", subcategory: CasSubcategory.Hair,
+                zone: new ZoneInfo("https://www.patreon.com/file?h=1", "https://www.patreon.com/posts/wavy-hair-1")),
+            Item(@"BB\zipped_chair.package", Category.BuildBuy, zone: new ZoneInfo(null, @"C:\Users\me\Downloads\chairs.zip")),
+        ];
+        var vm = Create(items);
+        Assert.Equal(["Category", "Creator", "Source", "Status"], vm.Chips.Select(c => c.Text));
+        Assert.Equal(8, vm.MatchCount);
+
+        // Category: a category's tick keeps its subcategories too; a subcategory's keeps only it.
+        Assert.Equal(["Create-a-Sim", "Hair", "Tops", "Build/Buy", "Script mods", "Gameplay / Tuning"], vm.CategoryFilter.Options.Select(o => o.Label));
+        Assert.Equal((4, false, true), (vm.CategoryFilter.Options[0].Count, vm.CategoryFilter.Options[0].IsSub, vm.CategoryFilter.Options[1].IsSub));
+        vm.CategoryFilter.Options.Single(o => o.Label == "Hair").IsChecked = true;
+        Assert.Equal((3, "Category: Hair", true), (vm.MatchCount, vm.CategoryFilter.Text, vm.HasFilters));
+        vm.CategoryFilter.Options.Single(o => o.Label == "Build/Buy").IsChecked = true; // any of them
+        Assert.Equal((5, "Category: 2"), (vm.MatchCount, vm.CategoryFilter.Text));
+
+        // Source: the site, a zip, or unknown. Chips narrow each other.
+        Assert.Equal(["Patreon", LibraryItem.ZipSource, "Unknown"], vm.SourceFilter.Options.Select(o => o.Label));
+        vm.SourceFilter.Options.Single(o => o.Label == LibraryItem.ZipSource).IsChecked = true;
+        Assert.Equal("zipped_chair.package", Assert.Single(Cards(vm)).Item.FileName);
+
+        // Status, and the creator search.
+        vm.ClearFiltersCommand.Execute(null);
+        Assert.Equal((8, false), (vm.MatchCount, vm.HasFilters));
+        vm.StatusFilter.Options.Single(o => o.Key == "problems").IsChecked = true;
+        vm.StatusFilter.Options.Single(o => o.Key == "duplicates").IsChecked = true;
+        Assert.Equal(2, vm.MatchCount);
+        vm.CreatorFilter.Search = "pixel";
+        Assert.Equal(["PixelPeach"], vm.CreatorFilter.Options.Where(o => o.IsShown).Select(o => o.Label));
+
+        // A reload keeps the ticks on options that are still there.
+        vm.Load(items);
+        Assert.Equal((2, "Status: 2"), (vm.MatchCount, vm.StatusFilter.Text));
     }
 }

@@ -26,7 +26,23 @@ internal sealed class PlanWorld
 
     public List<OrganizeItem> Items { get; private set; }
 
-    public PlanDisk Disk => new(_files.Contains, _folders.Contains);
+    public PlanDisk Disk => new(_files.Contains, _folders.Contains, EmptyFolders);
+
+    /// <summary>Adds a folder with nothing in it ("Mods\old\empty").</summary>
+    public PlanWorld WithFolder(string rootRelative)
+    {
+        for (var folder = rootRelative; !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
+        {
+            _folders.Add(folder);
+        }
+
+        return this;
+    }
+
+    // Folders under Mods with no file at any depth, as PlanDisk.EmptyFoldersUnder finds them on a real disk.
+    private IReadOnlyList<string> EmptyFolders() =>
+        [.. _folders.Where(d => d.StartsWith("Mods" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            && !_files.Any(f => f.StartsWith(d + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))];
 
     public bool HasFile(string rootRelative) => _files.Contains(rootRelative);
 
@@ -71,6 +87,10 @@ internal sealed class PlanWorld
                     Assert.True(_folders.Contains(Path.GetDirectoryName(target) ?? ""), $"folder for {target}");
                     Assert.True(_files.Add(target), $"{target} is taken");
                     moved[step.Source] = target;
+                    break;
+                case StepAction.Trash:
+                    Assert.True(_files.Remove(step.Source), $"trashing {step.Source}, which isn't there");
+                    moved[step.Source] = "trash";
                     break;
                 default:
                     throw new InvalidOperationException($"organize never uses {step.Action}");

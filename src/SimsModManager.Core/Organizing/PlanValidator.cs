@@ -25,7 +25,8 @@ public static class PlanValidator
     /// so a file locked by its folder is protected even if the items were built without the locks.
     /// </summary>
     internal static IReadOnlyList<PlanViolation> Validate(
-        IReadOnlyList<OrganizeItem> items, IReadOnlyList<PlannedStep> steps, int maxPackageDepth, PlanDisk disk, LockSet? locks = null)
+        IReadOnlyList<OrganizeItem> items, IReadOnlyList<PlannedStep> steps, int maxPackageDepth, PlanDisk disk, LockSet? locks = null,
+        bool allowUnneededTrash = false)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(steps);
@@ -40,6 +41,8 @@ public static class PlanValidator
         var vacated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var created = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var final = new Dictionary<int, string>(); // moved files → where they end
+        var scriptFolders = items.Where(i => i.Kind == FileKind.Script) // a script mod may read a .txt or .ini next to it
+            .Select(i => OrganizePlanner.ModsPath(Path.GetDirectoryName(i.RelativePath) ?? "")).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         bool FolderExists(string folder) => folder.Length == 0 || created.Contains(folder) || disk.DirectoryExists(folder);
 
@@ -117,6 +120,32 @@ public static class PlanValidator
                     at[target] = index;
                     vacated.Remove(target);
                     final[index] = target;
+                    break;
+
+                // "Remove unneeded files": only a readme, picture or link of the library, in Mods, not locked, not moved too;
+                // it goes to the app's trash, so the undo brings it back.
+                case StepAction.Trash when allowUnneededTrash:
+                    if (!IsUnder(step.Source, "Mods") || !at.Remove(step.Source, out var junk))
+                    {
+                        Add(PlanRule.UnknownFile, step.Source, $"“{step.Source}” isn't a file in Mods the library knows.");
+                    }
+                    else if (items[junk].Kind != FileKind.Junk)
+                    {
+                        Add(PlanRule.Delete, step.Source, $"Organize only removes readmes, pictures and links, not “{step.Source}”.");
+                    }
+                    else if (items[junk].Locked || locks.FolderHolding(OrganizePlanner.RelativeToMods(step.Source)) is not null)
+                    {
+                        Add(PlanRule.Locked, step.Source, $"“{step.Source}” is locked; organize leaves it where it is.");
+                    }
+                    else if (scriptFolders.Contains(Path.GetDirectoryName(step.Source) ?? ""))
+                    {
+                        Add(PlanRule.Delete, step.Source, $"“{step.Source}” is next to a script mod, which may read it.");
+                    }
+                    else if (final.ContainsKey(junk))
+                    {
+                        Add(PlanRule.MovedTwice, step.Source, $"“{step.Source}” is moved and removed in one plan.");
+                    }
+
                     break;
 
                 default:

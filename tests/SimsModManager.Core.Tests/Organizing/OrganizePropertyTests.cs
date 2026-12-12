@@ -41,7 +41,12 @@ public sealed class OrganizePropertyTests
         var random = new Random(seed);
         var library = RandomLibrary(random);
         var strays = RandomStrayFiles(random);
-        var options = RandomOptions(random) with { Locks = RandomLocks(new Random(-seed), library), Categories = RandomNames(new Random(seed * 31)) };
+        var options = RandomOptions(random) with
+        {
+            Locks = RandomLocks(new Random(-seed), library),
+            Categories = RandomNames(new Random(seed * 31)),
+            RemoveUnneeded = new Random(seed * 13).Next(2) == 0,
+        };
         library = Assign(new Random(seed * 7), library, options.Categories);
         var world = new PlanWorld(library, strays);
         var before = world.Items.ToList();
@@ -49,7 +54,12 @@ public sealed class OrganizePropertyTests
         var plan = world.Plan(options);
 
         Assert.True(plan.Violations.Count == 0, $"seed {seed}: {string.Join("; ", plan.Violations.Select(v => v.Message))}");
-        Assert.Equal(plan.Moves.Count, plan.Operation.FileCount);
+        Assert.Equal(plan.Moves.Count + plan.Trashed.Count, plan.Operation.FileCount);
+        Assert.All(plan.Trashed, path => Assert.True(
+            before.Single(i => Mods(i.RelativePath) == path) is { Kind: FileKind.Junk, Locked: false } junk
+                && options.RemoveUnneeded && options.Locks.FolderHolding(junk.RelativePath) is null
+                && !before.Any(s => s.Kind == FileKind.Script && Path.GetDirectoryName(s.RelativePath) == Path.GetDirectoryName(junk.RelativePath)),
+            $"seed {seed}: {path} shouldn't be trashed"));
         Assert.All(plan.Moves, m => Assert.True(MayMove(m.Item, options), $"seed {seed}: {m.From} shouldn't move"));
         Assert.DoesNotContain(plan.Operation.Steps, s => s.Action == StepAction.DeleteDirectoryIfEmpty
             && options.Locks.FolderLocking(s.Source[("Mods".Length + 1)..]) is not null);
@@ -58,7 +68,7 @@ public sealed class OrganizePropertyTests
 
         world.Apply(plan);
         var trayMoves = plan.Moves.Count(m => m.Reason == MoveReason.Tray);
-        Assert.Equal(before.Count - trayMoves, world.Items.Count); // nothing lost: only tray files leave the library
+        Assert.Equal(before.Count - trayMoves - plan.Trashed.Count, world.Items.Count); // nothing lost: only tray files (and unneeded ones, to the trash) leave
         Assert.All(world.Items.Where(i => i.Kind == FileKind.Script && MayMove(i, options) && !HeldByItsPackage(world.Items, i, options)),
             s => Assert.True(Depth(s) <= 1, $"seed {seed}: {s.RelativePath} too deep"));
 
@@ -74,7 +84,7 @@ public sealed class OrganizePropertyTests
         {
             var random = new Random(seed);
             var world = new PlanWorld(RandomLibrary(random), RandomStrayFiles(random));
-            return world.Plan(RandomOptions(random));
+            return world.Plan(RandomOptions(random) with { RemoveUnneeded = seed % 2 == 0 });
         }).ToList();
 
         Assert.Contains(plans, p => p.RenamedCount > 0);
@@ -83,6 +93,7 @@ public sealed class OrganizePropertyTests
         Assert.Contains(plans, p => p.Moves.Any(m => m.Reason == MoveReason.ScriptFolder && m.From.Count(c => c == '\\') > 2));
         Assert.Contains(plans, p => p.Operation.Steps.Any(s => s.Action == StepAction.DeleteDirectoryIfEmpty));
         Assert.Contains(plans, p => p.Moves.Any(m => m.To.Count(c => c == '\\') == 5)); // the deepest the cfg allows
+        Assert.Contains(plans, p => p.Trashed.Count > 0); // "Remove unneeded files"
     }
 
     private static bool MayMove(OrganizeItem item, OrganizeOptions options) =>

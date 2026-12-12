@@ -24,6 +24,9 @@ public sealed partial class CardViewModel(LibraryItem item, LibraryViewModel own
 
     public string Name => Item.DisplayName;
     public string Tag => Item.Tag;
+
+    /// <summary>The emoji shown when there is no thumbnail (what the file is).</summary>
+    public string Icon => ItemIcons.Of(Item.File.Kind, Item.DetectedKey, Item.File.Problems);
     public CategoryStyle Style => Item.Style;
     public string SizeText => Formatting.FileSize(Item.File.SizeBytes, CultureInfo.CurrentCulture);
     public bool IsDuplicate => Item.IsDuplicate;

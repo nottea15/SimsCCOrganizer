@@ -53,6 +53,7 @@ public sealed class LibraryItem
         FileName = file.RelativePath[(separator + 1)..];
         Folder = separator < 0 ? "" : file.RelativePath[..separator];
         DisplayName = ReadableName(FileName, detected);
+        Source = DownloadSource.From(file.Zone) is { } source ? source.Site ?? (source.ArchivePath is not null ? ZipSource : null) : null;
 
         // Everything search looks at, upper-cased once so each keystroke is a plain ordinal Contains.
         SearchKey = string.Join('\n', DisplayName, file.RelativePath, Creator?.Name ?? "").ToUpperInvariant();
@@ -79,6 +80,12 @@ public sealed class LibraryItem
 
     /// <summary>The detector's best guess, however sure. Below the threshold it is only a suggestion.</summary>
     public CreatorMatch? Detected { get; }
+
+    /// <summary>The Source filter's label for a file Windows only knows came out of a zip on this computer.</summary>
+    public const string ZipSource = "A zip file";
+
+    /// <summary>Where it was downloaded from ("Patreon", "The Sims Resource"), <see cref="ZipSource"/>, or null: unknown.</summary>
+    public string? Source { get; }
 
     /// <summary>The creator the library sorts and groups by: the detected one when it is sure enough.</summary>
     public CreatorMatch? Creator => Detected is { IsConfident: true } ? Detected : null;

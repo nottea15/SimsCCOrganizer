@@ -95,36 +95,19 @@
         <Setter Property="Margin" Value="22,0,0,0" />
     </Style>
 
-    <!-- Reads as text until hovered or focused, like the mockup's inline rename. -->
-    <Style Selector="TextBox.catBox">
-        <Setter Property="MinHeight" Value="30" />
-        <Setter Property="Height" Value="30" />
-        <Setter Property="Padding" Value="8,0" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
+    <!-- Rows read as text; the ⋯ menu opens a pop-up for each change. -->
+    <Style Selector="TextBlock.catNameText">
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="1.5" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <Style Selector="Border.catRow.top TextBox.catBox">
+    <Style Selector="Border.catRow.top TextBlock.catNameText">
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="TextBox.catBox:pointerover /template/ Border#PART_BorderElement">
-        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-    </Style>
-    <Style Selector="TextBox.catBox:focus /template/ Border#PART_BorderElement">
-        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
-    </Style>
-    <Style Selector="TextBox.catBox.bad /template/ Border#PART_BorderElement">
-        <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
-    </Style>
-    <Style Selector="TextBox.catBox.mono">
+    <Style Selector="TextBlock.catShort">
         <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Margin" Value="0,2,0,0" />
     </Style>
     <Style Selector="TextBlock.catWas">
         <Setter Property="FontSize" Value="11.5" />
@@ -152,41 +135,55 @@
     </Style>
 
     <!-- The Folder column: "Template decides" in muted text, or the chosen folder in mono; click to edit. -->
-    <Style Selector="Button.catFolder">
-        <Setter Property="Padding" Value="8,0" />
-        <Setter Property="Height" Value="30" />
-        <Setter Property="MinHeight" Value="30" />
-        <Setter Property="HorizontalAlignment" Value="Stretch" />
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="CornerRadius" Value="6" />
+    <!-- The folder column: "Template decides", or a chip with the folder of its own ("📁 Mods\CC Hair" in the design). -->
+    <Style Selector="Border.catFolderChip">
+        <Setter Property="Padding" Value="0,2" />
+        <Setter Property="CornerRadius" Value="999" />
+    </Style>
+    <Style Selector="Border.catFolderChip TextBlock">
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <Style Selector="Button.catFolder /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="Transparent" />
+    <Style Selector="Border.catFolderChip.own">
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="Background" Value="{StaticResource Bb50Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Bb100Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
     </Style>
-    <Style Selector="Button.catFolder:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-    </Style>
-    <Style Selector="Button.catFolder.own">
+    <Style Selector="Border.catFolderChip.own TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
         <Setter Property="Foreground" Value="{StaticResource Bb700Brush}" />
     </Style>
-    <Style Selector="Border.catFolderEditor">
-        <Setter Property="Margin" Value="0,8,0,4" />
-        <Setter Property="Padding" Value="12,10" />
-        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
-        <Setter Property="Background" Value="{StaticResource Panel2Brush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Line2Brush}" />
-        <Setter Property="BorderThickness" Value="1" />
+
+    <!-- ⋯: faint until the row is hovered (the design's "On hover") -->
+    <Style Selector="Button.catMore">
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="Opacity" Value="0.45" />
     </Style>
-    <Style Selector="Border.catFolderEditor TextBox.catBox">
-        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    <Style Selector="Button.catMore /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.catRow:pointerover Button.catMore, Button.catMore:focus-visible, Button.catMore:pressed">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.catMore:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SegmentBgBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="MenuItem.danger">
+        <Setter Property="Foreground" Value="{StaticResource Danger700Brush}" />
     </Style>
 
     <!-- A library folder header that is a category's own folder: "📁 Hair folder · Change…". -->
@@ -243,14 +240,6 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
     </Style>
-    <Style Selector="Border.catNewForm">
-        <Setter Property="Margin" Value="22,10,22,14" />
-        <Setter Property="Padding" Value="16,14" />
-        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
-        <Setter Property="Background" Value="#FCFCFE" />
-        <Setter Property="BorderBrush" Value="{StaticResource Primary100Brush}" />
-        <Setter Property="BorderThickness" Value="1" />
-    </Style>
     <Style Selector="ListBox.catColors">
         <Setter Property="Background" Value="Transparent" />
     </Style>
@@ -272,8 +261,28 @@
         <Setter Property="Background" Value="#66FFFFFF" />
         <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
     </Style>
-    <Style Selector="Border.catConfirm">
+    <!-- The pop-ups over the list: rename, folder, new category, delete -->
+    <Style Selector="Border.catPopup">
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.catPopup.wide">
+        <Setter Property="Width" Value="500" />
+    </Style>
+    <Style Selector="Border.catPopup TextBox.bad /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+    </Style>
+    <Style Selector="Border.catPopup TextBox.mono">
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="Border.catInfo">
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+        <Setter Property="Background" Value="{StaticResource Panel2Brush}" />
+    </Style>
+    <Style Selector="Border.catInfo TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
     </Style>
 </Styles>

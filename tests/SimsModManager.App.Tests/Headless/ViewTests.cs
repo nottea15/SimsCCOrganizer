@@ -99,6 +99,19 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         Assert.Contains("simsTrouble", sidebarTexts);
         Snapshot(window, "04-library");
 
+        // A header chip's drop-down: tick boxes with counts; a tick narrows the grid and names itself on the chip.
+        var categoryChip = window.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is FilterChipViewModel { Title: "Category" });
+        Assert.NotNull(categoryChip.Flyout);
+        categoryChip.Flyout.ShowAt(categoryChip);
+        shell.Library.CategoryFilter.Options.Single(o => o.Label == "Hair").IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Category: Hair ▾", categoryChip.Content);
+        Assert.Single(shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards));
+        Snapshot(window, "04b-filter-chip");
+        categoryChip.Flyout.Hide();
+        shell.Library.ClearFiltersCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
         // Clicking a card in the view selects it and fills the details pane.
         var sofaCard = window.GetVisualDescendants().OfType<Border>()
             .Single(b => b.Classes.Contains("libraryCard") && b.DataContext is CardViewModel { Item.FileName: "sofa.package" });
@@ -537,6 +550,18 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         Assert.Contains(window.GetVisualDescendants().OfType<Button>(), b => b.Content is string s && s.StartsWith("Apply organize · ", StringComparison.Ordinal));
         Snapshot(window, "07-organize-preview");
 
+        var unneeded = preview.GetVisualDescendants().OfType<ToggleButton>()
+            .Single(t => t.Classes.Contains("rule") && t.GetLogicalDescendants().OfType<TextBlock>().Any(b => b.Text?.StartsWith("Remove unneeded", StringComparison.Ordinal) == true));
+        unneeded.IsChecked = true; // through the view, so the binding is tested too
+        await wizard.Preview.Planning;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(wizard.Preview.RemoveUnneeded);
+        Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.StartsWith("to trash", StringComparison.Ordinal) == true && t.IsEffectivelyVisible);
+        Snapshot(window, "07b-organize-remove-unneeded");
+        unneeded.IsChecked = false;
+        await wizard.Preview.Planning;
+        Dispatcher.UIThread.RunJobs();
+
         wizard.Preview.ToggleReviewCommand.Execute(null);
         Dispatcher.UIThread.RunJobs();
         Assert.Contains(preview.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("treeRow") && b.Classes.Contains("cf"));
@@ -667,10 +692,19 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         screen.Rows.Single(r => r.Name == "Tops" && r.Key.Subcategory == Core.Classification.CasSubcategory.Hair).Name = "Hairstyles";
         var hairRow = screen.Rows.Single(r => r.Key.Subcategory == Core.Classification.CasSubcategory.Hair);
         hairRow.Folder = "CAS";
-        hairRow.IsEditingFolder = true;
+        hairRow.EditFolderCommand.Execute(null); // ⋯ → Folder…
         Dispatcher.UIThread.RunJobs();
         Assert.Contains(view.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("catNotice") && b.IsEffectivelyVisible);
-        Snapshot(window, "22b-categories-valid");
+        Assert.Contains(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Folder for Hairstyles" && t.IsEffectivelyVisible);
+        Snapshot(window, "22b-categories-folder-popup");
+        screen.CloseEditCommand.Execute(null);
+        hairRow.RenameCommand.Execute(null); // ⋯ → Rename…
+        screen.DraftName = "Tops";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Another subcategory already uses the folder name “Tops”." && t.IsEffectivelyVisible);
+        Snapshot(window, "22c-categories-rename-popup");
+        screen.CloseEditCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
         await screen.SaveCommand.ExecuteAsync(null);
         await shell.OpenCategoriesCommand.ExecutionTask!;
         Dispatcher.UIThread.RunJobs();

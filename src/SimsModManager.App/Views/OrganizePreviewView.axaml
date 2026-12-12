@@ -142,6 +142,13 @@
                                     <TextBlock Text="Unknown creators → _Unknown Creator" />
                                 </StackPanel>
                             </ToggleButton>
+                            <ToggleButton Classes="check rule" IsChecked="{Binding RemoveUnneeded}"
+                                          ToolTip.Tip="Readmes, pictures and links (.txt, .png, .jpg, .html, .url…) go to the app's trash, and folders left empty are removed. Not next to script mods or in locked folders. Undo puts them back.">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Classes="cbox" Classes.on="{Binding RemoveUnneeded}"><Path Classes="tick" /></Border>
+                                    <TextBlock Text="Remove unneeded files (.txt, .png…) and empty folders" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </ToggleButton>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -168,6 +175,13 @@
                     <StackPanel Spacing="2">
                         <TextBlock Classes="statValue conflict" Text="{Binding ConflictCountText}" />
                         <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot conflict" /><TextBlock Classes="statLabel" Text="name conflicts" /></StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Classes="stat" IsVisible="{Binding HasTrash}"
+                        ToolTip.Tip="Unneeded files go to the app's trash, and folders left empty are removed. Undo puts them back.">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="statValue trash" Text="{Binding TrashCountText}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot trash" /><TextBlock Classes="statLabel" Text="{Binding TrashLabel}" /></StackPanel>
                     </StackPanel>
                 </Border>
                 <Border Classes="stat lockStat" IsVisible="{Binding HasLocked}">
