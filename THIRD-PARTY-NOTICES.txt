@@ -1,0 +1,90 @@
+CC Organizer: third-party notices
+=================================
+
+CC Organizer is licensed under the MIT License (see LICENSE). It is built on
+the open-source components listed below, which are distributed under their
+own licenses. Their copyright notices and license texts follow, or are in the
+"licenses" folder next to this file.
+
+The installer is made with Inno Setup (https://jrsoftware.org/isinfo.php).
+
+
+Components included in CC Organizer
+-----------------------------------
+
+Component                                   License        Copyright / source
+------------------------------------------  -------------  ---------------------------------------------------------------
+.NET Runtime 10 (bundled with the app),     MIT            (c) .NET Foundation and Contributors
+  including Microsoft.Extensions.*,                        https://github.com/dotnet/runtime
+  System.IO.Hashing                                        Notices for code it uses: licenses/dotnet-runtime-THIRD-PARTY-NOTICES.txt
+Microsoft.Data.Sqlite                       MIT            (c) Microsoft Corporation. https://github.com/dotnet/efcore
+Microsoft.IO.RecyclableMemoryStream         MIT            (c) Microsoft Corporation. https://github.com/Microsoft/Microsoft.IO.RecyclableMemoryStream
+CommunityToolkit.Mvvm,                      MIT            (c) .NET Foundation and Contributors
+  CommunityToolkit.HighPerformance                         https://github.com/CommunityToolkit/dotnet
+Avalonia (Avalonia, Avalonia.Desktop,       MIT            Copyright 2013-2026 (c) The AvaloniaUI Project
+  Avalonia.Skia, Avalonia.Win32,                           https://github.com/AvaloniaUI/Avalonia
+  Avalonia.Themes.Fluent2, Avalonia.HarfBuzz,
+  Avalonia.Fonts.Inter and related packages)
+Inter typeface (in Avalonia.Fonts.Inter)    OFL-1.1        Copyright (c) 2016 The Inter Project Authors. https://github.com/rsms/inter
+                                                           The license is embedded in the font files; full text: https://openfontlicense.org
+ANGLE (av_libglesv2.dll, in                 BSD-3-Clause   Copyright 2018 The ANGLE Project Authors
+  Avalonia.Angle.Windows.Natives)                          https://github.com/AvaloniaUI/angle -- licenses/ANGLE-BSD-3-Clause.txt
+SkiaSharp                                   MIT            (c) Microsoft Corporation. https://github.com/mono/SkiaSharp
+HarfBuzzSharp                               MIT            (c) Microsoft Corporation. https://github.com/mono/SkiaSharp
+  Skia, HarfBuzz and the libraries they use:               licenses/skiasharp-harfbuzzsharp-THIRD-PARTY-NOTICES.txt
+MicroCom.Runtime                            MIT            Copyright 2021 (c) Nikita Tsukanov. https://github.com/kekekeks/MicroCom
+Tmds.DBus.Protocol                          MIT            Copyright Tom Deseyn. https://github.com/tmds/Tmds.DBus
+LlamaLogic.Packages                         MIT            Copyright LlamaLogic. https://github.com/Llama-Logic/LlamaLogic
+Nito.AsyncEx, Nito.Cancellation,            MIT            Copyright Stephen Cleary. https://github.com/StephenCleary/AsyncEx
+  Nito.Collections.Deque, Nito.Disposables
+SharpZipLib                                 MIT            Copyright (c) 2000-2022 SharpZipLib Contributors. https://github.com/icsharpcode/SharpZipLib
+YamlDotNet                                  MIT            Copyright (c) Antoine Aubry and contributors. https://github.com/aaubry/YamlDotNet
+BCnEncoder.Net                              MIT (chosen    Copyright Nominom. https://github.com/Nominom/BCnEncoder.NET
+                                            from MIT OR
+                                            Unlicense)
+StbImageSharp                               MIT (chosen    Copyright StbImageSharpTeam. https://github.com/StbSharp/StbImageSharp
+                                            from Unlicense
+                                            OR MIT)
+StbImageWriteSharp                          Public domain  Port of stb_image_write.h by Sean Barrett. https://github.com/StbSharp/StbImageWriteSharp
+Dapper                                      Apache-2.0     Copyright 2019 Stack Exchange, Inc. https://github.com/DapperLib/Dapper
+Serilog, Serilog.Sinks.File,                Apache-2.0     Copyright (c) Serilog Contributors. https://github.com/serilog/serilog
+  Serilog.Extensions.Logging
+SQLitePCLRaw (core, provider,               Apache-2.0     Copyright 2014-2024 SourceGear, LLC. https://github.com/ericsink/SQLitePCL.raw
+  bundle_e_sqlite3)
+SQLite (e_sqlite3.dll)                      Public domain  https://www.sqlite.org/copyright.html
+
+The Apache License 2.0 text is in licenses/Apache-2.0.txt.
+
+
+MIT License (applies to each component above marked MIT, with its own copyright line)
+-------------------------------------------------------------------------------------
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Not included
+------------
+
+AvaloniaUI.DiagnosticsSupport (developer tools, AvaloniaUI OU) is used only in
+Debug builds and is not part of the released app.
+
+
+The Sims is a trademark of Electronic Arts Inc. CC Organizer is a fan-made tool,
+not affiliated with or endorsed by Electronic Arts or Maxis, and includes no
+game content or other creators' custom content.

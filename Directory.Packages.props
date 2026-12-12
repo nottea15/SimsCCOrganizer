@@ -21,7 +21,6 @@
          Serilog.Extensions.Logging 10.x targets Microsoft.Extensions.Logging 10.x; 11.x would pull in 11.0. -->
     <PackageVersion Include="Serilog.Extensions.Logging" Version="10.0.0" />
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
-    <PackageVersion Include="Velopack" Version="1.2.161" />
   </ItemGroup>
   <ItemGroup Label="Core">
     <!-- Reads/writes Sims 4 DBPF (.package) files, incl. Maxis compression. -->
