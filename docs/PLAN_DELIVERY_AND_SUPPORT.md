@@ -200,6 +200,8 @@ Extend the per-version checklist in PLAN_PACKAGING section 8 with:
 ### 7.1 One home, one link
 
 - **A landing page on GitHub Pages:** `https://nottea15.github.io/SimsCCOrganizer/`, built from a `site/` folder with its own Pages workflow. GitHub's repo page confuses non-developers, so this is **higher priority than PLAN_PACKAGING 5.3 suggested**: it's what gets shared.
+  - **Built:** `site/index.html` + `styles.css`, deployed by `.github/workflows/pages.yml` (one-time: Settings → Pages → Source: GitHub Actions).
+  - **Screenshots** in `site/images/` are the real app, rendered headless on a sample library of invented creators and synthetic packages (no one's CC). To refresh them after a UI change: `dotnet test tests/SimsModManager.App.Tests --filter SiteScreenshots -e SMM_SITE_SHOTS=<folder>`, then copy the PNGs you want into `site/images/`.
   - Above the fold: name, one-line pitch, a **Download for Windows** button (the stable link from 3.1), "Free · Windows 10/11 · Nothing is ever deleted".
   - A 30-second looping video: scan → organize preview → apply → undo, recorded on the SandboxGen folder, never real CC.
   - "3 steps": install, choose your Sims 4 folder, click Organize.

@@ -26,6 +26,12 @@ public static class TestImages
             }
         }
 
+        return EncodePng(width, height, raw);
+    }
+
+    // Raw RGBA scanlines, each starting with filter byte 0, into a PNG file.
+    private static byte[] EncodePng(int width, int height, byte[] raw)
+    {
         using var compressed = new MemoryStream();
         using (var zlib = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
         {
@@ -44,6 +50,33 @@ public static class TestImages
         WriteChunk(png, "IDAT", compressed.ToArray());
         WriteChunk(png, "IEND", []);
         return png.ToArray();
+    }
+
+    /// <summary>
+    /// A colour swatch: a soft vertical gradient from <paramref name="top"/> to <paramref name="bottom"/> with faint
+    /// diagonal stripes, like a fabric sample. For sample libraries that should look like CC without being anyone's CC.
+    /// </summary>
+    public static byte[] Swatch(int width, int height, (byte R, byte G, byte B) top, (byte R, byte G, byte B) bottom)
+    {
+        var raw = new byte[height * (1 + (width * 4))];
+        for (var y = 0; y < height; y++)
+        {
+            var t = height == 1 ? 0 : (double)y / (height - 1);
+            var row = y * (1 + (width * 4));
+            for (var x = 0; x < width; x++)
+            {
+                var stripe = ((x + y) / 6 % 2 == 0) ? 1.0 : 0.94;
+                var p = row + 1 + (x * 4);
+                raw[p] = Mix(top.R, bottom.R, t, stripe);
+                raw[p + 1] = Mix(top.G, bottom.G, t, stripe);
+                raw[p + 2] = Mix(top.B, bottom.B, t, stripe);
+                raw[p + 3] = 255;
+            }
+        }
+
+        return EncodePng(width, height, raw);
+
+        static byte Mix(byte a, byte b, double t, double shade) => (byte)Math.Clamp(((a * (1 - t)) + (b * t)) * shade, 0, 255);
     }
 
     /// <summary>A thumbnail in the format the game stores: JPEG color data with the alpha channel in an extra block.</summary>
