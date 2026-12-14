@@ -6,7 +6,7 @@
 ; CI passes the version from the git tag: iscc /DMyAppVersion=0.3.0 installer\CCOrganizer.iss
 ; The fallback is for a local compile from the Inno IDE; keep it equal to <Version> in Directory.Build.props.
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.0-beta.1"
+  #define MyAppVersion "0.3.0"
 #endif
 #define MyAppPublisher "nottea"
 #define MyAppExeName "CCOrganizer.exe"

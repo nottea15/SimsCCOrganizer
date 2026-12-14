@@ -20,7 +20,7 @@
     <Deterministic>true</Deterministic>
     <Company>SimsModManager</Company>
     <Product>CC Organizer</Product>
-    <Version>0.2.0-beta.1</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
 
   <!-- Test projects are never packed or published. -->
