@@ -501,7 +501,7 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         Assert.Contains(borders, b => b.Classes.Contains("panelBar") && b.IsEffectivelyVisible); // the Unknown panel's own bar, for its ticked files
         Assert.Single(borders, b => b.Classes.Contains("picker"));
         var texts = view.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains("2 files ticked", texts);
+        Assert.Contains("1 file ticked", texts); // the table's bar counts its own files; chair.package is the panel's
         Assert.Contains("New creator “Bella”", texts);
         Snapshot(window, "10-creator-move");
 
@@ -513,7 +513,7 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         Assert.Contains(borders, b => b.Classes.Contains("undoBar") && b.IsEffectivelyVisible);
         Assert.Single(borders, b => b.Classes.Contains("ign"));
         Assert.DoesNotContain(borders, b => b.Classes.Contains("picker"));
-        Assert.Contains(review.Rows, r => r.Name == "Bella" && r.FilesText == "2");
+        Assert.Contains(review.Rows, r => r.Name == "Bella" && r.FilesText == "1");
         Snapshot(window, "11-creator-not-a-creator");
         window.Close();
     });

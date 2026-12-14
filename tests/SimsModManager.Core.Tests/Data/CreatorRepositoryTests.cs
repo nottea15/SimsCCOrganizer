@@ -341,6 +341,20 @@ public sealed class CreatorRepositoryTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task UndoingGroupMoves_WhenTwoGroupsShareAFileName_PutsThatFileBackWhereItWas()
+    {
+        // The same file name in two folders lands in two groups; the second move records the first as "previous".
+        var result = await _creators.MoveGroupsAsync(
+            [new GroupMove("Bella", ["same.package", "a.package"]), new GroupMove("Sundae", ["same.package", "b.package"])], Now);
+
+        await _creators.UndoGroupsAsync(result, Now);
+
+        var set = await _creators.GetRuleSetAsync();
+        Assert.Empty(set.Rules);
+        Assert.Empty(set.KnownCreators);
+    }
+
+    [Fact]
     public async Task AFileSentToUnknown_BeatsTheUsersOwnPrefixAndFolderRules()
     {
         await _creators.AddRuleAsync(CreatorRuleKind.Prefix, "PC_", "Peachy", Now);

@@ -327,7 +327,9 @@ public sealed class CreatorRepository(Database database)
                     "DELETE FROM creator_rules WHERE id = @id", new { id }, transaction, cancellationToken: ct)).ConfigureAwait(false);
             }
 
-            foreach (var assignment in result.Assignments)
+            // Last move first: a file name in two groups recorded the first group's creator as its "previous", so
+            // undoing in order would leave it there.
+            foreach (var assignment in result.Assignments.Reverse())
             {
                 await RestoreAsync(connection, transaction, assignment, nowUtc, ct).ConfigureAwait(false);
             }

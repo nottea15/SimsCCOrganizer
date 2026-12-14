@@ -155,7 +155,7 @@ public sealed class CreatorActionsTests
         review.ShowLooseFilesCommand.Execute(null);
         review.LooseFiles.Single(f => f.FileName == "sofa.package").IsSelected = true;
         Assert.Equal((1, "1 ticked"), (review.SelectedLooseCount, review.LooseSelectionText));
-        review.MoveSelectedCommand.Execute(null);
+        review.MoveSelectedLooseCommand.Execute(null);
         var simsTrouble = Assert.Single(review.Picker!.Matches); // opened just above
         Assert.Equal("2 files", simsTrouble.CountText);
         await simsTrouble.ChooseCommand.ExecuteAsync(null);

@@ -51,6 +51,8 @@ public sealed partial class CreatorReviewViewModel(
 
     // The selection and opened rows are kept by file index and creator key, so they survive the reload after each save.
     private readonly HashSet<int> _selected = [];
+    /// <summary>Files with no creator (the Unknown panel's): ticked there, they belong to the panel's bar, not the table's.</summary>
+    private HashSet<int> _unknown = [];
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private readonly HashSet<string> _checked = new(StringComparer.Ordinal);
     private readonly HashSet<string> _checkedClusters = new(StringComparer.Ordinal);
@@ -367,6 +369,7 @@ public sealed partial class CreatorReviewViewModel(
 
         _reviewFiles = reviewFiles;
         _knownCreators = rules.KnownCreators;
+        _unknown = [.. review.LooseFiles, .. review.Clusters.SelectMany(c => c.Files)];
         _byFolder = Enumerable.Range(0, reviewFiles.Count)
             .GroupBy(i => FolderOf(reviewFiles[i].RelativePath), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
@@ -943,7 +946,7 @@ public sealed partial class CreatorReviewViewModel(
     }
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void MoveSelected() => OpenMoveFiles([.. _selected]);
+    private void MoveSelected() => OpenMoveFiles([.. TickedInTable()]);
 
     /// <summary>The Unknown panel's own "Move to…": only the files ticked in the panel's list, as its bar counts them.</summary>
     [RelayCommand(CanExecute = nameof(HasLooseSelection))]
@@ -951,7 +954,10 @@ public sealed partial class CreatorReviewViewModel(
 
     /// <summary>"Move to Unknown" for the ticked files: they leave their creators.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task MoveSelectedToUnknownAsync() => MoveToUnknownAsync([.. _selected]);
+    private Task MoveSelectedToUnknownAsync() => MoveToUnknownAsync([.. TickedInTable()]);
+
+    /// <summary>The table's ticked files: the ones with a creator (files ticked in the Unknown panel have the panel's bar).</summary>
+    private IEnumerable<int> TickedInTable() => _selected.Where(i => !_unknown.Contains(i));
 
     /// <summary>The hover "Move to…" on one file.</summary>
     internal void OpenMoveFiles(IReadOnlyList<CreatorFileViewModel> files) => OpenMoveFiles([.. files.Select(f => f.Index)]);
@@ -1014,6 +1020,8 @@ public sealed partial class CreatorReviewViewModel(
     internal async Task MoveToUnknownAsync(IReadOnlyList<int> indices)
     {
         Picker = null;
+        // Files already unknown stay as the detector left them: listing them would hide their groups' suggestions.
+        indices = [.. indices.Where(i => !_unknown.Contains(i))];
         if (indices.Count == 0)
         {
             return;
@@ -1068,7 +1076,7 @@ public sealed partial class CreatorReviewViewModel(
 
     private void UpdateSelectionCounts()
     {
-        SelectedCount = _selected.Count;
+        SelectedCount = _selected.Count(i => !_unknown.Contains(i));
         SelectedLooseCount = PanelFiles.Count(f => f.IsSelected);
     }
 

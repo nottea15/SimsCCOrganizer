@@ -74,6 +74,24 @@ public sealed class CreatorReviewRedesignTests
     }
 
     [Fact]
+    public async Task FilesTickedInTheUnknownPanel_StayOutOfTheTablesBar_AndItsMoveToUnknown()
+    {
+        using var harness = new ShellHarness();
+        var review = await OpenReviewAsync(harness);
+        review.Rows[0].ToggleFilesCommand.Execute(null);
+        review.Rows[0].VisibleFiles[0].IsSelected = true;
+        review.ShowLooseFilesCommand.Execute(null);
+        review.LooseFiles.Single(f => f.FileName == "sofa.package").IsSelected = true;
+
+        Assert.Equal("1 file ticked", review.SelectionText);
+
+        await review.MoveSelectedToUnknownCommand.ExecuteAsync(null);
+
+        Assert.Equal("Moved 1 file to Unknown.", review.Notice);
+        Assert.False(review.LooseFiles.Single(f => f.FileName == "sofa.package").IsSetByYou); // still the detector's
+    }
+
+    [Fact]
     public async Task ThePanelsOwnMoveTo_TakesOnlyTheFilesTickedInThePanel()
     {
         using var harness = new ShellHarness();
@@ -82,7 +100,7 @@ public sealed class CreatorReviewRedesignTests
         review.Rows[0].VisibleFiles[0].IsSelected = true;
         review.ShowLooseFilesCommand.Execute(null);
         review.LooseFiles.Single(f => f.FileName == "sofa.package").IsSelected = true;
-        Assert.Equal((2, "1 ticked"), (review.SelectedCount, review.LooseSelectionText));
+        Assert.Equal((1, "1 ticked"), (review.SelectedCount, review.LooseSelectionText)); // each bar counts its own side
 
         review.MoveSelectedLooseCommand.Execute(null);
 
