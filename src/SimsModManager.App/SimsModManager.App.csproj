@@ -3,6 +3,8 @@
     <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>CCOrganizer</AssemblyName>
+    <!-- Shown by Explorer, the taskbar pin and the installer's shortcuts. Source: design/icon/app-icon.svg. -->
+    <ApplicationIcon>Assets\ccorganizer.ico</ApplicationIcon>
     <RootNamespace>SimsModManager.App</RootNamespace>
     <!-- Bindings are checked at compile time; every view declares x:DataType (CLAUDE.md rule 10). -->
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

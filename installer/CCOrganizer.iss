@@ -39,6 +39,10 @@ OutputDir=..\artifacts\releases
 OutputBaseFilename=CCOrganizer-Setup
 SolidCompression=yes
 WizardStyle=modern
+; Branding, generated from design/icon/app-icon.svg by design/icon/build-icons.mjs.
+SetupIconFile=..\src\SimsModManager.App\Assets\ccorganizer.ico
+WizardImageFile=images\wizard-large-164.bmp,images\wizard-large-328.bmp
+WizardSmallImageFile=images\wizard-small-55.bmp,images\wizard-small-69.bmp,images\wizard-small-83.bmp,images\wizard-small-110.bmp,images\wizard-small-138.bmp
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

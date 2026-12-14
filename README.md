@@ -1,3 +1,5 @@
+<img src="site/favicon.svg" alt="" width="64" height="64">
+
 # CC Organizer for The Sims 4
 
 **Tidy up your Mods folder without breaking your game.**
