@@ -69,6 +69,11 @@ public static class CreatorDetector
         {
             var path = files[i].RelativePath;
             var fileName = FileName(path);
+            if (knowledge.IsUnattributed(fileName))
+            {
+                continue; // no candidates either, so no later pass (zip siblings) gives it a creator
+            }
+
             if (knowledge.MatchRule(path, fileName, files[i].Zone) is { } ruled)
             {
                 results[i] = ruled;
@@ -343,6 +348,7 @@ public static class CreatorDetector
         private readonly List<(string Key, string Display)> _knownByLength = [];
         private readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _ignored = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _unattributed = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Confirmed creators by key → their display name.</summary>
         public Dictionary<string, string> Known { get; } = new(StringComparer.Ordinal);
@@ -377,6 +383,7 @@ public static class CreatorDetector
                 }
             }
 
+            k._unattributed.UnionWith(set.UnknownFiles.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()));
             k._ignored.UnionWith(set.NotCreators.Where(n => !string.IsNullOrWhiteSpace(n)).Select(CreatorNames.KeyOf));
             k._knownByLength.AddRange(k.Known
                 .Where(p => p.Key.Length >= KnownNameMinLength)
@@ -391,6 +398,9 @@ public static class CreatorDetector
             var key = CreatorNames.KeyOf(name);
             return _aliases.TryGetValue(key, out var target) ? target : Known.GetValueOrDefault(key, name.Trim());
         }
+
+        /// <summary>A file name the user moved to Unknown.</summary>
+        public bool IsUnattributed(string fileName) => _unattributed.Count > 0 && _unattributed.Contains(fileName);
 
         /// <summary>A name the user marked "Not a creator", as written or through an alias.</summary>
         public bool IsIgnored(string name) =>

@@ -26,12 +26,14 @@ public sealed class CreatorRepository(Database database)
                 "SELECT name FROM creators ORDER BY id", cancellationToken: ct)).ConfigureAwait(false);
             var ignored = await connection.QueryAsync<string>(new CommandDefinition(
                 "SELECT name FROM ignored_creator_names ORDER BY id", cancellationToken: ct)).ConfigureAwait(false);
+            var unknown = await connection.QueryAsync<string>(new CommandDefinition(
+                "SELECT file_name FROM unattributed_files ORDER BY id", cancellationToken: ct)).ConfigureAwait(false);
 
             var parsed = rules
                 .Select(r => Enum.TryParse<CreatorRuleKind>(r.Kind, out var kind) ? new CreatorRule(kind, r.Pattern, r.Creator, (int)r.Priority) : null)
                 .OfType<CreatorRule>() // a kind from a newer app version is skipped, not misread
                 .ToList();
-            return new CreatorRuleSet(parsed, [.. names]) { NotCreators = [.. ignored] };
+            return new CreatorRuleSet(parsed, [.. names]) { NotCreators = [.. ignored], UnknownFiles = [.. unknown] };
         }, ct);
 
     /// <summary>
@@ -72,17 +74,34 @@ public sealed class CreatorRepository(Database database)
             var existed = await ExistsAsync(connection, transaction, "creators", key, ct).ConfigureAwait(false);
             var wasIgnored = await ExistsAsync(connection, transaction, "ignored_creator_names", key, ct).ConfigureAwait(false);
             var id = await GetOrCreateAsync(connection, transaction, creator, rename: false, nowUtc, ct).ConfigureAwait(false);
+            var wasUnknown = await RemoveUnattributedAsync(connection, transaction, fileNames, ct).ConfigureAwait(false);
             var previous = await AssignAsync(connection, transaction, fileNames, id, nowUtc, ct).ConfigureAwait(false);
             transaction.Commit();
-            return new FileAssignment(creator.Trim(), previous, CreatedCreator: !existed, WasIgnored: wasIgnored);
+            return new FileAssignment(creator.Trim(), previous, CreatedCreator: !existed, WasIgnored: wasIgnored) { WasUnknown = wasUnknown };
         }, ct);
     }
+
+    /// <summary>
+    /// "Move to Unknown": these file names get no creator at all, whatever their name, folder or zip says. Their
+    /// "Move to…" rules go. Returns what it changed, for <see cref="RestoreFilesAsync"/>.
+    /// </summary>
+    public Task<FileAssignment> MoveToUnknownAsync(IReadOnlyCollection<string> fileNames, DateTime nowUtc, CancellationToken ct = default) =>
+        database.RunAsync(async connection =>
+        {
+            using var transaction = connection.BeginTransaction();
+            var wasUnknown = await RemoveUnattributedAsync(connection, transaction, fileNames, ct).ConfigureAwait(false);
+            var previous = await RemoveFileRulesAsync(connection, transaction, fileNames, ct).ConfigureAwait(false);
+            await InsertUnattributedAsync(connection, transaction, [.. previous.Keys], nowUtc, ct).ConfigureAwait(false);
+            transaction.Commit();
+            return new FileAssignment("", previous, CreatedCreator: false, WasIgnored: false) { WasUnknown = wasUnknown };
+        }, ct);
 
     /// <summary>"Reset": the detector decides about these file names again.</summary>
     public Task ResetFilesAsync(IReadOnlyCollection<string> fileNames, CancellationToken ct = default) =>
         database.RunAsync(async connection =>
         {
             using var transaction = connection.BeginTransaction();
+            await RemoveUnattributedAsync(connection, transaction, fileNames, ct).ConfigureAwait(false);
             await RemoveFileRulesAsync(connection, transaction, fileNames, ct).ConfigureAwait(false);
             transaction.Commit();
             return 0;
@@ -99,34 +118,17 @@ public sealed class CreatorRepository(Database database)
         return database.RunAsync(async connection =>
         {
             using var transaction = connection.BeginTransaction();
-            await RemoveFileRulesAsync(connection, transaction, [.. assignment.Previous.Keys], ct).ConfigureAwait(false);
-            foreach (var group in assignment.Previous.GroupBy(p => p.Value, StringComparer.Ordinal))
-            {
-                if (group.Key is { } earlier)
-                {
-                    var id = await GetOrCreateAsync(connection, transaction, earlier, rename: false, nowUtc, ct).ConfigureAwait(false);
-                    await AssignAsync(connection, transaction, [.. group.Select(p => p.Key)], id, nowUtc, ct).ConfigureAwait(false);
-                }
-            }
-
-            var key = CreatorNames.KeyOf(assignment.Creator);
+            await RestoreAsync(connection, transaction, assignment, nowUtc, ct).ConfigureAwait(false);
+            await InsertUnattributedAsync(connection, transaction, assignment.WasUnknown, nowUtc, ct).ConfigureAwait(false);
+            var key = assignment.Creator.Length == 0 ? "" : CreatorNames.KeyOf(assignment.Creator);
             if (assignment.CreatedCreator)
             {
-                await connection.ExecuteAsync(new CommandDefinition(
-                    """
-                    DELETE FROM creators
-                    WHERE name_key = @key AND NOT EXISTS (SELECT 1 FROM creator_rules r WHERE r.creator_id = creators.id)
-                    """, new { key }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+                await DeleteIfUnusedAsync(connection, transaction, key, ct).ConfigureAwait(false);
             }
 
             if (assignment.WasIgnored)
             {
-                await connection.ExecuteAsync(new CommandDefinition(
-                    """
-                    INSERT INTO ignored_creator_names (name, name_key, created_utc)
-                    SELECT @name, @key, @now WHERE NOT EXISTS (SELECT 1 FROM creators WHERE name_key = @key)
-                    ON CONFLICT (name_key) DO NOTHING
-                    """, new { name = assignment.Creator, key, now = nowUtc.Ticks }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+                await IgnoreAgainAsync(connection, transaction, assignment.Creator, nowUtc, ct).ConfigureAwait(false);
             }
 
             transaction.Commit();
@@ -244,6 +246,142 @@ public sealed class CreatorRepository(Database database)
         }, ct);
     }
 
+    /// <summary>
+    /// Moves groups of unknown files to creators in one transaction: a group with a rule gets the rule (unless the same
+    /// rule is already there) and its files come off the "Move to Unknown" list, so the rule can claim them; a group
+    /// without one is assigned file by file. Every target creator is confirmed. Returns what changed, for
+    /// <see cref="UndoGroupsAsync"/>.
+    /// </summary>
+    public Task<GroupMoveResult> MoveGroupsAsync(IReadOnlyList<GroupMove> moves, DateTime nowUtc, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(moves);
+        if (moves.Any(m => string.IsNullOrWhiteSpace(m.Creator) || (m.RuleKind is not null && string.IsNullOrWhiteSpace(m.RulePattern))))
+        {
+            throw new ArgumentException("Each group needs a creator, and a rule needs a pattern.", nameof(moves));
+        }
+
+        return database.RunAsync(async connection =>
+        {
+            using var transaction = connection.BeginTransaction();
+            var ruleIds = new List<long>();
+            var assignments = new List<FileAssignment>();
+            var newCreators = new List<string>();
+            var wereIgnored = new List<string>();
+            var wasUnknown = new List<string>();
+            foreach (var move in moves)
+            {
+                var name = move.Creator.Trim();
+                var key = CreatorNames.KeyOf(name);
+                if (!await ExistsAsync(connection, transaction, "creators", key, ct).ConfigureAwait(false))
+                {
+                    newCreators.Add(name);
+                }
+
+                if (await ExistsAsync(connection, transaction, "ignored_creator_names", key, ct).ConfigureAwait(false))
+                {
+                    wereIgnored.Add(name);
+                }
+
+                var id = await GetOrCreateAsync(connection, transaction, name, rename: false, nowUtc, ct).ConfigureAwait(false);
+                var unknown = await RemoveUnattributedAsync(connection, transaction, move.FileNames, ct).ConfigureAwait(false);
+                wasUnknown.AddRange(unknown);
+                if (move is { RuleKind: { } kind, RulePattern: { } pattern })
+                {
+                    var same = await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
+                        "SELECT id FROM creator_rules WHERE creator_id = @id AND kind = @kind AND pattern = @pattern",
+                        new { id, kind = kind.ToString(), pattern }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+                    if (same is null)
+                    {
+                        await InsertRuleAsync(connection, transaction, kind, pattern, id, nowUtc, ct).ConfigureAwait(false);
+                        ruleIds.Add(await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+                            "SELECT last_insert_rowid()", transaction: transaction, cancellationToken: ct)).ConfigureAwait(false));
+                    }
+                }
+                else
+                {
+                    var previous = await AssignAsync(connection, transaction, move.FileNames, id, nowUtc, ct).ConfigureAwait(false);
+                    assignments.Add(new FileAssignment(name, previous, CreatedCreator: false, WasIgnored: false));
+                }
+            }
+
+            transaction.Commit();
+            return new GroupMoveResult(ruleIds, assignments, [.. newCreators.Distinct(StringComparer.OrdinalIgnoreCase)],
+                [.. wereIgnored.Distinct(StringComparer.OrdinalIgnoreCase)], wasUnknown);
+        }, ct);
+    }
+
+    /// <summary>
+    /// Undoes <see cref="MoveGroupsAsync"/> in one transaction: its rules go, each assigned file goes back to its earlier
+    /// creator (or the detector), names it took off the "Move to Unknown" and "Not a creator" lists go back on them, and
+    /// creators it confirmed are unconfirmed again unless a rule points at them by now.
+    /// </summary>
+    public Task UndoGroupsAsync(GroupMoveResult result, DateTime nowUtc, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return database.RunAsync(async connection =>
+        {
+            using var transaction = connection.BeginTransaction();
+            foreach (var id in result.AddedRuleIds)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    "DELETE FROM creator_rules WHERE id = @id", new { id }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+            }
+
+            foreach (var assignment in result.Assignments)
+            {
+                await RestoreAsync(connection, transaction, assignment, nowUtc, ct).ConfigureAwait(false);
+            }
+
+            await InsertUnattributedAsync(connection, transaction, result.WasUnknown, nowUtc, ct).ConfigureAwait(false);
+            foreach (var name in result.NewCreators)
+            {
+                await DeleteIfUnusedAsync(connection, transaction, CreatorNames.KeyOf(name), ct).ConfigureAwait(false);
+            }
+
+            foreach (var name in result.WereIgnored)
+            {
+                await IgnoreAgainAsync(connection, transaction, name, nowUtc, ct).ConfigureAwait(false);
+            }
+
+            transaction.Commit();
+            return 0;
+        }, ct);
+    }
+
+    /// <summary>Puts each file name of <paramref name="assignment"/> back with its earlier creator, or with the detector.</summary>
+    private static async Task RestoreAsync(
+        SqliteConnection connection, SqliteTransaction transaction, FileAssignment assignment, DateTime nowUtc, CancellationToken ct)
+    {
+        await RemoveFileRulesAsync(connection, transaction, [.. assignment.Previous.Keys], ct).ConfigureAwait(false);
+        await RemoveUnattributedAsync(connection, transaction, [.. assignment.Previous.Keys], ct).ConfigureAwait(false);
+        foreach (var group in assignment.Previous.GroupBy(p => p.Value, StringComparer.Ordinal))
+        {
+            if (group.Key is { } earlier)
+            {
+                var id = await GetOrCreateAsync(connection, transaction, earlier, rename: false, nowUtc, ct).ConfigureAwait(false);
+                await AssignAsync(connection, transaction, [.. group.Select(p => p.Key)], id, nowUtc, ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Unconfirms a creator again, unless a rule (or a moved file) points at it.</summary>
+    private static Task<int> DeleteIfUnusedAsync(SqliteConnection connection, SqliteTransaction transaction, string key, CancellationToken ct) =>
+        connection.ExecuteAsync(new CommandDefinition(
+            """
+            DELETE FROM creators
+            WHERE name_key = @key AND NOT EXISTS (SELECT 1 FROM creator_rules r WHERE r.creator_id = creators.id)
+            """, new { key }, transaction, cancellationToken: ct));
+
+    /// <summary>Puts a name back on the "Not a creator" list, unless it is a confirmed creator by now.</summary>
+    private static Task<int> IgnoreAgainAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string name, DateTime nowUtc, CancellationToken ct) =>
+        connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO ignored_creator_names (name, name_key, created_utc)
+            SELECT @name, @key, @now WHERE NOT EXISTS (SELECT 1 FROM creators WHERE name_key = @key)
+            ON CONFLICT (name_key) DO NOTHING
+            """, new { name, key = CreatorNames.KeyOf(name), now = nowUtc.Ticks }, transaction, cancellationToken: ct));
+
     private static async Task<long> GetOrCreateAsync(
         SqliteConnection connection, SqliteTransaction transaction, string name, bool rename, DateTime nowUtc, CancellationToken ct)
     {
@@ -309,6 +447,42 @@ public sealed class CreatorRepository(Database database)
 
         return previous;
     }
+
+    /// <summary>Takes these file names off the "Move to Unknown" list; returns the ones that were on it, as stored.</summary>
+    private static async Task<List<string>> RemoveUnattributedAsync(
+        SqliteConnection connection, SqliteTransaction transaction, IReadOnlyCollection<string> fileNames, CancellationToken ct)
+    {
+        var removed = new List<string>();
+        foreach (var key in fileNames.Where(n => !string.IsNullOrWhiteSpace(n)).Select(FileKeyOf).Distinct(StringComparer.Ordinal))
+        {
+            var name = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+                "DELETE FROM unattributed_files WHERE file_key = @key RETURNING file_name",
+                new { key }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+            if (name is not null)
+            {
+                removed.Add(name);
+            }
+        }
+
+        return removed;
+    }
+
+    private static async Task InsertUnattributedAsync(
+        SqliteConnection connection, SqliteTransaction transaction, IReadOnlyCollection<string> fileNames, DateTime nowUtc, CancellationToken ct)
+    {
+        foreach (var fileName in fileNames.Where(n => !string.IsNullOrWhiteSpace(n)))
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                INSERT INTO unattributed_files (file_name, file_key, created_utc) VALUES (@fileName, @key, @now)
+                ON CONFLICT (file_key) DO NOTHING
+                """,
+                new { fileName = fileName.Trim(), key = FileKeyOf(fileName), now = nowUtc.Ticks }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>One key per file name, ignoring case beyond A-Z (which is all SQLite's NOCASE folds).</summary>
+    private static string FileKeyOf(string fileName) => fileName.Trim().ToUpperInvariant();
 
     /// <summary><paramref name="table"/> is one of ours, never user input.</summary>
     private static Task<bool> ExistsAsync(SqliteConnection connection, SqliteTransaction transaction, string table, string key, CancellationToken ct) =>

@@ -241,4 +241,115 @@ public sealed class CreatorRepositoryTests : IAsyncLifetime, IDisposable
 
         Assert.Equal("BellaRose Sims", CreatorDetector.Detect([new("a.package")], await _creators.GetRuleSetAsync())[0]?.Name);
     }
+
+    [Fact]
+    public async Task MoveToUnknown_ReplacesAMove_AndTheDetectorGivesTheFileNoCreator()
+    {
+        await _creators.AssignFilesAsync(["simsTrouble_top.package"], "Bella", Now);
+
+        var change = await _creators.MoveToUnknownAsync(["SIMSTROUBLE_top.package", "simsTrouble_skirt.package"], Now);
+
+        Assert.Equal("", change.Creator);
+        Assert.Equal(new Dictionary<string, string?> { ["SIMSTROUBLE_top.package"] = "Bella", ["simsTrouble_skirt.package"] = null }, change.Previous);
+        var set = await _creators.GetRuleSetAsync();
+        Assert.Empty(set.Rules);
+        Assert.Equal(["SIMSTROUBLE_top.package", "simsTrouble_skirt.package"], set.UnknownFiles);
+        var matches = CreatorDetector.Detect([new(@"simsTrouble\simsTrouble_top.package"), new(@"simsTrouble\simsTrouble_dress.package")], set);
+        Assert.Null(matches[0]);
+        Assert.Equal("simsTrouble", matches[1]?.Name);
+    }
+
+    [Fact]
+    public async Task MoveToUnknown_IsUndone_AndMovingOrResetting_TakesAFileOffTheList()
+    {
+        await _creators.AssignFilesAsync(["a.package"], "Bella", Now);
+        var toUnknown = await _creators.MoveToUnknownAsync(["a.package", "b.package"], Now);
+
+        await _creators.RestoreFilesAsync(toUnknown, Now);
+
+        var set = await _creators.GetRuleSetAsync();
+        Assert.Empty(set.UnknownFiles);
+        Assert.Equal(("a.package", "Bella"), Assert.Single(set.Rules) is var r ? (r.Pattern, r.Creator) : default);
+
+        await _creators.MoveToUnknownAsync(["a.package", "b.package"], Now);
+        var toSundae = await _creators.AssignFilesAsync(["A.package"], "Sundae", Now);
+        await _creators.ResetFilesAsync(["b.package"]);
+
+        Assert.Equal(["a.package"], toSundae.WasUnknown);
+        Assert.Empty((await _creators.GetRuleSetAsync()).UnknownFiles);
+
+        await _creators.RestoreFilesAsync(toSundae, Now); // undoing the move puts it back on the Unknown list
+
+        Assert.Equal(["a.package"], (await _creators.GetRuleSetAsync()).UnknownFiles);
+    }
+
+    [Fact]
+    public async Task MoveGroups_WithARule_IsUndoneExactly_AndUnconfirmsANewCreator()
+    {
+        await _creators.MoveToUnknownAsync(["PC_lamp.package"], Now);
+
+        var result = await _creators.MoveGroupsAsync(
+            [new GroupMove("Peachy", ["PC_lamp.package", "PC_rug.package"], CreatorRuleKind.Prefix, "PC_")], Now);
+
+        var set = await _creators.GetRuleSetAsync();
+        Assert.Equal(["Peachy"], set.KnownCreators);
+        Assert.Empty(set.UnknownFiles); // the rule can claim the file the user had sent to Unknown
+        Assert.Equal("Peachy", CreatorDetector.Detect([new("PC_lamp.package")], set)[0]?.Name);
+
+        await _creators.UndoGroupsAsync(result, Now);
+
+        set = await _creators.GetRuleSetAsync();
+        Assert.Empty(set.Rules);
+        Assert.Empty(set.KnownCreators); // it was only a suggestion before
+        Assert.Equal(["PC_lamp.package"], set.UnknownFiles);
+    }
+
+    [Fact]
+    public async Task UndoingAGroupMove_KeepsARuleThatWasAlreadyThere_AndAConfirmedCreator()
+    {
+        await _creators.AddRuleAsync(CreatorRuleKind.Prefix, "PC_", "Peachy", Now);
+
+        var result = await _creators.MoveGroupsAsync([new GroupMove("Peachy", ["PC_lamp.package"], CreatorRuleKind.Prefix, "PC_")], Now);
+        Assert.Empty(result.AddedRuleIds);
+        await _creators.UndoGroupsAsync(result, Now);
+
+        var set = await _creators.GetRuleSetAsync();
+        Assert.Equal(("PC_", "Peachy"), Assert.Single(set.Rules) is var r ? (r.Pattern, r.Creator) : default);
+        Assert.Equal(["Peachy"], set.KnownCreators);
+    }
+
+    [Fact]
+    public async Task MoveGroups_WithoutARule_AssignsEachFile_AndUndoRestoresThemAndTheNotCreatorList()
+    {
+        await _creators.AssignFilesAsync(["desk.package"], "Bella", Now);
+        await _creators.IgnoreAsync("iStudy", Now);
+
+        var result = await _creators.MoveGroupsAsync(
+            [new GroupMove("iStudy", ["desk.package", "book.package"]), new GroupMove("Sundae", ["cake.package"])], Now);
+
+        var set = await _creators.GetRuleSetAsync();
+        Assert.Equal(["Bella", "iStudy", "Sundae"], set.KnownCreators.Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Empty(set.NotCreators);
+        Assert.Equal("iStudy", CreatorDetector.Detect([new("desk.package")], set)[0]?.Name);
+
+        await _creators.UndoGroupsAsync(result, Now);
+
+        set = await _creators.GetRuleSetAsync();
+        Assert.Equal(("desk.package", "Bella"), Assert.Single(set.Rules) is var r ? (r.Pattern, r.Creator) : default);
+        Assert.Equal(["Bella"], set.KnownCreators);
+        Assert.Equal(["iStudy"], set.NotCreators);
+    }
+
+    [Fact]
+    public async Task AFileSentToUnknown_BeatsTheUsersOwnPrefixAndFolderRules()
+    {
+        await _creators.AddRuleAsync(CreatorRuleKind.Prefix, "PC_", "Peachy", Now);
+        await _creators.AddRuleAsync(CreatorRuleKind.Folder, "Peachy", "Peachy", Now);
+        await _creators.MoveToUnknownAsync(["PC_lamp.package"], Now);
+
+        var matches = CreatorDetector.Detect([new(@"Peachy\PC_lamp.package"), new(@"Peachy\PC_rug.package")], await _creators.GetRuleSetAsync());
+
+        Assert.Null(matches[0]);
+        Assert.Equal("Peachy", matches[1]?.Name);
+    }
 }

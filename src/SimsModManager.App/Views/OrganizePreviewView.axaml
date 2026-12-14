@@ -224,7 +224,22 @@
                 <TextBlock Text="Everything is already where this template puts it: there is nothing to move." TextWrapping="Wrap" />
             </Border>
 
-            <Grid ColumnDefinitions="*,12,*" Margin="0,14,0,0">
+            <!-- Both trees at once: open or close every folder, and keep the two sides opening the same folders -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+                <Button Classes="secondary sm" Content="Expand all" Command="{Binding ExpandAllCommand}"
+                        ToolTip.Tip="Open every folder in both trees, down to the files" />
+                <Button Classes="secondary sm" Content="Collapse all" Command="{Binding CollapseAllCommand}"
+                        ToolTip.Tip="Close every folder in both trees" />
+                <ToggleButton Classes="check" IsChecked="{Binding KeepTreesInStep}" Margin="6,0,0,0"
+                              ToolTip.Tip="Opening a folder on one side opens the folder with the same path on the other">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Classes="cbox" Classes.on="{Binding KeepTreesInStep}" Margin="0,0,8,0"><Path Classes="tick" /></Border>
+                        <TextBlock Text="Keep Before and After in step" FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ToggleButton>
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,12,*" Margin="0,12,0,0">
                 <Border Classes="treeCol">
                     <DockPanel>
                         <Border Classes="treeHead" DockPanel.Dock="Top">

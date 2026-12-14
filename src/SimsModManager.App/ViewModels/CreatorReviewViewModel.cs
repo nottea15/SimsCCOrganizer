@@ -15,12 +15,23 @@ public enum CreatorFilter
     Confirmed,
 }
 
+/// <summary>What the Unknown panel shows: its groups, its loose files, or the files of one group.</summary>
+public enum UnknownPanelView
+{
+    Groups,
+    LooseFiles,
+    Group,
+}
+
 /// <summary>
 /// The Organize wizard's "Review detected creators" step (Figma frame 03, row actions in design/creator-actions.html).
 /// Detects creators over the library's files with the saved rules, shows one row per creator and the Unknown panel,
 /// and saves each correction at once as a rule (they apply to every later load and scan, not only to this organize
-/// run), then detects again. Corrections: Confirm, Rename / Merge into, "Not a creator", ticking files and "Move
-/// to…" (an existing or a new creator), rules for unknown clusters. The last one can be undone from the notice bar.
+/// run), then detects again. Corrections: Confirm (one, or ticked ones), Rename / Merge into, "Not a creator", files
+/// moved with "Move to…" (an existing or a new creator) or "Move to Unknown", and groups of unknown files moved to a
+/// creator (with a rule for later scans when one can claim them). The last one can be undone from the notice bar.
+/// The words are the same everywhere: "Move to…" for files and groups, "Merge into…" for a whole creator, "ticked"
+/// for what the selection bars act on, one picker for every choice of creator.
 /// </summary>
 public sealed partial class CreatorReviewViewModel(
     CreatorRepository creators, IReadOnlyList<IndexedFile> files, TimeProvider time, ILogger logger, CategoryLabels? names = null) : ViewModelBase
@@ -28,10 +39,11 @@ public sealed partial class CreatorReviewViewModel(
     /// <summary>The library's category names, for the file tags.</summary>
     internal CategoryLabels Names { get; } = names ?? CategoryLabels.Default;
 
-    /// <summary>The Unknown panel lists this many loose files, then "and N more".</summary>
-    public const int MaxLooseFiles = 40;
+    /// <summary>Opening or closing a creator with more files than this replaces the table's list instead of updating it.</summary>
+    private const int ResetLinesAbove = 300;
 
-    private const string MoveNote = "Remembered for these file names, so they stay with the creator after rescans and moves.";
+    private const string MoveNote = "One-off: only these files, remembered by file name, so they stay put after rescans and moves.";
+    private const string GroupNote = "Without a rule, only the files in the group now are moved.";
 
     private IReadOnlyList<CreatorRowViewModel> _allRows = [];
     private List<ReviewFile> _reviewFiles = [];
@@ -41,14 +53,31 @@ public sealed partial class CreatorReviewViewModel(
     private readonly HashSet<int> _selected = [];
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private readonly HashSet<string> _checked = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _checkedClusters = new(StringComparer.Ordinal);
+    private Dictionary<string, List<int>> _byFolder = [];
     private bool _selecting;
+    /// <summary>File names the user sent to Unknown (from the rule set): their loose line offers Reset.</summary>
+    private HashSet<string> _unknownByYou = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool _building;
     private Func<Task>? _undo;
 
     private readonly ObservableCollection<CreatorRowViewModel> _rows = [];
 
     /// <summary>The rows shown (filtered and sorted). Updated in place, so rows that stay keep their controls.</summary>
     public IReadOnlyList<CreatorRowViewModel> Rows => _rows;
+
+    /// <summary>
+    /// What the table's virtualized list shows: each creator row and, under an opened one, its
+    /// <see cref="CreatorFilesHeader"/> and every file. One flat list, so a creator with thousands of files only
+    /// builds controls for the lines on screen.
+    /// </summary>
+    [ObservableProperty]
+    public partial ObservableCollection<object> Lines { get; private set; } = [];
+
     public IReadOnlyList<UnknownClusterViewModel> Clusters { get; private set; } = [];
+
+    /// <summary>Every unknown file no group took (all of them: the panel's list is virtualized).</summary>
     public IReadOnlyList<CreatorFileViewModel> LooseFiles { get; private set; } = [];
 
     /// <summary>The "Not creators" chips at the bottom of the Unknown panel.</summary>
@@ -96,15 +125,16 @@ public sealed partial class CreatorReviewViewModel(
     public partial int SelectedCount { get; private set; }
 
     public bool HasSelection => SelectedCount > 0;
-    public string SelectionText => SelectedCount == 1 ? "1 file selected" : $"{SelectedCount.ToString("N0", CultureInfo.CurrentCulture)} files selected";
+    public string SelectionText => SelectedCount == 1 ? "1 file ticked" : $"{SelectedCount.ToString("N0", CultureInfo.CurrentCulture)} files ticked";
 
-    /// <summary>Ticked loose files: the Unknown panel's own "Assign to…" bar.</summary>
+    /// <summary>Ticked files in the Unknown panel's list: the panel's own "Move to…" bar.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLooseSelection), nameof(LooseSelectionText))]
+    [NotifyCanExecuteChangedFor(nameof(MoveSelectedLooseCommand))]
     public partial int SelectedLooseCount { get; private set; }
 
     public bool HasLooseSelection => SelectedLooseCount > 0;
-    public string LooseSelectionText => $"{SelectedLooseCount.ToString("N0", CultureInfo.CurrentCulture)} selected";
+    public string LooseSelectionText => $"{SelectedLooseCount.ToString("N0", CultureInfo.CurrentCulture)} ticked";
 
     /// <summary>Ticked creators (hidden by the filter too): the "Confirm N" bar.</summary>
     [ObservableProperty]
@@ -113,8 +143,132 @@ public sealed partial class CreatorReviewViewModel(
     public partial int CheckedCount { get; private set; }
 
     public bool HasCheckedCreators => CheckedCount > 0;
-    public string CheckedText => CheckedCount == 1 ? "1 creator selected" : $"{CheckedCount.ToString("N0", CultureInfo.CurrentCulture)} creators selected";
+    public string CheckedText => CheckedCount == 1 ? "1 creator ticked" : $"{CheckedCount.ToString("N0", CultureInfo.CurrentCulture)} creators ticked";
     public string ConfirmCheckedText => $"✓ Confirm {CheckedCount.ToString("N0", CultureInfo.CurrentCulture)}";
+
+    /// <summary>"1 is under 70% sure": ticked creators the selection bar asks to check before confirming.</summary>
+    [ObservableProperty]
+    public partial string CheckedUnsureText { get; private set; } = "";
+
+    /// <summary>"Tick ≥ 85% (N)": unconfirmed creators that sure, not ticked yet.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TickSureCommand))]
+    public partial int SureCount { get; private set; }
+
+    public string TickSureText => $"Tick ≥ {Labels.HighConfidencePercent}% ({SureCount.ToString("N0", CultureInfo.CurrentCulture)})";
+
+    partial void OnSureCountChanged(int value) => OnPropertyChanged(nameof(TickSureText));
+
+    // ----- The Unknown panel -----
+
+    /// <summary>The panel takes most of the width (the table hides its Sources and Samples columns).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WidenText))]
+    public partial bool IsUnknownWide { get; private set; }
+
+    public string WidenText => IsUnknownWide ? "Narrow" : "Widen";
+
+    partial void OnIsUnknownWideChanged(bool value)
+    {
+        foreach (var row in _allRows)
+        {
+            row.IsCompact = value;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleUnknownWide() => IsUnknownWide = !IsUnknownWide;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGroupsView), nameof(IsLooseView), nameof(IsGroupView), nameof(IsFilesView))]
+    public partial UnknownPanelView PanelView { get; private set; }
+
+    public bool IsGroupsView => PanelView == UnknownPanelView.Groups;
+    public bool IsLooseView => PanelView == UnknownPanelView.LooseFiles;
+    public bool IsGroupView => PanelView == UnknownPanelView.Group;
+    public bool IsFilesView => PanelView != UnknownPanelView.Groups;
+
+    /// <summary>The group whose files the panel shows (<see cref="UnknownPanelView.Group"/>).</summary>
+    [ObservableProperty]
+    public partial UnknownClusterViewModel? OpenedCluster { get; private set; }
+
+    /// <summary>The files the panel lists: its loose files, or the opened group's.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<CreatorFileViewModel> PanelFiles { get; private set; } = [];
+
+    [ObservableProperty]
+    public partial string GroupsTabText { get; private set; } = "Groups";
+
+    [ObservableProperty]
+    public partial string LooseTabText { get; private set; } = "Loose files";
+
+    /// <summary>"Unknown creator · 812 files".</summary>
+    [ObservableProperty]
+    public partial string UnknownHeader { get; private set; } = "Unknown creator";
+
+    /// <summary>The share of the library's files that have a creator: the panel's progress bar.</summary>
+    [ObservableProperty]
+    public partial double SortedFill { get; private set; }
+
+    [ObservableProperty]
+    public partial string SortedText { get; private set; } = "";
+
+    /// <summary>No unknown file is left: the panel says so instead of listing nothing.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnknown))]
+    public partial bool IsAllSorted { get; private set; }
+
+    public bool HasUnknown => !IsAllSorted;
+
+    [RelayCommand]
+    private void ShowGroups()
+    {
+        OpenedCluster = null;
+        PanelView = UnknownPanelView.Groups;
+        PanelFiles = [];
+    }
+
+    [RelayCommand]
+    private void ShowLooseFiles()
+    {
+        OpenedCluster = null;
+        PanelView = UnknownPanelView.LooseFiles;
+        PanelFiles = LooseFiles;
+        UpdateSelectionCounts();
+    }
+
+    internal void OpenCluster(UnknownClusterViewModel cluster)
+    {
+        OpenedCluster = cluster;
+        PanelView = UnknownPanelView.Group;
+        PanelFiles = MakeClusterFiles(cluster);
+        UpdateSelectionCounts();
+    }
+
+    /// <summary>Ticked groups: the panel's "Move N groups" bar.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCheckedClusters))]
+    [NotifyCanExecuteChangedFor(nameof(MoveCheckedClustersCommand), nameof(MoveCheckedClustersToSuggestionsCommand))]
+    public partial int CheckedClusterCount { get; private set; }
+
+    public bool HasCheckedClusters => CheckedClusterCount > 0;
+
+    [ObservableProperty]
+    public partial string CheckedClustersText { get; private set; } = "";
+
+    /// <summary>Every ticked group has a suggestion: "Move to suggested" can move them all.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(MoveCheckedClustersToSuggestionsCommand))]
+    public partial bool CheckedClustersAllSuggested { get; private set; }
+
+    /// <summary>"Tick ≥ 85% (N)" for groups: those with a sure suggestion, not ticked yet.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TickSureClustersCommand))]
+    public partial int SureClusterCount { get; private set; }
+
+    public string TickSureClustersText => $"Tick ≥ {Labels.HighConfidencePercent}% ({SureClusterCount.ToString("N0", CultureInfo.CurrentCulture)})";
+
+    partial void OnSureClusterCountChanged(int value) => OnPropertyChanged(nameof(TickSureClustersText));
 
     /// <summary>The table header's box: every unconfirmed creator shown is ticked, some are, or none.</summary>
     [ObservableProperty]
@@ -137,7 +291,7 @@ public sealed partial class CreatorReviewViewModel(
     public partial string AllText { get; private set; } = "All";
 
     [ObservableProperty]
-    public partial string NeedsReviewText { get; private set; } = "Needs review";
+    public partial string NeedsReviewText { get; private set; } = "To review";
 
     [ObservableProperty]
     public partial string ConfirmedText { get; private set; } = "Confirmed";
@@ -145,8 +299,6 @@ public sealed partial class CreatorReviewViewModel(
     [ObservableProperty]
     public partial string UnknownTitle { get; private set; } = "Unknown creator";
 
-    [ObservableProperty]
-    public partial string MoreLooseText { get; private set; } = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAll), nameof(IsNeedsReview), nameof(IsConfirmedFilter))]
@@ -205,6 +357,7 @@ public sealed partial class CreatorReviewViewModel(
     private async Task DetectAsync()
     {
         var rules = await creators.GetRuleSetAsync();
+        _unknownByYou = rules.UnknownFiles.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var (review, reviewFiles) = await Task.Run(() =>
         {
             var matches = CreatorDetector.Detect([.. files.Select(f => new CreatorInput(f.RelativePath, f.Zone))], rules);
@@ -214,8 +367,12 @@ public sealed partial class CreatorReviewViewModel(
 
         _reviewFiles = reviewFiles;
         _knownCreators = rules.KnownCreators;
+        _byFolder = Enumerable.Range(0, reviewFiles.Count)
+            .GroupBy(i => FolderOf(reviewFiles[i].RelativePath), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         _checked.IntersectWith(review.Creators.Where(c => !c.IsConfirmed).Select(c => c.Key)); // confirmed ones lose their tick
         _selecting = true; // building rows and files restores their ticks; count once at the end
+        _building = true; // opened rows list their files; the table's lines are built once, at the end
         try
         {
             // A creator that is still there keeps its row (and the controls showing it); only new creators get rows.
@@ -233,22 +390,37 @@ public sealed partial class CreatorReviewViewModel(
                 }
                 else
                 {
-                    row = new CreatorRowViewModel(c, this) { IsExpanded = _expanded.Contains(c.Key) };
+                    row = new CreatorRowViewModel(c, this) { IsCompact = IsUnknownWide, IsExpanded = _expanded.Contains(c.Key) };
                 }
 
                 row.IsChecked = _checked.Contains(c.Key);
                 return row;
             })];
-            LooseFiles = [.. review.LooseFiles.Take(MaxLooseFiles).Select(i => MakeFile(i, row: null))];
+            LooseFiles = [.. review.LooseFiles.Select(i => MakeFile(i, row: null))];
+
+            var opened = OpenedCluster?.Label;
+            _checkedClusters.IntersectWith(review.Clusters.Select(c => c.Label));
+            Clusters = [.. review.Clusters.Select(c => new UnknownClusterViewModel(c, this) { IsChecked = _checkedClusters.Contains(c.Label) })];
+            OpenedCluster = Clusters.FirstOrDefault(c => c.Label == opened);
+            if (PanelView == UnknownPanelView.Group && OpenedCluster is null)
+            {
+                PanelView = UnknownPanelView.Groups; // the group is gone: moved, or claimed by a rule
+            }
+
+            PanelFiles = PanelView switch
+            {
+                UnknownPanelView.LooseFiles => LooseFiles,
+                UnknownPanelView.Group when OpenedCluster is { } cluster => MakeClusterFiles(cluster),
+                _ => [],
+            };
         }
         finally
         {
             _selecting = false;
+            _building = false;
         }
 
-        Clusters = [.. review.Clusters.Select(c => new UnknownClusterViewModel(c, this))];
         IgnoredNames = [.. rules.NotCreators.Select(n => new IgnoredName(n, new AsyncRelayCommand(() => RestoreNameAsync(n))))];
-        MoreLooseText = review.LooseFiles.Count > MaxLooseFiles ? $"and {review.LooseFiles.Count - MaxLooseFiles:N0} more" : "";
         OnPropertyChanged(nameof(Clusters));
         OnPropertyChanged(nameof(LooseFiles));
         OnPropertyChanged(nameof(IgnoredNames));
@@ -257,18 +429,43 @@ public sealed partial class CreatorReviewViewModel(
         var confirmed = _allRows.Count(r => r.IsConfirmed);
         var needsReview = _allRows.Count(r => r.NeedsReview);
         AllText = $"All {_allRows.Count:N0}";
-        NeedsReviewText = $"Needs review {needsReview:N0}";
+        NeedsReviewText = $"To review {needsReview:N0}";
         ConfirmedText = $"Confirmed {confirmed:N0}";
         Subtitle = $"{Plural(_allRows.Count, "creator")} found · {needsReview:N0} need a look · corrections become reusable rules";
         UnknownTitle = $"Unknown creator – {Plural(review.UnknownFiles, "file")}";
+        UnknownHeader = $"Unknown creator · {Plural(review.UnknownFiles, "file")}";
+        GroupsTabText = $"Groups {Clusters.Count:N0}";
+        LooseTabText = $"Loose files {LooseFiles.Count:N0}";
+        SortedFill = files.Count == 0 ? 1 : 1 - (double)review.UnknownFiles / files.Count;
+        SortedText = $"{(int)Math.Floor(SortedFill * 100)}% sorted";
+        IsAllSorted = review.UnknownFiles == 0;
         FooterText = $"{confirmed:N0} confirmed · {_allRows.Count - confirmed:N0} pending · {review.UnknownFiles:N0} unknown → _Unknown Creator";
         ApplyView();
         UpdateSelectionCounts();
+        UpdateClusterChecks();
     }
 
-    [RelayCommand]
-    private Task ConfirmAllHighAsync() =>
-        ConfirmManyAsync([.. _allRows.Where(r => !r.IsConfirmed && r.Summary.Confidence >= CreatorSummary.HighConfidence).Select(r => r.Name)]);
+    /// <summary>"Tick ≥ 85%": ticks every unconfirmed creator that sure (the filter's hidden ones too); "Confirm N" then confirms them.</summary>
+    [RelayCommand(CanExecute = nameof(HasSure))]
+    private void TickSure()
+    {
+        _selecting = true;
+        try
+        {
+            foreach (var row in _allRows.Where(r => r.CanCheck && r.Summary.Confidence >= CreatorSummary.HighConfidence))
+            {
+                row.IsChecked = true;
+            }
+        }
+        finally
+        {
+            _selecting = false;
+        }
+
+        UpdateCreatorChecks();
+    }
+
+    private bool HasSure() => SureCount > 0;
 
     /// <summary>The selection bar's "Confirm N": every ticked creator, the ones the filter hides too.</summary>
     [RelayCommand(CanExecute = nameof(HasCheckedCreators))]
@@ -354,6 +551,14 @@ public sealed partial class CreatorReviewViewModel(
     private void UpdateCreatorChecks()
     {
         CheckedCount = _checked.Count;
+        var unsure = _allRows.Count(r => r.IsUnsureTicked);
+        CheckedUnsureText = unsure switch
+        {
+            0 => "",
+            1 => $"1 is under {CreatorRowViewModel.UnsurePercent}% sure: check it first",
+            _ => $"{unsure:N0} are under {CreatorRowViewModel.UnsurePercent}% sure: check them first",
+        };
+        SureCount = _allRows.Count(r => r.CanCheck && !r.IsChecked && r.Summary.Confidence >= CreatorSummary.HighConfidence);
         var checkable = Rows.Where(r => r.CanCheck).ToList();
         HasCheckableRows = checkable.Count > 0;
         AllCreatorsOn = HasCheckableRows && checkable.All(r => r.IsChecked);
@@ -374,21 +579,165 @@ public sealed partial class CreatorReviewViewModel(
 
     internal Task MergeAsync(string from, string into) => SaveAsync(() => creators.MergeAsync(from, into, Now));
 
-    internal Task AssignAsync(UnknownClusterViewModel cluster) => SaveAsync(() =>
+    // ----- Groups of unknown files -----
+
+    internal void OnClusterChecked(UnknownClusterViewModel cluster, bool isChecked)
     {
-        if (cluster.Cluster is { Suggestion: { } name, RuleKind: CreatorRuleKind.Prefix, RulePattern: { } prefix })
+        if (isChecked)
         {
-            return creators.AddRuleAsync(CreatorRuleKind.Prefix, prefix, name, Now);
+            _checkedClusters.Add(cluster.Label);
+        }
+        else
+        {
+            _checkedClusters.Remove(cluster.Label);
         }
 
-        // A folder, zip or zip-majority suggestion: confirming the name is enough, the detector then trusts it.
-        return cluster.Cluster.Suggestion is { } suggested ? creators.ConfirmAsync([suggested], Now) : Task.CompletedTask;
-    });
+        if (!_selecting)
+        {
+            UpdateClusterChecks();
+        }
+    }
 
-    internal Task CreateRuleAsync(UnknownClusterViewModel cluster, string creator) => SaveAsync(() =>
-        cluster.Cluster is { RuleKind: { } kind, RulePattern: { } pattern }
-            ? creators.AddRuleAsync(kind, pattern, creator, Now)
-            : Task.CompletedTask);
+    private void UpdateClusterChecks()
+    {
+        var ticked = Clusters.Where(c => c.IsChecked).ToList();
+        CheckedClusterCount = ticked.Count;
+        CheckedClustersText = ticked.Count == 0 ? ""
+            : $"{Plural(ticked.Count, "group")} ticked · {Plural(ticked.Sum(c => c.Cluster.Files.Count), "file")}";
+        CheckedClustersAllSuggested = ticked.Count > 0 && ticked.All(c => c.HasSuggestion);
+        SureClusterCount = Clusters.Count(c => c.IsSure && !c.IsChecked);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSureClusters))]
+    private void TickSureClusters()
+    {
+        _selecting = true;
+        try
+        {
+            foreach (var cluster in Clusters.Where(c => c.IsSure))
+            {
+                cluster.IsChecked = true;
+            }
+        }
+        finally
+        {
+            _selecting = false;
+        }
+
+        UpdateClusterChecks();
+    }
+
+    private bool HasSureClusters() => SureClusterCount > 0;
+
+    [RelayCommand(CanExecute = nameof(HasCheckedClusters))]
+    private void MoveCheckedClusters() => OpenMoveClusters([.. Clusters.Where(c => c.IsChecked)]);
+
+    /// <summary>Each ticked group to its own suggestion, with a rule where one can claim it.</summary>
+    [RelayCommand(CanExecute = nameof(CheckedClustersAllSuggested))]
+    private Task MoveCheckedClustersToSuggestionsAsync() =>
+        MoveClustersAsync([.. Clusters.Where(c => c.IsChecked)], creator: null, makeRule: true);
+
+    /// <summary>The picker for one group or the ticked ones, with "Make a rule" when a rule can claim them.</summary>
+    internal void OpenMoveClusters(IReadOnlyList<UnknownClusterViewModel> clusters)
+    {
+        if (clusters.Count == 0)
+        {
+            return;
+        }
+
+        var fileCount = clusters.Sum(c => c.Cluster.Files.Count);
+        var title = clusters.Count == 1
+            ? $"Move group {clusters[0].Label} ({Plural(fileCount, "file")}) to"
+            : $"Move {Plural(clusters.Count, "group")} ({Plural(fileCount, "file")}) to";
+        var suggested = clusters.Select(c => c.Cluster.Suggestion).Distinct(StringComparer.Ordinal).ToList() is [{ } one] ? one : null;
+        var ruleText = clusters.Count == 1
+            ? (clusters[0].CanMakeRule ? clusters[0].RuleText : null)
+            : clusters.Any(c => c.CanMakeRule) ? "Make rules for the groups a rule can claim, so later scans follow" : null;
+        CreatorPickerViewModel? picker = null;
+        picker = MakePicker(title, ruleText is null ? MoveNote : GroupNote, exceptKey: null,
+            creator => MoveClustersAsync(clusters, creator, picker?.MakeRule == true),
+            new PickerContext(suggested, suggested is null ? null : "suggested", Nearby(clusters.SelectMany(c => c.Cluster.Files), exceptKey: null)),
+            toUnknown: null, ruleText);
+        Picker = picker;
+    }
+
+    /// <summary>
+    /// Moves groups of unknown files to a creator (<paramref name="creator"/>; null: each to its own suggestion). With
+    /// <paramref name="makeRule"/>, a group a rule can claim gets the rule (later downloads follow); the rest are
+    /// moved by file name. One save, one notice, one Undo.
+    /// </summary>
+    internal async Task MoveClustersAsync(IReadOnlyList<UnknownClusterViewModel> clusters, string? creator, bool makeRule)
+    {
+        Picker = null;
+        var moved = clusters.Where(c => (creator ?? c.Cluster.Suggestion) is not null).ToList();
+        if (moved.Count == 0)
+        {
+            return;
+        }
+
+        // One Core call, one transaction: a failure halfway leaves nothing half-saved and nothing to undo.
+        var moves = moved.Select(cluster =>
+        {
+            var target = (creator ?? cluster.Cluster.Suggestion)!.Trim(); // filtered above
+            var names = cluster.Cluster.Files.Select(i => FileName(_reviewFiles[i].RelativePath)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return makeRule && cluster.Cluster is { RuleKind: { } kind, RulePattern: { } pattern }
+                ? new GroupMove(target, names, kind, pattern)
+                : new GroupMove(target, names);
+        }).ToList();
+        GroupMoveResult? result = null;
+        if (!await TrySaveAsync(async () =>
+        {
+            result = await creators.MoveGroupsAsync(moves, Now);
+            _checkedClusters.Clear();
+        }) || result is not { } done)
+        {
+            return;
+        }
+
+        var ruled = moves.Count(m => m.RuleKind is not null);
+        var files = moved.Sum(c => c.Cluster.Files.Count);
+        var what = moved.Count == 1 ? $"group {moved[0].Label} ({Plural(files, "file")})" : $"{Plural(moved.Count, "group")} ({Plural(files, "file")})";
+        var to = creator is not null ? $" to {creator.Trim()}" : moved.Count == 1 ? $" to {moved[0].Cluster.Suggestion}" : " to their suggested creators";
+        var rules = ruled switch
+        {
+            0 => "",
+            1 => " · rule saved for later scans",
+            _ => $" · {ruled:N0} rules saved for later scans",
+        };
+        SetNotice($"Moved {what}{to}{rules}.", () => creators.UndoGroupsAsync(done, Now));
+    }
+
+    private IReadOnlyList<CreatorFileViewModel> MakeClusterFiles(UnknownClusterViewModel cluster)
+    {
+        var wasSelecting = _selecting;
+        _selecting = true;
+        try
+        {
+            return [.. cluster.Cluster.Files.OrderBy(i => FileName(_reviewFiles[i].RelativePath), StringComparer.CurrentCultureIgnoreCase).Select(i => MakeFile(i, row: null))];
+        }
+        finally
+        {
+            _selecting = wasSelecting;
+        }
+    }
+
+    /// <summary>
+    /// Creators that already have files in the same folders as these files, most files first: the picker's
+    /// "Already in this folder" (a group of unknown files is often a creator's next download, saved next to the last).
+    /// </summary>
+    private List<(string Name, int Files)> Nearby(IEnumerable<int> indices, string? exceptKey)
+    {
+        var mine = indices.ToHashSet();
+        return [.. mine
+            .Select(i => FolderOf(_reviewFiles[i].RelativePath)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(folder => _byFolder.GetValueOrDefault(folder) ?? [])
+            .Where(i => !mine.Contains(i) && _reviewFiles[i].Match is { IsConfident: true })
+            .GroupBy(i => _reviewFiles[i].Match!.Key, StringComparer.Ordinal) // Where above: Match is non-null
+            .Where(g => g.Key != exceptKey)
+            .OrderByDescending(g => g.Count())
+            .Take(CreatorPickerViewModel.MaxNearby)
+            .Select(g => (_allRows.FirstOrDefault(r => r.Summary.Key == g.Key)?.Name ?? _reviewFiles[g.First()].Match!.Name, g.Count()))];
+    }
 
     // ----- Not a creator -----
 
@@ -444,7 +793,10 @@ public sealed partial class CreatorReviewViewModel(
     {
         var file = _reviewFiles[index];
         var match = file.Match;
-        var setByYou = match?.Evidence.Any(e => e.Signal == CreatorSignal.Assigned) == true;
+        // Assigned by "Move to…", or sent to Unknown by the user: either way Reset hands it back to the detector.
+        var setByYou = match is null
+            ? _unknownByYou.Contains(FileName(file.RelativePath))
+            : match.Evidence.Any(e => e.Signal == CreatorSignal.Assigned);
         return new CreatorFileViewModel(index, FileName(file.RelativePath), Names.Tag(file.Classification), FolderOf(file.RelativePath),
             match is null || setByYou ? "" : Labels.EvidenceList(match), setByYou, row, this)
         {
@@ -461,6 +813,46 @@ public sealed partial class CreatorReviewViewModel(
         else
         {
             _expanded.Remove(row.Summary.Key);
+        }
+
+        RebuildLines();
+    }
+
+    /// <summary>An opened row's file list changed (its filter, or a new detection): the table's lines follow.</summary>
+    internal void OnRowFilesChanged(CreatorRowViewModel row)
+    {
+        if (row.IsExpanded)
+        {
+            RebuildLines();
+        }
+    }
+
+    private void RebuildLines()
+    {
+        if (_building)
+        {
+            return;
+        }
+
+        var lines = new List<object>(_rows.Count);
+        foreach (var row in _rows)
+        {
+            lines.Add(row);
+            if (row.IsExpanded)
+            {
+                lines.Add(row.FilesHeader);
+                lines.AddRange(row.VisibleFiles);
+            }
+        }
+
+        // Opening a big creator adds thousands of lines: one reset is far cheaper than thousands of inserts.
+        if (Math.Abs(lines.Count - Lines.Count) > ResetLinesAbove)
+        {
+            Lines = new ObservableCollection<object>(lines);
+        }
+        else
+        {
+            Lines.SyncTo(lines);
         }
     }
 
@@ -509,12 +901,32 @@ public sealed partial class CreatorReviewViewModel(
     [RelayCommand]
     private void ClearSelection()
     {
-        SetSelected([.. _allRows.Where(r => r.IsExpanded).SelectMany(r => r.Files).Concat(LooseFiles).Where(f => f.IsSelected)], false);
+        SetSelected([.. _allRows.Where(r => r.IsExpanded).SelectMany(r => r.Files).Concat(LooseFiles).Concat(PanelFiles).Where(f => f.IsSelected)], false);
         _selected.Clear(); // files of closed rows too
         UpdateSelectionCounts();
     }
 
-    /// <summary>Escape: closes the picker, or else clears the ticks (files and creators).</summary>
+    [RelayCommand]
+    private void ClearCheckedClusters()
+    {
+        _selecting = true;
+        try
+        {
+            foreach (var cluster in Clusters)
+            {
+                cluster.IsChecked = false;
+            }
+        }
+        finally
+        {
+            _selecting = false;
+        }
+
+        _checkedClusters.Clear();
+        UpdateClusterChecks();
+    }
+
+    /// <summary>Escape: closes the picker, or else clears every tick (files, creators, groups).</summary>
     [RelayCommand]
     private void Escape()
     {
@@ -526,14 +938,41 @@ public sealed partial class CreatorReviewViewModel(
         {
             ClearSelection();
             ClearChecked();
+            ClearCheckedClusters();
         }
     }
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void MoveSelected()
+    private void MoveSelected() => OpenMoveFiles([.. _selected]);
+
+    /// <summary>The Unknown panel's own "Move to…": only the files ticked in the panel's list, as its bar counts them.</summary>
+    [RelayCommand(CanExecute = nameof(HasLooseSelection))]
+    private void MoveSelectedLoose() => OpenMoveFiles([.. PanelFiles.Where(f => f.IsSelected).Select(f => f.Index)]);
+
+    /// <summary>"Move to Unknown" for the ticked files: they leave their creators.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task MoveSelectedToUnknownAsync() => MoveToUnknownAsync([.. _selected]);
+
+    /// <summary>The hover "Move to…" on one file.</summary>
+    internal void OpenMoveFiles(IReadOnlyList<CreatorFileViewModel> files) => OpenMoveFiles([.. files.Select(f => f.Index)]);
+
+    /// <summary>The picker for these files: their suggestion (for unknown files), creators nearby, "Unknown creator", a new one.</summary>
+    private void OpenMoveFiles(IReadOnlyList<int> indices)
     {
-        var title = SelectedCount == 1 ? "Move 1 file to" : $"Move {SelectedCount.ToString("N0", CultureInfo.CurrentCulture)} files to";
-        OpenPicker(title, MoveNote, exceptKey: null, MoveSelectedToAsync);
+        if (indices.Count == 0)
+        {
+            return;
+        }
+
+        var title = indices.Count == 1 ? $"Move {FileName(_reviewFiles[indices[0]].RelativePath)} to" : $"Move {Plural(indices.Count, "file")} to";
+        var current = indices.Select(i => _reviewFiles[i].Match).Select(m => m is { IsConfident: true } ? m.Key : null).Distinct().ToList();
+        var exceptKey = current is [{ } only] ? only : null;
+        var suggestions = indices.Select(i => _reviewFiles[i].Match is { IsConfident: false } m ? m.Name : null).Distinct().ToList();
+        var suggested = suggestions is [{ } one] ? one : null;
+        var anyAttributed = current.Any(k => k is not null);
+        Picker = MakePicker(title, MoveNote, exceptKey, creator => MoveFilesToAsync(indices, creator),
+            new PickerContext(suggested, suggested is null ? null : "suggested", Nearby(indices, exceptKey)),
+            toUnknown: anyAttributed ? () => MoveToUnknownAsync(indices) : null, ruleText: null);
     }
 
     /// <summary>⋯ → Move files to…: every file of the row, ticked, then the picker.</summary>
@@ -547,34 +986,72 @@ public sealed partial class CreatorReviewViewModel(
 
     /// <summary>⋯ → Merge into…: the same picker, for the whole creator (its files and rules).</summary>
     internal void OpenMerge(CreatorRowViewModel row) =>
-        OpenPicker($"Merge {row.Name} into", "Its files and rules go to the creator you pick, like renaming it to that name.",
+        Picker = MakePicker($"Merge {row.Name} into", "Its files and rules go to the creator you pick, like renaming it to that name.",
             row.Summary.Key, into =>
             {
                 Picker = null;
                 return MergeAsync(row.Name, into);
-            });
+            },
+            new PickerContext(row.Summary.PossibleDuplicateOf, "same name", Nearby(row.Summary.Files, row.Summary.Key)), toUnknown: null, ruleText: null);
 
-    private async Task MoveSelectedToAsync(string creator)
+    private async Task MoveFilesToAsync(IReadOnlyList<int> indices, string creator)
     {
         Picker = null;
-        var fileNames = _selected.Select(i => FileName(_reviewFiles[i].RelativePath)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var count = _selected.Count;
+        var fileNames = indices.Select(i => FileName(_reviewFiles[i].RelativePath)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var emptied = EmptiedBy(indices, CreatorNames.KeyOf(creator));
         FileAssignment? previous = null;
         if (await TrySaveAsync(async () =>
         {
             previous = await creators.AssignFilesAsync(fileNames, creator, Now);
-            _selected.Clear(); // before the reload, which rebuilds the ticks from it
+            _selected.ExceptWith(indices); // before the reload, which rebuilds the ticks from it
         }) && previous is { } before)
         {
-            SetNotice(count == 1 ? $"Moved 1 file to {creator.Trim()}." : $"Moved {count:N0} files to {creator.Trim()}.",
-                () => creators.RestoreFilesAsync(before, Now));
+            SetNotice($"Moved {Plural(indices.Count, "file")} to {creator.Trim()}.{emptied}", () => creators.RestoreFilesAsync(before, Now));
         }
+    }
+
+    /// <summary>"Move to Unknown": the files leave their creators and get none, whatever their names say.</summary>
+    internal async Task MoveToUnknownAsync(IReadOnlyList<int> indices)
+    {
+        Picker = null;
+        if (indices.Count == 0)
+        {
+            return;
+        }
+
+        var fileNames = indices.Select(i => FileName(_reviewFiles[i].RelativePath)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var emptied = EmptiedBy(indices, intoKey: null);
+        FileAssignment? previous = null;
+        if (await TrySaveAsync(async () =>
+        {
+            previous = await creators.MoveToUnknownAsync(fileNames, Now);
+            _selected.ExceptWith(indices);
+        }) && previous is { } before)
+        {
+            SetNotice($"Moved {Plural(indices.Count, "file")} to Unknown.{emptied}", () => creators.RestoreFilesAsync(before, Now));
+        }
+    }
+
+    /// <summary>" velvetcc has no files left, so it left the list.": creators these files are all of.</summary>
+    private string EmptiedBy(IReadOnlyCollection<int> indices, string? intoKey)
+    {
+        var moving = indices.ToHashSet();
+        var emptied = _allRows
+            .Where(r => r.Summary.Key != intoKey && r.Summary.Files.Count > 0 && r.Summary.Files.All(moving.Contains))
+            .Select(r => r.Name).ToList();
+        return emptied switch
+        {
+            [] => "",
+            [var one] => $" {one} has no files left, so it left the list.",
+            _ => $" {string.Join(", ", emptied)} have no files left, so they left the list.",
+        };
     }
 
     internal Task ResetFileAsync(CreatorFileViewModel file) =>
         SaveAsync(() => creators.ResetFilesAsync([file.FileName]));
 
-    private void OpenPicker(string title, string note, string? exceptKey, Func<string, Task> choose)
+    private CreatorPickerViewModel MakePicker(string title, string note, string? exceptKey, Func<string, Task> choose,
+        PickerContext context, Func<Task>? toUnknown, string? ruleText)
     {
         var withFiles = _allRows.Select(r => (r.Name, r.Summary.Files.Count)).ToList();
         var keys = withFiles.Select(c => CreatorNames.KeyOf(c.Name)).ToHashSet(StringComparer.Ordinal);
@@ -582,7 +1059,8 @@ public sealed partial class CreatorReviewViewModel(
             .Concat(_knownCreators.Where(n => keys.Add(CreatorNames.KeyOf(n))).Select(n => (n, 0))) // confirmed, no files yet
             .Where(c => exceptKey is null || CreatorNames.KeyOf(c.Item1) != exceptKey)
             .ToList();
-        Picker = new CreatorPickerViewModel(title, note, all, choose);
+        var suggested = context.Suggested is { } s && (exceptKey is null || CreatorNames.KeyOf(s) != exceptKey) ? context : context with { Suggested = null };
+        return new CreatorPickerViewModel(title, note, all, choose, suggested, toUnknown, ruleText);
     }
 
     [RelayCommand]
@@ -591,7 +1069,7 @@ public sealed partial class CreatorReviewViewModel(
     private void UpdateSelectionCounts()
     {
         SelectedCount = _selected.Count;
-        SelectedLooseCount = LooseFiles.Count(f => f.IsSelected);
+        SelectedLooseCount = PanelFiles.Count(f => f.IsSelected);
     }
 
     // ----- Saving and Undo -----
@@ -662,6 +1140,7 @@ public sealed partial class CreatorReviewViewModel(
             _ => [.. rows], // the summary's order: most files first
         };
         _rows.SyncTo(shown);
+        RebuildLines();
         UpdateCreatorChecks();
     }
 
