@@ -311,7 +311,7 @@ Creating controls is the expensive part of every screen, not the data: Avalonia 
 
 ## 7. Build, run, ship
 - `dotnet build` / `dotnet test` / `dotnet run --project src/SimsModManager.App`.
-- Release: `dotnet publish src/SimsModManager.App -c Release -r win-x64 --self-contained`, then compile the Inno Setup script (the owner chose Inno Setup over Velopack on 2026-12-11; Velopack was removed from the app) → a setup `.exe` for GitHub Releases. Uninstalling leaves `%LocalAppData%\SimsModManager` (the index, backups, trash).
+- Release: `dotnet publish src/SimsModManager.App -c Release -r win-x64 --self-contained`, then compile the Inno Setup script (the owner chose Inno Setup over Velopack on 2026-12-11; Velopack was removed from the app) → a setup `.exe` for GitHub Releases. `.github/workflows/release.yml` does this on GitHub Actions (`windows-2025`) when a `v*` tag is pushed: it checks the tag equals `<Version>` in `Directory.Build.props`, builds, tests, publishes self-contained with ReadyToRun into `artifacts/publish`, compiles `installer/CCOrganizer.iss` with `/DMyAppVersion=<version>` (the script uses paths relative to itself), and creates a **draft** release with `CCOrganizer-Setup.exe` and its `.sha256`. A tag with a SemVer label (`-beta.1`) becomes a pre-release. Builds are unsigned until SignPath signing is added (`CODE_SIGNING_POLICY.md`). Uninstalling leaves `%LocalAppData%\SimsModManager` (the index, backups, trash).
 
 ---
 

@@ -170,6 +170,8 @@ An average user who sees **"Windows protected your PC"** often stops there. Sign
 
 ## 6. Release pipeline (GitHub Actions)
 
+**Built (2026-12-14), tag part only:** `.github/workflows/release.yml` runs steps 2.1, 2.2, the checksum from 2.4, and 2.5 on `windows-2025`, plus `dotnet build` and `dotnet test`. Not yet: signing (2.3), `update.json` (waits for the in-app updater, section 3), and the push/PR checks in step 1. The installer script is in the repo with relative paths (3.1 step 1 and the CI half of step 6 are done).
+
 `.github/workflows/release.yml`, running on `windows-latest`:
 
 1. **On every push and pull request:**
