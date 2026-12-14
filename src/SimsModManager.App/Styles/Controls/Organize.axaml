@@ -966,4 +966,122 @@
             </Animation>
         </Style.Animations>
     </Style>
+
+    <!-- ===== Creator review after user feedback (variant A) ===== -->
+    <!-- The whole row opens its files: a flat button under the row's cells (the cells that only show text let clicks through) -->
+    <Style Selector="Button.rowOpen">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="Margin" Value="-16,0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.rowOpen /template/ ContentPresenter#PART_ContentPresenter, Button.rowOpen:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.rowOpen:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#0A1A1F2C" />
+    </Style>
+    <Style Selector="Border.reviewRow TextBlock.chevron">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <!-- Ticked but under 70% sure: amber, so it gets a look before "Confirm N" -->
+    <Style Selector="Border.reviewRow.ticked.unsure"><Setter Property="Background" Value="{StaticResource Conflict50Brush}" /></Style>
+    <Style Selector="TextBlock.selWarn">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="#FBD38D" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- A second action on the dark selection bar: outlined, light text -->
+    <Style Selector="Button.selGhost">
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="#4A5163" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.selGhost /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="#4A5163" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.selGhost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#1FFFFFFF" />
+        <Setter Property="BorderBrush" Value="#8A91A3" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <!-- An opened creator's file list: its header line and one line per file, all in the table's list -->
+    <Style Selector="Border.filesHead">
+        <Setter Property="Background" Value="#FAFBFD" />
+        <Setter Property="Padding" Value="54,4,16,0" />
+    </Style>
+    <Style Selector="Border.fileLine">
+        <Setter Property="Background" Value="#FAFBFD" />
+        <Setter Property="Padding" Value="54,1,16,1" />
+    </Style>
+    <Style Selector="Border.fileLine Border.fileRow"><Setter Property="Height" Value="30" /></Style>
+    <Style Selector="Border.fileLine:pointerover Border.fileRow:not(.on)"><Setter Property="Background" Value="#F1F3F7" /></Style>
+    <!-- Move to… and Move to Unknown show on the file under the pointer only -->
+    <Style Selector="StackPanel.fileActions"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector="Border.fileLine:pointerover StackPanel.fileActions"><Setter Property="IsVisible" Value="True" /></Style>
+    <Style Selector="StackPanel.fileActions Button.sm"><Setter Property="Height" Value="24" /></Style>
+    <Style Selector="StackPanel.fileActions">
+        <Setter Property="Background" Value="#F1F3F7" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.fileRow.on StackPanel.fileActions"><Setter Property="Background" Value="{StaticResource Primary50Brush}" /></Style>
+    <!-- Drag between the table and the Unknown panel -->
+    <Style Selector="GridSplitter.panelSplitter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent">
+                    <Border Width="4" Height="44" CornerRadius="2" Background="{StaticResource FaintBrush}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <!-- Groups in the Unknown panel -->
+    <Style Selector="Border.cluster.ticked">
+        <Setter Property="Background" Value="{StaticResource Primary50Brush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Primary100Brush}" />
+    </Style>
+    <Style Selector="Border.selBar.panelBar">
+        <Setter Property="Height" Value="NaN" />
+        <Setter Property="Padding" Value="14,10" />
+    </Style>
+    <Style Selector="Border.doneIcon">
+        <Setter Property="Width" Value="44" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="CornerRadius" Value="22" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+    </Style>
+    <Style Selector="Border.doneIcon TextBlock">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- The picker's "Unknown creator" and its rule box -->
+    <Style Selector="Border.avatar.unknownAvatar"><Setter Property="Background" Value="{StaticResource TuningBrush}" /></Style>
+    <Style Selector="ToggleButton.pickerRule">
+        <Setter Property="Margin" Value="12,6,12,2" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="MaxWidth" Value="320" />
+    </Style>
 </Styles>

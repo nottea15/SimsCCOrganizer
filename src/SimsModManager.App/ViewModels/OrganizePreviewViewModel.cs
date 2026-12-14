@@ -41,6 +41,10 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
         _backups = backups;
         _logger = logger;
 
+        // A click on a folder in one tree opens or closes the folder with the same path in the other, if it has one.
+        Before.FolderToggled = (path, open) => Follow(After, path, open);
+        After.FolderToggled = (path, open) => Follow(Before, path, open);
+
         Templates =
         [
             new(FolderTemplate.CategoryCreator, "Browse by type first, then by who made it.", isRecommended: true, SelectTemplate),
@@ -213,6 +217,34 @@ public sealed partial class OrganizePreviewViewModel : ViewModelBase
 
     [RelayCommand]
     private void ToggleReview() => ShowConflictsOnly = !ShowConflictsOnly;
+
+    /// <summary>"Keep Before and After in step": opening a folder on one side opens the same folder on the other.</summary>
+    [ObservableProperty]
+    public partial bool KeepTreesInStep { get; set; } = true;
+
+    /// <summary>Opens every folder in both trees.</summary>
+    [RelayCommand]
+    private void ExpandAll()
+    {
+        Before.ExpandAll();
+        After.ExpandAll();
+    }
+
+    /// <summary>Closes every folder in both trees but Mods (and Tray) themselves.</summary>
+    [RelayCommand]
+    private void CollapseAll()
+    {
+        Before.CollapseAll();
+        After.CollapseAll();
+    }
+
+    private void Follow(PlanTreeViewModel other, string path, bool open)
+    {
+        if (KeepTreesInStep)
+        {
+            other.SetOpen(path, open);
+        }
+    }
 
     public bool IsNothingToDo => Plan is { IsExecutable: true, Operation.Steps.Count: 0 };
 

@@ -97,12 +97,13 @@ public sealed class CreatorActionsTests
         Assert.Equal(["simsTrouble_Top.package", "simsTrouble_WavyBob_Hair.package"], row.VisibleFiles.Select(f => f.FileName));
         Assert.Equal((@"Mods\CAS\", "2 files"), (row.VisibleFiles[0].Folder, row.FilesInfoText));
         row.VisibleFiles[0].IsSelected = true;
-        Assert.Equal((1, "1 file selected", true), (review.SelectedCount, review.SelectionText, row.AllMixed));
+        Assert.Equal((1, "1 file ticked", true), (review.SelectedCount, review.SelectionText, row.AllMixed));
 
         review.MoveSelectedCommand.Execute(null);
         var picker = Assert.IsType<CreatorPickerViewModel>(review.Picker);
-        Assert.Equal("Move 1 file to", picker.Title);
-        Assert.Equal(["simsTrouble"], picker.Matches.Select(m => m.Name));
+        Assert.Equal("Move simsTrouble_Top.package to", picker.Title);
+        Assert.DoesNotContain("simsTrouble", picker.Suggested.Concat(picker.Nearby).Concat(picker.Matches).Select(m => m.Name)); // it is already there
+        Assert.True(picker.ShowUnknown); // the file has a creator, so it can be sent to Unknown
         picker.SearchText = "Bella";
         Assert.Empty(picker.Matches);
         Assert.Equal((true, "New creator “Bella”"), (picker.CanCreate, picker.CreateText));
@@ -151,9 +152,10 @@ public sealed class CreatorActionsTests
         var (shell, wizard) = await OpenAsync(harness);
         var review = wizard.Review;
 
+        review.ShowLooseFilesCommand.Execute(null);
         review.LooseFiles.Single(f => f.FileName == "sofa.package").IsSelected = true;
-        Assert.Equal((1, "1 selected"), (review.SelectedLooseCount, review.LooseSelectionText));
-        review.MoveSelectedCommand.Execute(null);
+        Assert.Equal((1, "1 ticked"), (review.SelectedLooseCount, review.LooseSelectionText));
+        review.MoveSelectedLooseCommand.Execute(null);
         var simsTrouble = Assert.Single(review.Picker!.Matches); // opened just above
         Assert.Equal("2 files", simsTrouble.CountText);
         await simsTrouble.ChooseCommand.ExecuteAsync(null);
@@ -221,7 +223,7 @@ public sealed class CreatorActionsTests
         Assert.Equal((3, true), (review.CheckedCount, review.AllCreatorsOn));
         review.Rows.Single(r => r.Name == "simsTrouble").IsChecked = false;
         Assert.Equal((2, false, true), (review.CheckedCount, review.AllCreatorsOn, review.AllCreatorsMixed));
-        Assert.Equal(("2 creators selected", "✓ Confirm 2"), (review.CheckedText, review.ConfirmCheckedText));
+        Assert.Equal(("2 creators ticked", "✓ Confirm 2"), (review.CheckedText, review.ConfirmCheckedText));
 
         var working = new List<bool>();
         var canContinue = new List<bool>();
@@ -278,7 +280,7 @@ public sealed class CreatorActionsTests
 
         Assert.True(review.IsWorking);
         Assert.Equal("Looking for creators in 0 files…", review.LoaderText);
-        await review.ConfirmAllHighCommand.ExecuteAsync(null); // ignored, not queued
+        await review.ConfirmCheckedCommand.ExecuteAsync(null); // ignored, not queued
 
         await review.LoadAsync();
 

@@ -4,8 +4,9 @@ using CommunityToolkit.Mvvm.Input;
 namespace SimsModManager.App.ViewModels;
 
 /// <summary>
-/// One file in the creator review that can be ticked for "Move to…": in a creator's opened file list
-/// (<see cref="Row"/> set) or a loose file in the Unknown panel (<see cref="Row"/> null).
+/// One file in the creator review that can be ticked for "Move to…" / "Move to Unknown", or moved on its own from the
+/// buttons that show on hover: in a creator's opened file list (<see cref="Row"/> set), or in the Unknown panel's file
+/// list (<see cref="Row"/> null).
 /// </summary>
 public sealed partial class CreatorFileViewModel(
     int index, string fileName, string kindText, string folder, string why, bool isSetByYou,
@@ -30,6 +31,16 @@ public sealed partial class CreatorFileViewModel(
 
     partial void OnIsSelectedChanged(bool value) => owner.OnFileSelected(this, value);
 
+    /// <summary>In a creator's list: "Move to Unknown" is offered. An unknown file is there already.</summary>
+    public bool CanMoveToUnknown => Row is not null;
+
     [RelayCommand]
     private Task ResetAsync() => owner.ResetFileAsync(this);
+
+    /// <summary>The hover button: the picker, for this one file.</summary>
+    [RelayCommand]
+    private void MoveTo() => owner.OpenMoveFiles([this]);
+
+    [RelayCommand]
+    private Task MoveToUnknownAsync() => owner.MoveToUnknownAsync([Index]);
 }
