@@ -3,7 +3,11 @@
 ; Non-commercial use only.
 
 #define MyAppName "CCOrganizer"
-#define MyAppVersion "0.2.0-beta.1"
+; CI passes the version from the git tag: iscc /DMyAppVersion=0.3.0 installer\CCOrganizer.iss
+; The fallback is for a local compile from the Inno IDE; keep it equal to <Version> in Directory.Build.props.
+#ifndef MyAppVersion
+  #define MyAppVersion "0.2.0-beta.1"
+#endif
 #define MyAppPublisher "nottea"
 #define MyAppExeName "CCOrganizer.exe"
 #define DoubleAmp(Value) StringChange(Value, "&", "&&")
@@ -30,10 +34,15 @@ DisableProgramGroupPage=yes
 ; Uncomment the following line to run in non administrative install mode (install for current user only).
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-OutputDir=D:\Programming\SimsModManager\artifacts\releases
+; Relative paths are relative to this script's folder, so the same script works locally and in CI.
+OutputDir=..\artifacts\releases
 OutputBaseFilename=CCOrganizer-Setup
 SolidCompression=yes
 WizardStyle=modern
+; Branding, generated from design/icon/app-icon.svg by design/icon/build-icons.mjs.
+SetupIconFile=..\src\SimsModManager.App\Assets\ccorganizer.ico
+WizardImageFile=images\wizard-large-164.bmp,images\wizard-large-328.bmp
+WizardSmallImageFile=images\wizard-small-55.bmp,images\wizard-small-69.bmp,images\wizard-small-83.bmp,images\wizard-small-110.bmp,images\wizard-small-138.bmp
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -43,11 +52,11 @@ Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "D:\Programming\SimsModManager\artifacts\publish\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\Programming\SimsModManager\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "D:\Programming\SimsModManager\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\Programming\SimsModManager\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\Programming\SimsModManager\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\artifacts\publish\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files.
 
 [Icons]

@@ -388,7 +388,8 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         Dispatcher.UIThread.RunJobs();
 
         var view = Assert.Single(window.GetVisualDescendants().OfType<CreatorReviewView>());
-        var ticks = view.GetVisualDescendants().OfType<ToggleButton>().Where(b => b.Classes.Contains("rowTick")).ToList();
+        var ticks = view.GetVisualDescendants().OfType<ToggleButton>()
+            .Where(b => b.Classes.Contains("rowTick") && !b.Classes.Contains("clusterTick")).ToList(); // the Unknown panel's group cards have ticks too
         Assert.Equal(1, ticks.Count(b => b.IsEffectivelyVisible)); // the confirmed creator has none
         Assert.True(Assert.Single(ticks, b => b.IsEffectivelyVisible).IsChecked);
         var borders = view.GetVisualDescendants().OfType<Border>().ToList();
@@ -450,10 +451,14 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         var texts = window.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
         Assert.Contains("Peacemaker", texts);
         Assert.Contains("Folder", texts); // the site chip for a folder clue
-        Assert.Contains("chair.package", texts);
         Snapshot(window, "06-creator-review");
 
         var wizard = Assert.IsType<OrganizeWizardViewModel>(shell.Overlay);
+        wizard.Review.ShowLooseFilesCommand.Execute(null); // loose files have their own tab in the Unknown panel
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("chair.package", window.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Snapshot(window, "06b-creator-review-loose");
+
         wizard.CloseCommand.Execute(null);
         Dispatcher.UIThread.RunJobs();
         Assert.Empty(window.GetVisualDescendants().OfType<CreatorReviewView>());
@@ -483,6 +488,7 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         var simsTrouble = review.Rows.Single(r => r.Name == "simsTrouble");
         simsTrouble.ToggleFilesCommand.Execute(null);
         simsTrouble.VisibleFiles[0].IsSelected = true;
+        review.ShowLooseFilesCommand.Execute(null);
         review.LooseFiles.Single(f => f.FileName == "chair.package").IsSelected = true;
         review.MoveSelectedCommand.Execute(null);
         review.Picker!.SearchText = "Bella"; // opened just above
@@ -490,12 +496,12 @@ public sealed class ViewTests(AvaloniaSession avalonia)
 
         var view = Assert.Single(window.GetVisualDescendants().OfType<CreatorReviewView>());
         var borders = view.GetVisualDescendants().OfType<Border>().ToList();
-        Assert.Contains(borders, b => b.Classes.Contains("filesPane") && b.IsEffectivelyVisible);
+        Assert.Contains(borders, b => b.Classes.Contains("fileLine") && b.IsEffectivelyVisible); // files open inline under their creator
         Assert.Contains(borders, b => b.Classes.Contains("selBar") && b.IsEffectivelyVisible);
-        Assert.Contains(borders, b => b.Classes.Contains("looseSel") && b.IsEffectivelyVisible);
+        Assert.Contains(borders, b => b.Classes.Contains("panelBar") && b.IsEffectivelyVisible); // the Unknown panel's own bar, for its ticked files
         Assert.Single(borders, b => b.Classes.Contains("picker"));
         var texts = view.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains("2 files selected", texts);
+        Assert.Contains("1 file ticked", texts); // the table's bar counts its own files; chair.package is the panel's
         Assert.Contains("New creator “Bella”", texts);
         Snapshot(window, "10-creator-move");
 
@@ -507,7 +513,7 @@ public sealed class ViewTests(AvaloniaSession avalonia)
         Assert.Contains(borders, b => b.Classes.Contains("undoBar") && b.IsEffectivelyVisible);
         Assert.Single(borders, b => b.Classes.Contains("ign"));
         Assert.DoesNotContain(borders, b => b.Classes.Contains("picker"));
-        Assert.Contains(review.Rows, r => r.Name == "Bella" && r.FilesText == "2");
+        Assert.Contains(review.Rows, r => r.Name == "Bella" && r.FilesText == "1");
         Snapshot(window, "11-creator-not-a-creator");
         window.Close();
     });

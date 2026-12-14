@@ -20,6 +20,11 @@ public sealed partial class MainWindowViewModel
     // newer change reads them again (ShowLibraryAsync), like locks.
     private int _assignmentGeneration;
 
+    // One category save at a time: each reads what's there before writing, so two quick clicks could otherwise write
+    // in the wrong order and the earlier choice would win. Not disposed, like _lifetime: an assignment still running
+    // after Dispose may release it, and a SemaphoreSlim whose wait handle is never asked for holds nothing to free.
+    private readonly SemaphoreSlim _assignGate = new(1, 1);
+
     /// <summary>The names the library shows now.</summary>
     internal CategoryLabels CategoryNames => _names;
 
@@ -132,23 +137,37 @@ public sealed partial class MainWindowViewModel
 
         try
         {
-            var now = time.GetUtcNow().UtcDateTime;
             var ct = _lifetime.Token;
-            var before = await categoryRepository.AssignmentsAsync(library.Id, ct);
-            var catalog = await categoryRepository.GetAsync(library.Id, ct);
-            var key = request.Key;
-            if (request.NewName is { } name)
+            IReadOnlyDictionary<long, CategoryKey> before;
+            CategoryCatalog catalog;
+            CategoryKey? key;
+            int count;
+            await _assignGate.WaitAsync(ct);
+            try
             {
-                var tops = catalog.Customs.Count(e => e.Parent is null);
-                var withNew = catalog.With(new CategoryEntry(CategoryKey.Custom(-1), name, Color: CategoryColors.All[tops % CategoryColors.All.Count]));
-                var saved = await categoryRepository.SaveAsync(library.Id, withNew, now, ct);
+                var now = time.GetUtcNow().UtcDateTime;
+                before = await categoryRepository.AssignmentsAsync(library.Id, ct);
+                catalog = await categoryRepository.GetAsync(library.Id, ct);
+                key = request.Key;
+                if (request.NewName is { } name)
+                {
+                    var tops = catalog.Customs.Count(e => e.Parent is null);
+                    var withNew = catalog.With(new CategoryEntry(CategoryKey.Custom(-1), name, Color: CategoryColors.All[tops % CategoryColors.All.Count]));
+                    var saved = await categoryRepository.SaveAsync(library.Id, withNew, now, ct);
+                    _assignmentGeneration++;
+                    key = saved.Customs.First(e => !catalog.Knows(e.Key)).Key;
+                    catalog = saved;
+                }
+
+                count = await categoryRepository.AssignAsync(library.Id, request.FileIds, key, now, ct);
                 _assignmentGeneration++;
-                key = saved.Customs.First(e => !catalog.Knows(e.Key)).Key;
-                catalog = saved;
+            }
+            finally
+            {
+                _assignGate.Release();
             }
 
-            var count = await categoryRepository.AssignAsync(library.Id, request.FileIds, key, now, ct);
-            _assignmentGeneration++;
+            // Outside the gate: a reload that read before a newer save reads again (_assignmentGeneration).
             await ReloadAfterRenameAsync(library);
             if (!offerUndo || count == 0)
             {
@@ -173,10 +192,18 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
-            var now = time.GetUtcNow().UtcDateTime;
-            foreach (var group in fileIds.GroupBy(id => before.TryGetValue(id, out var key) ? key : (CategoryKey?)null))
+            await _assignGate.WaitAsync(_lifetime.Token);
+            try
             {
-                await categoryRepository.AssignAsync(library.Id, [.. group], group.Key, now, _lifetime.Token);
+                var now = time.GetUtcNow().UtcDateTime;
+                foreach (var group in fileIds.GroupBy(id => before.TryGetValue(id, out var key) ? key : (CategoryKey?)null))
+                {
+                    await categoryRepository.AssignAsync(library.Id, [.. group], group.Key, now, _lifetime.Token);
+                }
+            }
+            finally
+            {
+                _assignGate.Release();
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)

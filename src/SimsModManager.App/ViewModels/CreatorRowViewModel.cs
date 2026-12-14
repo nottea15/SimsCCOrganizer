@@ -11,24 +11,37 @@ public sealed record SiteChip(string Name, Color Color);
 
 /// <summary>
 /// One creator in the review table: who, how many files, from where, how sure, samples, and the actions (Confirm,
-/// Rename, the ⋯ menu). Opened, it lists its files to tick for "Move to…".
+/// Rename, the ⋯ menu). A click on the row opens it: every one of its files is listed under it (as lines of the
+/// table's own virtualized list), to tick for "Move to…" or "Move to Unknown".
 /// </summary>
-public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorReviewViewModel owner) : ViewModelBase
+public sealed partial class CreatorRowViewModel : ViewModelBase
 {
-    /// <summary>An opened creator lists this many files; the filter finds the rest.</summary>
-    public const int MaxShownFiles = 200;
+    /// <summary>A ticked creator under this confidence is highlighted, so it gets a look before "Confirm N".</summary>
+    public const int UnsurePercent = 70;
 
+    private readonly CreatorReviewViewModel _owner;
     private IReadOnlyList<CreatorFileViewModel>? _files;
     private IReadOnlyList<CreatorFileViewModel> _matching = [];
     private CreatorFileViewModel? _anchor;
 
-    public CreatorSummary Summary { get; private set; } = summary;
+    public CreatorRowViewModel(CreatorSummary summary, CreatorReviewViewModel owner)
+    {
+        _owner = owner;
+        Summary = summary;
+        Sites = MakeSites(summary);
+        FilesHeader = new CreatorFilesHeader(this);
+    }
+
+    public CreatorSummary Summary { get; private set; }
+
+    /// <summary>The line above the opened file list (filter box, tick-all box, "Hide files"): one object per row, so the list keeps its controls.</summary>
+    public CreatorFilesHeader FilesHeader { get; }
     public string Name => Summary.Name;
     public string Initials => Labels.Initials(Summary.Name);
     public Color AvatarColor => Labels.AvatarColor(Summary.Key);
     public string Basis => Summary.PossibleDuplicateOf is { } other ? $"possible duplicate of {other}" : Summary.Basis;
     public string FilesText => Summary.Files.Count.ToString("N0", CultureInfo.CurrentCulture);
-    public IReadOnlyList<SiteChip> Sites { get; private set; } = MakeSites(summary);
+    public IReadOnlyList<SiteChip> Sites { get; private set; }
     public IReadOnlyList<CreatorSample> Samples => Summary.Samples;
 
     public int Percent => Summary.Percent;
@@ -54,7 +67,18 @@ public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorR
 
     /// <summary>Ticked, for "Confirm N" in the selection bar.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUnsureTicked))]
     public partial bool IsChecked { get; set; }
+
+    /// <summary>Ticked but under <see cref="UnsurePercent"/>: the row turns amber so it gets a look before confirming.</summary>
+    public bool IsUnsureTicked => IsChecked && Summary.Percent < UnsurePercent;
+
+    /// <summary>The Unknown panel is widened: the table hides its Sources and Samples columns to make room.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowDetails))]
+    public partial bool IsCompact { get; set; }
+
+    public bool ShowDetails => !IsCompact;
 
     /// <summary>Inline rename: the name cell turns into a text box.</summary>
     [ObservableProperty]
@@ -65,26 +89,20 @@ public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorR
 
     /// <summary>The file list under the row is open.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowFilesText), nameof(OpenFiles))]
+    [NotifyPropertyChangedFor(nameof(ShowFilesText), nameof(Chevron))]
     public partial bool IsExpanded { get; set; }
 
-    /// <summary>
-    /// This row while its file list is open, else null. The list's controls are built from it, so a closed row
-    /// builds none (a hidden list would still cost its controls on every row of the table).
-    /// </summary>
-    public CreatorRowViewModel? OpenFiles => IsExpanded ? this : null;
+    public string Chevron => IsExpanded ? "▾" : "▸";
 
     public string ShowFilesText => IsExpanded ? "Hide files" : Summary.Files.Count == 1 ? "Show its file" : $"Show its {FilesText} files";
 
     [ObservableProperty]
     public partial string FileFilter { get; set; } = "";
 
-    /// <summary>The opened list: the files matching the filter, at most <see cref="MaxShownFiles"/>.</summary>
+    /// <summary>The opened list: every file matching the filter (the table's list is virtualized, so thousands are fine).</summary>
     public IReadOnlyList<CreatorFileViewModel> VisibleFiles { get; private set; } = [];
 
     public string FilesInfoText { get; private set; } = "";
-    public string MoreFilesText { get; private set; } = "";
-    public bool HasMoreFiles => MoreFilesText.Length > 0;
 
     /// <summary>The header box: every matching file ticked (<see cref="AllOn"/>), some (<see cref="AllMixed"/>), or none.</summary>
     public bool AllOn { get; private set; }
@@ -92,19 +110,20 @@ public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorR
 
     partial void OnIsExpandedChanged(bool value)
     {
-        owner.OnRowExpanded(this, value);
         if (value)
         {
             RefreshFiles();
         }
+
+        _owner.OnRowExpanded(this, value);
     }
 
     partial void OnFileFilterChanged(string value) => RefreshFiles();
 
-    partial void OnIsCheckedChanged(bool value) => owner.OnCreatorChecked(this, value);
+    partial void OnIsCheckedChanged(bool value) => _owner.OnCreatorChecked(this, value);
 
     [RelayCommand]
-    private Task ToggleConfirmAsync() => owner.ToggleConfirmAsync(this);
+    private Task ToggleConfirmAsync() => _owner.ToggleConfirmAsync(this);
 
     [RelayCommand]
     private void StartRename()
@@ -122,32 +141,32 @@ public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorR
         IsRenaming = false;
         if (!string.IsNullOrWhiteSpace(RenameText) && RenameText.Trim() != Name)
         {
-            await owner.MergeAsync(Name, RenameText.Trim());
+            await _owner.MergeAsync(Name, RenameText.Trim());
         }
     }
 
     [RelayCommand]
-    private Task MergeAsync() => Summary.PossibleDuplicateOf is { } into ? owner.MergeAsync(Name, into) : Task.CompletedTask;
+    private Task MergeAsync() => Summary.PossibleDuplicateOf is { } into ? _owner.MergeAsync(Name, into) : Task.CompletedTask;
 
     [RelayCommand]
     private void ToggleFiles() => IsExpanded = !IsExpanded;
 
     /// <summary>⋯ → Move files to…: opens the list with every file ticked, and the picker.</summary>
     [RelayCommand]
-    private void MoveFiles() => owner.MoveAllFiles(this);
+    private void MoveFiles() => _owner.MoveAllFiles(this);
 
     [RelayCommand]
-    private void MergeInto() => owner.OpenMerge(this);
+    private void MergeInto() => _owner.OpenMerge(this);
 
     [RelayCommand]
-    private Task NotACreatorAsync() => owner.IgnoreAsync(this);
+    private Task NotACreatorAsync() => _owner.IgnoreAsync(this);
 
     [RelayCommand]
     private void ClearFilter() => FileFilter = "";
 
     /// <summary>The header box: ticks every matching file (the hidden ones too), or unticks them all if all were ticked.</summary>
     [RelayCommand]
-    private void ToggleAll() => owner.SetSelected(_matching, !AllOn);
+    private void ToggleAll() => _owner.SetSelected(_matching, !AllOn);
 
     /// <summary>Shift-click: ticks the shown files from the last one clicked up to this one.</summary>
     internal void SelectRangeTo(CreatorFileViewModel file)
@@ -160,12 +179,12 @@ public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorR
             return;
         }
 
-        owner.SetSelected([.. VisibleFiles.Skip(Math.Min(from, to)).Take(Math.Abs(to - from) + 1)], true);
+        _owner.SetSelected([.. VisibleFiles.Skip(Math.Min(from, to)).Take(Math.Abs(to - from) + 1)], true);
         _anchor = file;
     }
 
     /// <summary>All the creator's files, made when the row first opens (a big creator has thousands).</summary>
-    internal IReadOnlyList<CreatorFileViewModel> Files => _files ??= owner.MakeFiles(this);
+    internal IReadOnlyList<CreatorFileViewModel> Files => _files ??= _owner.MakeFiles(this);
 
     internal void OnFileToggled(CreatorFileViewModel file)
     {
@@ -188,18 +207,14 @@ public sealed partial class CreatorRowViewModel(CreatorSummary summary, CreatorR
         _matching = filter.Length == 0
             ? Files
             : [.. Files.Where(f => f.FileName.Contains(filter, StringComparison.CurrentCultureIgnoreCase))];
-        VisibleFiles = [.. _matching.Take(MaxShownFiles)];
+        VisibleFiles = _matching;
         FilesInfoText = filter.Length == 0
             ? CreatorReviewViewModel.Plural(Files.Count, "file")
             : $"{_matching.Count.ToString("N0", CultureInfo.CurrentCulture)} of {CreatorReviewViewModel.Plural(Files.Count, "file")} match";
-        MoreFilesText = _matching.Count > MaxShownFiles
-            ? $"and {(_matching.Count - MaxShownFiles).ToString("N0", CultureInfo.CurrentCulture)} more: type in the filter to find them"
-            : "";
         OnPropertyChanged(nameof(VisibleFiles));
         OnPropertyChanged(nameof(FilesInfoText));
-        OnPropertyChanged(nameof(MoreFilesText));
-        OnPropertyChanged(nameof(HasMoreFiles));
         RefreshAllState();
+        _owner.OnRowFilesChanged(this);
     }
 
     /// <summary>

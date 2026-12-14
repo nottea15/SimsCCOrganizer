@@ -1,3 +1,5 @@
+<img src="site/favicon.svg" alt="" width="64" height="64">
+
 # CC Organizer for The Sims 4
 
 **Tidy up your Mods folder without breaking your game.**
@@ -209,6 +211,8 @@ dotnet run --project src/SimsModManager.App
 ```powershell
 dotnet run --project tools/SimsModManager.SandboxGen -- create C:\Temp\SimsSandbox
 ```
+
+**Releasing:** set `<Version>` in `Directory.Build.props`, then push a matching tag (`git tag v0.3.0`, `git push origin v0.3.0`). GitHub Actions builds, tests, publishes the app, compiles the installer from `installer/CCOrganizer.iss` and creates a **draft** release with `CCOrganizer-Setup.exe` and its SHA-256 checksum. Test the setup, then publish the draft on GitHub. Notes come from `docs/release-notes/<version>.md` if that file exists.
 
 | Folder | Contents |
 |---|---|

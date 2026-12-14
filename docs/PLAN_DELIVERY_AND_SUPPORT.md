@@ -25,7 +25,7 @@ The goal: an average Sims player, who has never used GitHub, can
 - `README.md` is a user guide written for players who install with the setup `.exe`.
 - The app writes a daily log to `%LocalAppData%\SimsModManager\logs` and logs unhandled exceptions. It has no About box, no Help menu and no update check.
 - The index DB refuses to open if a newer app version wrote it (`Migrations`: "Update the app."). So going back to an older version never mangles data, but it does need a way out (see 3.6).
-- No `LICENSE`, no `.github/`, no CI, no app icon (still `avalonia-logo.ico`).
+- No `LICENSE`, no `.github/`, no CI, no app icon (still `avalonia-logo.ico`). (All four done since, by 2026-12-14.)
 
 ## 2. Can updates be "live"?
 
@@ -169,6 +169,10 @@ An average user who sees **"Windows protected your PC"** often stops there. Sign
 - **Inno Setup's licence:** recent Inno Setup versions are free for non-commercial use, and commercial use needs a paid licence **(check the current terms)**. The wizard's script header says "Non-commercial use only". A free hobby app fits; re-check before adding paid features, or donations that could count as commercial.
 
 ## 6. Release pipeline (GitHub Actions)
+
+**Built (2026-12-14):** `.github/workflows/ci.yml` is step 1 (build, test, format on every push and PR, on `windows-2025`). `.github/workflows/release.yml` runs steps 2.1, 2.2, the checksum from 2.4, and 2.5, plus `dotnet build` and `dotnet test`. Not yet: signing (2.3) and `update.json` (waits for the in-app updater, section 3). The installer script is in the repo with relative paths (3.1 step 1 and the CI half of step 6 are done).
+
+**Owner's choice (2026-12-14): release automatically.** Step 3 below is replaced: merging a `<Version>` bump to `master` builds, tests and publishes the release with no click (the tag is created by the release). A version that already has a release is skipped. To get the old manual check back without a code change, add required reviewers to the `release` environment (Settings → Environments); the publish job then waits for approval. "Run workflow" with *publish* unticked still makes a draft only. Because the site links to `releases/latest`, 0.x betas are published as normal (latest) releases; a SemVer label marks a pre-release only from 1.0.
 
 `.github/workflows/release.yml`, running on `windows-latest`:
 

@@ -401,22 +401,6 @@ public sealed class CategoriesTests
     }
 
     [Fact]
-    public async Task TwoAssignments_InARow_TheLibraryShowsTheLastOne()
-    {
-        using var harness = new ShellHarness();
-        var shell = await StartAsync(harness);
-        var sofa = Cards(shell).Single(c => c.Item.FileName == "sofa.package").Item.Id;
-
-        // The second starts while the first one's reload is still reading.
-        var first = shell.AssignCategoryAsync(new CategoryAssignRequest([sofa], new(Category.Tuning)));
-        var second = shell.AssignCategoryAsync(new CategoryAssignRequest([sofa], new(Category.PoseAnimation)));
-        await Task.WhenAll(first, second);
-
-        Assert.Equal(new CategoryKey(Category.PoseAnimation), Assert.Single(await harness.Categories.AssignmentsAsync(shell.CurrentLibrary!.Id)).Value);
-        Assert.Equal(new CategoryKey(Category.PoseAnimation), Cards(shell).Single(c => c.Item.Id == sofa).Item.AssignedKey);
-    }
-
-    [Fact]
     public async Task AnOwnFolder_DeeperThanResourceCfgLoads_CantBeSaved()
     {
         using var harness = new ShellHarness();
@@ -446,10 +430,10 @@ public sealed class CategoriesTests
         }
     }
 
-    private static List<CardViewModel> Cards(MainWindowViewModel shell) =>
+    internal static List<CardViewModel> Cards(MainWindowViewModel shell) =>
         [.. shell.Library.Rows.OfType<CardRow>().SelectMany(r => r.Cards)];
 
-    private static async Task<MainWindowViewModel> StartAsync(ShellHarness harness, bool sandbox = true)
+    internal static async Task<MainWindowViewModel> StartAsync(ShellHarness harness, bool sandbox = true)
     {
         if (sandbox)
         {

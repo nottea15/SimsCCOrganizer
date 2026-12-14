@@ -6,8 +6,9 @@ using SimsModManager.Core.Creators;
 namespace SimsModManager.App.ViewModels;
 
 /// <summary>
-/// A group of unattributed files in the review's Unknown panel ("PC-*", "folder “iStudy”"), with the detector's
-/// suggestion ("Assign to …") and the rule that would claim them ("Create rule").
+/// A group of unattributed files in the review's Unknown panel ("PC-*", "folder “iStudy”"): who the detector
+/// suggests and how sure it is, and the moves: "Move to {suggestion}", "Move to…" (any creator, an existing one or a
+/// new one, with or without a rule for later scans), "Open" (its files), and a tick box for moving several at once.
 /// </summary>
 public sealed partial class UnknownClusterViewModel(UnknownCluster cluster, CreatorReviewViewModel owner) : ViewModelBase
 {
@@ -18,42 +19,50 @@ public sealed partial class UnknownClusterViewModel(UnknownCluster cluster, Crea
         + (Cluster.Kinds.Count == 0 ? "" : " · " + string.Join(", ", Cluster.Kinds.Select(owner.Names.Tag)));
 
     public bool HasSuggestion => Cluster.Suggestion is not null;
+    public bool HasNoSuggestion => !HasSuggestion;
 
-    public string SuggestionText => Cluster.SuggestionSignal switch
+    /// <summary>Why the suggestion: "folder name", "same zip as Peachy's files", "naming".</summary>
+    public string SuggestionWhy => Cluster.SuggestionSignal switch
     {
-        CreatorSignal.SameArchive => $"Same zip as {Cluster.Suggestion}'s files?",
-        CreatorSignal.Folder => $"In a folder named {Cluster.Suggestion} ({Cluster.SuggestionPercent}%)",
-        CreatorSignal.ArchiveName => $"From a zip named after {Cluster.Suggestion} ({Cluster.SuggestionPercent}%)",
-        _ => $"Matches {Cluster.Suggestion} naming {Cluster.SuggestionPercent}%",
+        CreatorSignal.SameArchive => $"same zip as {Cluster.Suggestion}'s files",
+        CreatorSignal.Folder => "folder name",
+        CreatorSignal.ArchiveName => "zip name",
+        _ => "naming",
     };
 
-    public string AssignText => $"Assign to {Cluster.Suggestion}";
+    /// <summary>The same confidence badge as a creator's row: a bar and a percentage.</summary>
+    public double Fill => Cluster.SuggestionPercent / 100.0;
+    public string PercentText => $"{Cluster.SuggestionPercent}%";
+    public bool IsMid => Cluster.SuggestionPercent is >= 50 and < Labels.HighConfidencePercent;
+    public bool IsLow => Cluster.SuggestionPercent < 50;
 
-    public bool CanCreateRule => Cluster.RuleKind is not null;
+    /// <summary>A suggestion "Tick ≥ 85%" ticks.</summary>
+    public bool IsSure => HasSuggestion && Cluster.SuggestionPercent >= Labels.HighConfidencePercent;
 
-    public string RuleLabel => Cluster.RuleKind == CreatorRuleKind.Folder ? "Folder" : "File name prefix";
+    public string MoveToSuggestionText => $"Move to {Cluster.Suggestion}";
 
-    public string CreateRuleText => $"Create rule · {Cluster.Files.Count.ToString("N0", CultureInfo.CurrentCulture)} files";
+    /// <summary>A rule can claim the group ("files starting PC_", "folder iStudy"): the picker offers to save one.</summary>
+    public bool CanMakeRule => Cluster is { RuleKind: not null, RulePattern: not null };
 
+    public string RuleText => Cluster.RuleKind == CreatorRuleKind.Folder
+        ? $"Make a rule: files in folder “{Cluster.RulePattern}” go here in later scans too"
+        : $"Make a rule: files starting “{Cluster.RulePattern}” go here in later scans too";
+
+    /// <summary>Ticked, for the panel's "Move N groups" bar.</summary>
     [ObservableProperty]
-    public partial bool IsCreatingRule { get; set; }
+    public partial bool IsChecked { get; set; }
 
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CreateRuleCommand))]
-    public partial string NewCreatorName { get; set; } = "";
+    partial void OnIsCheckedChanged(bool value) => owner.OnClusterChecked(this, value);
+
+    /// <summary>"Move to {suggestion}": with a rule when one can claim the group, so later downloads follow.</summary>
+    [RelayCommand]
+    private Task MoveToSuggestionAsync() =>
+        Cluster.Suggestion is { } suggestion ? owner.MoveClustersAsync([this], suggestion, makeRule: true) : Task.CompletedTask;
 
     [RelayCommand]
-    private Task AssignAsync() => owner.AssignAsync(this);
+    private void MoveTo() => owner.OpenMoveClusters([this]);
 
+    /// <summary>Shows the group's files in the panel, to tick some of them.</summary>
     [RelayCommand]
-    private void StartRule()
-    {
-        NewCreatorName = Cluster.Suggestion ?? "";
-        IsCreatingRule = true;
-    }
-
-    [RelayCommand(CanExecute = nameof(CanSaveRule))]
-    private Task CreateRuleAsync() => owner.CreateRuleAsync(this, NewCreatorName.Trim());
-
-    private bool CanSaveRule() => !string.IsNullOrWhiteSpace(NewCreatorName);
+    private void Open() => owner.OpenCluster(this);
 }

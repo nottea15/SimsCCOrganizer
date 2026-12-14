@@ -20,7 +20,7 @@ public sealed class OrganizeShellTests
         Assert.Equal(["sofa.package", "top copy.package"], review.LooseFiles.Select(f => f.FileName));
         Assert.Equal("Unknown creator – 2 files", review.UnknownTitle);
         Assert.Equal("0 confirmed · 1 pending · 2 unknown → _Unknown Creator", review.FooterText);
-        Assert.Equal("Needs review 1", review.NeedsReviewText);
+        Assert.Equal("To review 1", review.NeedsReviewText);
         Assert.False(shell.OrganizeCommand.CanExecute(null)); // one overlay at a time
     }
 
@@ -72,10 +72,10 @@ public sealed class OrganizeShellTests
         var (_, wizard) = await OpenAsync(harness);
 
         var cluster = Assert.Single(wizard.Review.Clusters);
-        Assert.Equal(("folder “iStudy”", "Assign to iStudy"), (cluster.Label, cluster.AssignText));
+        Assert.Equal(("folder “iStudy”", "Move to iStudy"), (cluster.Label, cluster.MoveToSuggestionText));
         Assert.StartsWith("2 files", cluster.CountText, StringComparison.Ordinal);
 
-        await cluster.AssignCommand.ExecuteAsync(null);
+        await cluster.MoveToSuggestionCommand.ExecuteAsync(null);
 
         Assert.Contains(wizard.Review.Rows, r => r.Name == "iStudy" && r.FilesText == "2" && r.IsConfirmed);
         Assert.Empty(wizard.Review.Clusters);
@@ -92,12 +92,14 @@ public sealed class OrganizeShellTests
 
         var (_, wizard) = await OpenAsync(harness);
         var cluster = Assert.Single(wizard.Review.Clusters);
-        Assert.Equal(("PC-*", "File name prefix"), (cluster.Label, cluster.RuleLabel));
-        Assert.False(cluster.CreateRuleCommand.CanExecute(null)); // no name yet
+        Assert.Equal("PC-*", cluster.Label);
+        Assert.True(cluster.CanMakeRule);
 
-        cluster.StartRuleCommand.Execute(null);
-        cluster.NewCreatorName = "PeachCottage";
-        await cluster.CreateRuleCommand.ExecuteAsync(null);
+        cluster.MoveToCommand.Execute(null);
+        var picker = Assert.IsType<CreatorPickerViewModel>(wizard.Review.Picker);
+        Assert.True(picker.MakeRule); // a group is moved by a rule unless the user turns it off
+        picker.SearchText = "PeachCottage";
+        await picker.CreateCommand.ExecuteAsync(null);
 
         var row = Assert.Single(wizard.Review.Rows, r => r.Name == "PeachCottage");
         Assert.Equal(("3", "100%"), (row.FilesText, row.PercentText));
@@ -105,13 +107,14 @@ public sealed class OrganizeShellTests
     }
 
     [Fact]
-    public async Task ConfirmAllHigh_ConfirmsOnlySureCreators()
+    public async Task TickSure_TicksOnlySureCreators_AndConfirmTakesThem()
     {
         using var harness = new ShellHarness();
         await new PackageBuilder().AddObject().SaveAsync(Path.Combine(harness.Game.Mods, @"Peacemaker\[Peacemaker] Sofa.package"));
         var (_, wizard) = await OpenAsync(harness);
 
-        await wizard.Review.ConfirmAllHighCommand.ExecuteAsync(null);
+        wizard.Review.TickSureCommand.Execute(null);
+        await wizard.Review.ConfirmCheckedCommand.ExecuteAsync(null);
 
         Assert.True(wizard.Review.Rows.Single(r => r.Name == "Peacemaker").IsConfirmed);   // 1 − 0.25 × 0.55 = 86%
         Assert.False(wizard.Review.Rows.Single(r => r.Name == "simsTrouble").IsConfirmed); // 60%
