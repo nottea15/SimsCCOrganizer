@@ -6,3 +6,6 @@
 *.bmp binary
 *.package binary
 *.ts4script binary
+
+# Hook scripts run under bash (Git Bash on Windows); CRLF would break them.
+*.sh text eol=lf

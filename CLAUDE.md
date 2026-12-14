@@ -7,7 +7,7 @@ A Windows-first desktop app (C# / .NET 10 / Avalonia 12) that scans a The Sims 4
 - `docs/DEVELOPMENT_PLAN.md`: the phase you are working on and its "done when" criteria.
 - `docs/RESEARCH_AND_PLAN.md`: domain background (how Sims 4 mods work) and product scope.
 - `design/ui-mockup.html` and the Figma file: the UI the app must match.
-- Project skills in `.claude/skills/`: `avalonia-ui`, `sims4-packages`, `safe-file-operations`. Load the relevant one before touching that area. `project-review` is the review checklist.
+- Project skills in `.claude/skills/`: `avalonia-ui`, `sims4-packages`, `safe-file-operations`. Load the relevant one before touching that area. `project-review` is the review checklist. `landing-page` keeps `site/` true to the app (a Stop hook in `.claude/settings.json` asks for it when app changes may affect the page).
 - Subagent `.claude/agents/code-reviewer.md`: read-only reviewer that applies `project-review`.
 
 The owner is an experienced developer who is **new to .NET and Avalonia**. See "Learning mode" below.
