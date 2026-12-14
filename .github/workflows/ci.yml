@@ -1,0 +1,51 @@
+# Builds, tests and checks formatting on every push to master and every pull request,
+# so a broken change shows up on the PR instead of in the next release.
+# Windows only: the app and many tests are Windows-first (paths, cmd.exe, the Recycle Bin).
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run per PR or branch; a new push cancels the run it replaces.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # Same image as release.yml, so "green here" means "the release build works".
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      # See release.yml: without this, a newer SDK on the image could add analyzer warnings (= errors).
+      - name: Pin the .NET 10 SDK
+        run: dotnet new globaljson --sdk-version "${{ steps.dotnet.outputs.dotnet-version }}" --roll-forward latestFeature --force
+
+      - name: Build (0 warnings)
+        run: dotnet build -c Release
+
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+      - name: Check formatting
+        run: dotnet format --verify-no-changes --no-restore

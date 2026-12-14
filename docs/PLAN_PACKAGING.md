@@ -11,7 +11,7 @@ Items marked **(unverified)** are from memory and need a quick check against cur
   first line of `Program.Main`, `PackageReference` in the App csproj. This is the right place for the hook: it must run
   before Avalonia starts, because the installer launches `CCOrganizer.exe --veloapp-install` etc. and expects a fast exit.
 - `Directory.Build.props` already has `Version` 0.1.0, `Product` "CC Organizer", but `Company` is `SimsModManager` (a placeholder).
-- Icon: only `Assets/avalonia-logo.ico` (the Avalonia template logo, used by `MainWindow.axaml`). **A real icon is a release blocker.**
+- Icon: done (2026-12-14). `Assets/ccorganizer.ico`, built from `design/icon/app-icon.svg` (the app's top-bar brand mark) by `design/icon/build-icons.mjs`; used by the exe, the window, the installer and the site.
 - No LICENSE, README, `.github/`. `docs/` and `design/` exist.
 - User data already lives outside the install folder: `%LocalAppData%\SimsModManager\{logs,backups,trash,thumbs,index.db}`
   (`ProductInfo.AppDataFolderName`). That is exactly what we want: Velopack installs to `%LocalAppData%\CCOrganizer\`, so updates

@@ -3,5 +3,6 @@
 
 *.png binary
 *.ico binary
+*.bmp binary
 *.package binary
 *.ts4script binary
