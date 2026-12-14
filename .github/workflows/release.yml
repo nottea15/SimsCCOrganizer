@@ -1,0 +1,140 @@
+# Builds CC Organizer and its Inno Setup installer when a version tag is pushed,
+# and creates a DRAFT GitHub release with the setup and its SHA-256 checksum.
+#
+# How to release (see docs/PLAN_DELIVERY_AND_SUPPORT.md section 6):
+#   1. Set <Version> in Directory.Build.props, e.g. 0.3.0 or 0.3.0-beta.1, and merge it.
+#   2. Optional: write the notes in docs/release-notes/<version>.md (otherwise GitHub's generated notes are used).
+#   3. git tag v0.3.0 && git push origin v0.3.0
+#   4. Download the draft's setup, test it (clean install, update over the last version, uninstall),
+#      then click "Publish release" on GitHub. Nobody sees the release before that.
+#
+# Builds are unsigned for now. CODE_SIGNING_POLICY.md: every file that will ever be signed is built
+# here, on a GitHub-hosted runner, from this repository's source; nothing built on a personal computer.
+# The "unsigned-setup" workflow artifact below is what a SignPath signing step will take later.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # create the draft release and upload its assets
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Pinned instead of windows-latest so an image switch can't change the build without a commit.
+    # windows-2025 ships Inno Setup 6 and the .NET 10 SDK.
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      TAG: ${{ github.ref_name }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      # The runner also has newer SDKs (11.x). Without a global.json, dotnet picks the newest one,
+      # whose analyzers could raise new warnings (warnings are errors here). Pin the build to SDK 10.
+      - name: Pin the .NET 10 SDK
+        run: dotnet new globaljson --sdk-version "${{ steps.dotnet.outputs.dotnet-version }}" --roll-forward latestFeature --force
+
+      # Directory.Build.props is the one source of the version. The tag must match it,
+      # so the exe, the installer and the release can't disagree.
+      - name: Check the tag matches the app version
+        id: version
+        run: |
+          $propsVersion = (dotnet msbuild src/SimsModManager.App -getProperty:Version).Trim()
+          $tagVersion = $env:TAG.TrimStart('v')
+          if ($propsVersion -ne $tagVersion) {
+            Write-Output "::error::Tag $env:TAG doesn't match <Version>$propsVersion</Version> in Directory.Build.props. Update the props file or the tag."
+            exit 1
+          }
+          "version=$tagVersion" >> $env:GITHUB_OUTPUT
+          # A SemVer label (0.3.0-beta.1) marks the release as a pre-release, so releases/latest skips it.
+          "prerelease=$($tagVersion.Contains('-').ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: dotnet build -c Release
+
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+      # Self-contained so players need nothing else installed. ReadyToRun for faster start-up.
+      # No single-file and no trimming: see docs/PLAN_PACKAGING.md section 1.1.
+      # A clean output folder, so no stale files from an older build end up in the installer.
+      - name: Publish the app
+        run: >
+          dotnet publish src/SimsModManager.App
+          -c Release -r win-x64 --self-contained
+          -p:PublishReadyToRun=true
+          -o artifacts/publish
+
+      - name: Compile the installer
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            # Fallback in case a future runner image drops Inno Setup.
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $iscc "/DMyAppVersion=${{ steps.version.outputs.version }}" installer/CCOrganizer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Write the SHA-256 checksum
+        working-directory: artifacts/releases
+        run: |
+          $hash = (Get-FileHash CCOrganizer-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          # Same format as sha256sum, so `sha256sum -c` works on it too.
+          "$hash  CCOrganizer-Setup.exe" | Set-Content -NoNewline -Encoding ascii CCOrganizer-Setup.exe.sha256
+          "SETUP_SHA256=$hash" >> $env:GITHUB_ENV
+
+      # Kept with the run for 30 days; also the input for code signing later.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-setup
+          path: |
+            artifacts/releases/CCOrganizer-Setup.exe
+            artifacts/releases/CCOrganizer-Setup.exe.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          $notesFile = "docs/release-notes/$env:VERSION.md"
+          $footer = @"
+
+          ---
+
+          **This build is not code-signed yet.** If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
+
+          SHA-256 of ``CCOrganizer-Setup.exe``: ``$env:SETUP_SHA256``
+          "@
+          $releaseArgs = @($env:TAG, 'artifacts/releases/CCOrganizer-Setup.exe', 'artifacts/releases/CCOrganizer-Setup.exe.sha256',
+                    '--draft', '--verify-tag', '--title', "CC Organizer $env:VERSION")
+          if ($env:PRERELEASE -eq 'true') { $releaseArgs += '--prerelease' }
+          if (Test-Path $notesFile) {
+            (Get-Content $notesFile -Raw) + $footer | Set-Content -Encoding utf8 release-notes.md
+            $releaseArgs += @('--notes-file', 'release-notes.md')
+          } else {
+            # No hand-written notes: GitHub lists the merged PRs and commits since the last release.
+            $releaseArgs += @('--generate-notes', '--notes', $footer.TrimStart())
+          }
+          gh release create @releaseArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

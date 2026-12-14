@@ -210,6 +210,8 @@ dotnet run --project src/SimsModManager.App
 dotnet run --project tools/SimsModManager.SandboxGen -- create C:\Temp\SimsSandbox
 ```
 
+**Releasing:** set `<Version>` in `Directory.Build.props`, then push a matching tag (`git tag v0.3.0`, `git push origin v0.3.0`). GitHub Actions builds, tests, publishes the app, compiles the installer from `installer/CCOrganizer.iss` and creates a **draft** release with `CCOrganizer-Setup.exe` and its SHA-256 checksum. Test the setup, then publish the draft on GitHub. Notes come from `docs/release-notes/<version>.md` if that file exists.
+
 | Folder | Contents |
 |---|---|
 | `src/SimsModManager.Core` | Scanning, classification, creator detection, the organize planner, the undo journal and the SQLite index (no UI) |
